@@ -1,0 +1,567 @@
+{
+  "id": "u5-1",
+  "unit": 5,
+  "title": {
+    "zh": "药妆店退税",
+    "en": "Tax-free at the drugstore"
+  },
+  "scene": "drugstore",
+  "cast": {
+    "clerk": {
+      "zh": "店员",
+      "en": "Clerk"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "ja": "これ、免税できますか？",
+      "ro": "Kore, menzei dekimasu ka?",
+      "zh": "这些能免税吗？",
+      "en": "Can I get these tax-free?",
+      "seg": [
+        [
+          "これ",
+          "kore"
+        ],
+        [
+          "免税",
+          "menzei"
+        ],
+        [
+          "できます",
+          "dekimasu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "gap": [
+        "免税"
+      ],
+      "wrong": [
+        {
+          "ja": "これ、無料できますか？",
+          "ro": "Kore, muryō dekimasu ka?",
+          "zh": "这些能免费吗？",
+          "en": "Can I get these for free?",
+          "seg": [
+            [
+              "これ",
+              "kore"
+            ],
+            [
+              "無料",
+              "muryō"
+            ],
+            [
+              "できます",
+              "dekimasu"
+            ],
+            [
+              "か",
+              "ka"
+            ]
+          ],
+          "oops": {
+            "who": "clerk",
+            "ja": "無料？……免税ですね！",
+            "ro": "Muryō? ... Menzei desu ne!",
+            "zh": "免费？……是免税吧！",
+            "en": "Free? ...You mean tax-free!",
+            "seg": [
+              [
+                "無料",
+                "muryō"
+              ],
+              [
+                "免税",
+                "menzei"
+              ],
+              [
+                "です",
+                "desu"
+              ],
+              [
+                "ね",
+                "ne"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "ja": "はい、五千円以上なら大丈夫です。",
+      "ro": "Hai, gosen en ijō nara daijōbu desu.",
+      "zh": "可以，满五千日元就行。",
+      "en": "Yes, from 5,000 yen.",
+      "seg": [
+        [
+          "はい",
+          "hai"
+        ],
+        [
+          "五千",
+          "gosen"
+        ],
+        [
+          "円",
+          "en"
+        ],
+        [
+          "以上",
+          "ijō"
+        ],
+        [
+          "なら",
+          "nara"
+        ],
+        [
+          "大丈夫",
+          "daijōbu"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "全部でいくらですか？",
+      "ro": "Zenbu de ikura desu ka?",
+      "zh": "一共多少钱？",
+      "en": "How much altogether?",
+      "seg": [
+        [
+          "全部",
+          "zenbu"
+        ],
+        [
+          "で",
+          "de"
+        ],
+        [
+          "いくら",
+          "ikura"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "gap": [
+        "全部で"
+      ]
+    },
+    {
+      "who": "clerk",
+      "ja": "税抜きで五千四百円です。",
+      "ro": "Zeinuki de gosen yonhyaku en desu.",
+      "zh": "不含税五千四百日元。",
+      "en": "5,400 yen before tax.",
+      "seg": [
+        [
+          "税抜き",
+          "zeinuki"
+        ],
+        [
+          "で",
+          "de"
+        ],
+        [
+          "五千",
+          "gosen"
+        ],
+        [
+          "四百",
+          "yonhyaku"
+        ],
+        [
+          "円",
+          "en"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ]
+    },
+    {
+      "who": "clerk",
+      "ja": "パスポートをお願いします。",
+      "ro": "Pasupōto o onegai shimasu.",
+      "zh": "请出示护照。",
+      "en": "Your passport, please.",
+      "seg": [
+        [
+          "パスポート",
+          "pasupōto"
+        ],
+        [
+          "を",
+          "o"
+        ],
+        [
+          "お願い",
+          "onegai"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "はい、どうぞ。",
+      "ro": "Hai, dōzo.",
+      "zh": "给您。",
+      "en": "Here you go.",
+      "act": "passport",
+      "seg": [
+        [
+          "はい",
+          "hai"
+        ],
+        [
+          "どうぞ",
+          "dōzo"
+        ]
+      ]
+    },
+    {
+      "who": "clerk",
+      "ja": "お支払いは税込みで五千九百四十円です。",
+      "ro": "Oshiharai wa zeikomi de gosen kyūhyaku yonjū en desu.",
+      "zh": "含税付五千九百四十日元。",
+      "en": "You pay 5,940 yen with tax.",
+      "seg": [
+        [
+          "お支払い",
+          "oshiharai"
+        ],
+        [
+          "は",
+          "wa"
+        ],
+        [
+          "税込み",
+          "zeikomi"
+        ],
+        [
+          "で",
+          "de"
+        ],
+        [
+          "五千",
+          "gosen"
+        ],
+        [
+          "九百",
+          "kyūhyaku"
+        ],
+        [
+          "四十",
+          "yonjū"
+        ],
+        [
+          "円",
+          "en"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ]
+    },
+    {
+      "who": "clerk",
+      "ja": "税金は空港で手続きしてください。",
+      "ro": "Zeikin wa kūkō de tetsuzuki shite kudasai.",
+      "zh": "税到机场办手续退。",
+      "en": "Claim the tax back at the airport.",
+      "act": "bag",
+      "seg": [
+        [
+          "税金",
+          "zeikin"
+        ],
+        [
+          "は",
+          "wa"
+        ],
+        [
+          "空港",
+          "kūkō"
+        ],
+        [
+          "で",
+          "de"
+        ],
+        [
+          "手続き",
+          "tetsuzuki"
+        ],
+        [
+          "して",
+          "shite"
+        ],
+        [
+          "ください",
+          "kudasai"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "空港で、ですね。わかりました。",
+      "ro": "Kūkō de, desu ne. Wakarimashita.",
+      "zh": "在机场，对吧。明白了。",
+      "en": "At the airport. Got it.",
+      "seg": [
+        [
+          "空港",
+          "kūkō"
+        ],
+        [
+          "で",
+          "de"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "ね",
+          "ne"
+        ],
+        [
+          "わかりました",
+          "wakarimashita"
+        ]
+      ],
+      "gap": [
+        "空港"
+      ]
+    }
+  ],
+  "phrases": [
+    {
+      "ja": "これ、免税できますか？",
+      "ro": "Kore, menzei dekimasu ka?",
+      "zh": "这些能免税吗？",
+      "en": "Can I get these tax-free?",
+      "seg": [
+        [
+          "これ",
+          "kore"
+        ],
+        [
+          "免税",
+          "menzei"
+        ],
+        [
+          "できます",
+          "dekimasu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "line": 0
+    },
+    {
+      "ja": "全部でいくらですか？",
+      "ro": "Zenbu de ikura desu ka?",
+      "zh": "一共多少钱？",
+      "en": "How much altogether?",
+      "seg": [
+        [
+          "全部",
+          "zenbu"
+        ],
+        [
+          "で",
+          "de"
+        ],
+        [
+          "いくら",
+          "ikura"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "line": 2
+    },
+    {
+      "ja": "パスポートをお願いします。",
+      "ro": "Pasupōto o onegai shimasu.",
+      "zh": "请出示护照。",
+      "en": "Your passport, please.",
+      "seg": [
+        [
+          "パスポート",
+          "pasupōto"
+        ],
+        [
+          "を",
+          "o"
+        ],
+        [
+          "お願い",
+          "onegai"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ],
+      "line": 4
+    },
+    {
+      "ja": "空港で、ですね。わかりました。",
+      "ro": "Kūkō de, desu ne. Wakarimashita.",
+      "zh": "在机场，对吧。明白了。",
+      "en": "At the airport. Got it.",
+      "seg": [
+        [
+          "空港",
+          "kūkō"
+        ],
+        [
+          "で",
+          "de"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "ね",
+          "ne"
+        ],
+        [
+          "わかりました",
+          "wakarimashita"
+        ]
+      ],
+      "line": 8
+    }
+  ],
+  "teach": [
+    {
+      "ja": "免税",
+      "ro": "Menzei",
+      "zh": "免税",
+      "en": "tax-free",
+      "seg": [
+        [
+          "免税",
+          "menzei"
+        ]
+      ]
+    },
+    {
+      "ja": "税込み",
+      "ro": "Zeikomi",
+      "zh": "含税",
+      "en": "tax included",
+      "seg": [
+        [
+          "税込み",
+          "zeikomi"
+        ]
+      ]
+    },
+    {
+      "ja": "税抜き",
+      "ro": "Zeinuki",
+      "zh": "不含税",
+      "en": "before tax",
+      "seg": [
+        [
+          "税抜き",
+          "zeinuki"
+        ]
+      ]
+    },
+    {
+      "ja": "以上",
+      "ro": "Ijō",
+      "zh": "以上",
+      "en": "or more",
+      "seg": [
+        [
+          "以上",
+          "ijō"
+        ]
+      ]
+    },
+    {
+      "ja": "空港",
+      "ro": "Kūkō",
+      "zh": "机场",
+      "en": "airport",
+      "seg": [
+        [
+          "空港",
+          "kūkō"
+        ]
+      ]
+    },
+    {
+      "ja": "手続き",
+      "ro": "Tetsuzuki",
+      "zh": "手续",
+      "en": "paperwork",
+      "seg": [
+        [
+          "手続き",
+          "tetsuzuki"
+        ]
+      ]
+    }
+  ],
+  "tip": {
+    "zh": "2026 年 11 月起：在店里先付含税价；同一家店同一天买满 5,000 日元（税前）才可以；离境时把东西带到机场，在退税终端刷护照，然后按店里说的方式拿回税钱。",
+    "en": "Since November 2026 you pay the tax in the shop (5,000 yen or more before tax, one shop, one day); at the airport you scan your passport at a tax-free kiosk with the goods, then get the tax back the way the shop told you.",
+    "src": "https://www.mlit.go.jp/kankocho/tax-free/page01_000001_00028.html"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 4
+    },
+    {
+      "type": "english",
+      "line": 6
+    },
+    {
+      "type": "fill",
+      "line": 2
+    },
+    {
+      "type": "order",
+      "line": 2
+    },
+    {
+      "type": "listen",
+      "word": "免税"
+    }
+  ]
+}
