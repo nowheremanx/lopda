@@ -87,11 +87,13 @@ test("chord maps the Tape4 qualities and aliases", () => {
     ["Cm7", "m7"], ["C9", "9"], ["Cm9", "m9"], ["C6", "6"], ["Cm6", "m6"], ["Cadd9", "add9"],
     ["Cadd2", "add9"], ["Csus2", "sus2"], ["Csus4", "sus4"], ["Csus", "sus4"], ["Cdim", "dim"],
     ["Cdim7", "dim7"], ["Caug", "aug"], ["C+", "aug"], ["Cm7b5", "m7b5"], ["Cø", "m7b5"], ["C5", "5"],
+    /* 12.31: the fuller chords are chords of their own now, not the nearest plain one */
+    ["Cm(add9)", "madd9"], ["Cmadd9", "madd9"], ["Cmaj9", "maj9"], ["C13", "13"], ["Cm11", "m11"], ["Csus4add9", "9sus4"],
+    ["C7sus4", "7sus4"], ["CmMaj7", "mmaj7"], ["C6/9", "6/9"], ["C69", "6/9"], ["Cmaj7#11", "maj7#11"], ["C7b9", "7b9"],
   ];
   for (const [symbol, q] of pairs) assert.equal(S.chord(symbol, 0).q, q, symbol);
   const fallback = [
-    ["Cm7add11", "m7"], ["Cadd11", "maj"], ["Cm(add9)", "m"], ["Cmadd9", "m"], ["Cmaj9", "maj7"],
-    ["C11", "7"], ["C13", "9"], ["Cm11", "m7"], ["Csus4add9", "sus4"], ["C7sus4", "sus4"], ["CmMaj7", "m"],
+    ["Cm7add11", "m7"], ["Cadd11", "maj"], ["C11", "9sus4"],
   ];
   for (const [symbol, q] of fallback) {
     const result = S.chord(symbol, 0);

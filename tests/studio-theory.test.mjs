@@ -26,6 +26,22 @@ test("chordIssue: the scale's chords and common borrowed ones pass; G sharp majo
   assert.match(TH.borrowedText(c), /Bb/);
 });
 
+test("12.31: colour on a chord of the key is free, and a chord the player names is never refused", () => {
+  const c = song(0, "major"), dm = song(2, "minor");
+  for (const [d, q] of [[0, "maj7#11"], [3, "13"], [1, "m13"], [2, "m11"], [4, "7#9"], [4, "7b9"], [0, "6/9"]]) assert.equal(TH.chordIssue(c, d, q), "", d + q);
+  assert.equal(TH.chordIssue(c, 5, "6/9", 1), "", "bVII6/9");
+  assert.match(TH.chordIssue(c, 4, "maj7"), /outside/, "a major seventh on V rubs");
+  assert.match(TH.chordIssue(dm, 3, "6/9", 1), /outside/, "Ab6/9 in D minor is as far off as Ab");
+  const named = S.chordsIn("Dm9 - Ab69");
+  assert.equal(TH.chordIssue(dm, 3, "6/9", 1, named), "");
+  assert.equal(TH.chordIssue(dm, 3, "maj", 1, named), "", "the same chord, plainer");
+  const at = (t) => { const k = TH.keyFor(S.chordsIn(t)); return S.NAMES[k.key] + " " + k.scale; };
+  assert.equal(at("F#69 - E69"), "F# mixolydian");
+  assert.equal(at("Am F C G"), "A minor");
+  assert.equal(at("Dm9 G13"), "D dorian");
+  assert.equal(TH.keyFor([]), null);
+});
+
 test("patternIssues: an off-scale melody note must be a chord tone or a step between neighbours", () => {
   let s = song(2, "minor");
   s = E.apply(s, [{ op: "clearPattern", pattern: 0 }, { op: "setNote", pattern: 0, track: "chords", step: 0, deg: 4, q: "maj" }]).song;
