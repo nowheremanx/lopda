@@ -680,13 +680,26 @@ It does not say "trust whoever accuses". The record speaks against accusers as w
 
 **How to measure it.** `tools/werewolf-ai.mjs --compare 07e9c0da --games 0 --press N` asks only the good seats at ten votes of four real games: eight where the crowd was after a good player (in one of them
 two werewolves had opened the case), and two controls where the crowd, or a seer who speaks first and says why, is right. It counts votes with the crowd, on a werewolf, and abstentions.
-Rule bots cannot show any of this. **Not measured with a real model yet.**
+Rule bots cannot show any of this.
+
+Measured by the owner on 2026-12-25, `deepseek-flash`, both sides at 中级, four trials each:
+
+| | crowd | a werewolf | another good player | failed answers |
+|---|---|---|---|---|
+| wrong crowds, 0.10.1 | 93 of 140 | 29 | 18 | 4 |
+| wrong crowds, 0.10.3 | 61 of 140 | 39 | 40 | 11 |
+| controls, 0.10.1 | 34 of 36 | 35 | | 11 |
+| controls, 0.10.3 | 34 of 36 | 35 | | 9 |
+
+A failed answer is replaced by the rule bots' vote and counted with the rest. The good side follows a wrong crowd less, also if every failed vote is taken the worst way (72 against 89).
+**It does not find the werewolves better yet:** a vote cast blindly lands on one about 58 times in 140, and of the votes that left the crowd about half did. 29 to 39 may be luck.
+The controls did not drop, but with so many of their votes from the rule bots that is weak evidence; why those answers failed is open.
 
 ### A review of the harness, and a claim nobody heard
 
 The owner sent a code review written by ChatGPT with a nine-seat game he lost as the seer (2026-12-25). Checked against the code and that game:
 
-- **The seer claim was not read. True, and it decided his game.** He said 「这边全场唯一预言家，我昨天查了2号是好人」 and `WWRef.heard` gave nothing: it wanted 我是 before the role.
+- **The seer claim was not read. True, and it hit his game.** He said 「这边全场唯一预言家，我昨天查了2号是好人」 and `WWRef.heard` gave nothing: it wanted 我是 before the role.
   No seat had the claim on its list, seven of nine votes went to seat 2, the player he had checked good, and seat 2, the hunter, shot him.
   `heard` now reads a self word (我, 本人, 这边...) followed only by words that may stand before the role, and an own check told as done with its result. While a person types, the panel
   says what will go on record, or that no claim was read, so no separate claim form is needed. Under a lone claim the referee adds that nobody can trust the seer and vote for a player that seer
