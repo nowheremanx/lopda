@@ -434,7 +434,7 @@ var WWAI = (function () {
         " the seer and is not one of you, and a good player has little reason to lie about it" + (f.seers.length > 1 ? ", so one of them is the real one" : ", so that is almost certainly the real one") +
         ". Every night the seer stays in, one more of you can be found.");
       /* four werewolves killed for five nights without once asking who the seer was (the owner's game, 2026-12-25) */
-      if (f.hunt) out.push("FIND THE SEER: nobody but you has claimed it, so unless they are among the dead already the seer sits hidden among the others and checks one more player tonight. Who sounded sure about somebody without giving a reason, stood by a player nobody asked about, " +
+      if (f.hunt) out.push("FIND THE SEER: none of the others has claimed it, so unless they are among the dead already the seer sits hidden among the others and checks one more player tonight. Who sounded sure about somebody without giving a reason, stood by a player nobody asked about, " +
         "or turned on one of you with little to go on? Such a player is worth more to you than the loudest. In \"think\", name whom you take for the seer and why, then choose.");
       if (f.bait) out.push("THE SAVE BOUGHT TRUST: on night " + f.bait.d + " your team attacked " + (f.bait.s === v.me ? "you" : name(f.bait.s)) + ", one of your own, and the witch used her save: she most likely takes " +
         (f.bait.s === v.me ? "you" : "them") + " for good and may speak for " + (f.bait.s === v.me ? "you" : "them") + ". Let her be the one to say it: nobody else was told whom the night attacked.");

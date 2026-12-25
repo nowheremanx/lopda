@@ -564,7 +564,7 @@ test("nobody has claimed the seer: every seat is told the same, the seer what is
   p = await hushedAt((x) => x.day === 2 && x.step === "speak" && x.queue[0] === 5);
   assert.match(nowOf((await asks(p.ctx, p.G, p.d)).asked[0]), /Nobody has heard that you found seats 10, 9 good either\. You have no last words if you die tonight, and all of it is lost with you: claim today/);
   p = await hushedAt((x) => x.day === 3 && x.step === "wolf");
-  assert.match(nowOf((await asks(p.ctx, p.G, p.d)).asked[0]), /FIND THE SEER: nobody but you has claimed it/);
+  assert.match(nowOf((await asks(p.ctx, p.G, p.d)).asked[0]), /FIND THE SEER: none of the others has claimed it/);
   p = await hushedAt((x) => x.day === 1 && x.step === "wolf");
   assert.doesNotMatch(nowOf((await asks(p.ctx, p.G, p.d)).asked[0]), /FIND THE SEER/, "nothing has been said on night 1");
   p = await hushedAt((x) => x.day === 2 && x.step === "speak" && x.queue[0] === 5);
