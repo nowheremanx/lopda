@@ -56,7 +56,7 @@ var OW_TEXT = {
     ready: "AI is ready, {left} tokens left today.", nokey: "No AI line yet: add one in Settings → AI lines to play. Watch the recording meanwhile.",
     off: "You turned AI off for this app in Settings.", over: "This app has used today's AI budget.", none: "This handheld cannot give apps AI yet (needs 1.22.0). Watch the recording meanwhile.",
     busy: "AI is busy, try again in a moment.", denied: "Not allowed to use AI.",
-    you: "You", yourWord: "Your word: {w}", godView: "Watching · odd ones left: {k}", overTag: "game over", round: "Round {n}", demoTag: "Recording",
+    you: "You", yourWord: "Your word: {w}", godView: "Watching · {k} odd left", overTag: "game over", round: "Round {n}", demoTag: "Recording",
     yourTurn: "Your turn: one clue about your word.", say: "Say", sayPh: "One sentence, 3 to 15 words", voteNow: "Vote: tap the face of the one you think is odd.", myVote: "your vote",
     thinking: "{name} is thinking…", voting: "Everyone is voting…", tie: "A tie: nobody is out this round.", outCiv: "{name} is out, and had the common word.",
     outSpy: "{name} is out, and had the odd word!", civWin: "The table wins! The odd one was {name}.", spyWin: "{name}, the odd one, wins!", lastWords: "{name}'s last words",
