@@ -60,6 +60,23 @@ function validI18n(x){
   I18N.LANGS.forEach(function(l){ var e=x[l]; if(e && typeof e==="object"){ var o={}; if(typeof e.name==="string") o.name=e.name.slice(0,16); if(typeof e.description==="string") o.description=e.description.slice(0,160); out[l]=o; n++; } });
   return n?out:undefined;
 }
+/* icons, localized names, cheats and "keys" are metadata: refresh them on installed apps whose code is unchanged
+   (a manifest can gain cheats without its index.html changing, and then no update would ever be offered; and a runtime
+   that did not know a field yet stored the app without it). Both the store's list and the installed apps are read as the
+   handheld starts and either may come first, so this runs when each arrives (1.22.14) */
+function refreshMeta(){
+  if(!S.registry) return false;
+  var changed=false;
+  S.registry.apps.forEach(function(r){
+    var a=installedOf(r.id); if(!a || a.sha256!==r.sha256) return;
+    var icon=validIcon(r.icon)?r.icon:a.icon, i18n=validI18n(r.i18n), ch=cheatsOf(r), cheats=ch ? ch : undefined, keys=r.spec==="lopda/1" && r.keys===true;
+    if(JSON.stringify(a.icon)!==JSON.stringify(icon) || JSON.stringify(a.i18n)!==JSON.stringify(i18n) || JSON.stringify(a.cheats)!==JSON.stringify(cheats) || !!a.keys!==keys){
+      a.icon=icon; a.i18n=i18n; a.keys=keys; if(S.running===a) LP.keysOn(keys && !a.buttons); if(cheats) a.cheats=cheats; else delete a.cheats; saveApp(a); changed=true;
+    }
+  });
+  return changed;
+}
+LP.onData("apps",function(){ if(refreshMeta() && !$("v-home").hidden) renderHome(); });
 var regLoading=null;
 function loadRegistry(force){
   if(regLoading && !force) return regLoading;
@@ -71,15 +88,7 @@ function loadRegistry(force){
   }).then(function(idx){
     if(!idx || (idx.spec!=="lopda/0" && idx.spec!=="lopda/1") || !Array.isArray(idx.apps)) throw errCode("badindex",tr("store.badindex"));
     S.registry=idx; $("store-state").textContent=tr("store.count",{n:idx.apps.length});
-    /* icons, localized names and cheats are metadata: refresh them on installed apps whose code is unchanged
-       (a manifest can gain cheats without its index.html changing, and then no update would ever be offered) */
-    idx.apps.forEach(function(r){
-      var a=installedOf(r.id); if(!a || a.sha256!==r.sha256) return;
-      var icon=validIcon(r.icon)?r.icon:a.icon, i18n=validI18n(r.i18n), ch=cheatsOf(r), cheats=ch ? ch : undefined;
-      if(JSON.stringify(a.icon)!==JSON.stringify(icon) || JSON.stringify(a.i18n)!==JSON.stringify(i18n) || JSON.stringify(a.cheats)!==JSON.stringify(cheats)){
-        a.icon=icon; a.i18n=i18n; if(cheats) a.cheats=cheats; else delete a.cheats; saveApp(a);
-      }
-    });
+    refreshMeta();
     renderStore(true); if(!$("v-home").hidden) renderHome();
     checkCode();
     preinstall();
@@ -408,7 +417,7 @@ function fetchApp(r,extra){
     if((removals[r.id]||0)!==gone) throw errCode("removed",tr("store.removedmid",{name:appName(r)}));
     var prev=installedOf(r.id);
     var app={id:r.id, name:r.name, glyph:r.glyph, icon: validIcon(r.icon) ? r.icon : undefined, i18n: validI18n(r.i18n), version:r.version, author:r.author, license:r.license,
-      spec:r.spec||"lopda/0", buttons: r.spec==="lopda/1" && r.buttons===true, permissions: r.spec==="lopda/1" ? validPerms(r.permissions) : [],
+      spec:r.spec||"lopda/0", buttons: r.spec==="lopda/1" && r.buttons===true, keys: r.spec==="lopda/1" && r.keys===true, permissions: r.spec==="lopda/1" ? validPerms(r.permissions) : [],
       sha256:r.sha256, installed: prev ? prev.installed : Date.now(), updated: Date.now(), html:html};
     /* the app's declared cheats (SPEC.md 2.1): data for the Terminal's `cheat`, kept only when every rule holds */
     var ch=cheatsOf(r);
@@ -583,7 +592,7 @@ function openExample(id){
     var m=r[0];
     if($("v-home").hidden) return;
     if(!m || m.id!==id) throw new Error("bad manifest");
-    runApp({id:id, name:String(m.name||id), i18n:validI18n(m.i18n), version:String(m.version||""), spec:m.spec, buttons:m.buttons===true,
+    runApp({id:id, name:String(m.name||id), i18n:validI18n(m.i18n), version:String(m.version||""), spec:m.spec, buttons:m.buttons===true, keys:m.keys===true,
       permissions:validPerms(m.permissions), html:r[1], example:true});
   }).catch(function(){ toast(tr("link.unknown")); sfx("err"); });
 }
@@ -641,6 +650,7 @@ function runApp(a){
   $("run-err").hidden=true; $("run-err-fix").hidden=true; S.runErrShown=false;
   show("run");
   showPad(!!a.buttons);
+  LP.keysOn(!!a.keys && !a.buttons);
   LP.keepAwake(true);   /* a running app keeps the screen on */
   /* PAD.roster: the forum people this app may show, everyone who said yes to other apps and those who signed up in it */
   var start=function(h){ withRoster(function(){
@@ -1638,7 +1648,8 @@ $("store-q-clear").onclick=function(){ setQuery("",false); $("store-q").focus();
 
 LP.runApp=runApp;
 LP.onData("apps",function(){ if(!$("v-store").hidden) renderStore(true); });
-/* the chin pad reaches a running app only when its manifest asks for buttons */
+/* the chin pad reaches a running app only when its manifest asks for buttons; with "keys" a keyboard, a controller or a
+   remote does, and no pad is drawn */
 /* while the file dialog is open it has the pad: a fresh A press confirms on release, B cancels */
 var askA=false;
 function askPick(i){
@@ -1659,7 +1670,7 @@ LP.padRoute("file",function(b,down){
 });
 LP.padRoute("run",function(b,down){
   var f=$("run-frame");
-  if(S.running && S.running.buttons && f.contentWindow) f.contentWindow.postMessage({pad:1,op:"button",b:b,down:down},"*");
+  if(S.running && (S.running.buttons || S.running.keys) && f.contentWindow) f.contentWindow.postMessage({pad:1,op:"button",b:b,down:down},"*");
   return true;
 });
 LP.builtin({id:"store", label:"app.store", icon:"store", view:"store",
@@ -1673,6 +1684,7 @@ LP.builtin({id:"store", label:"app.store", icon:"store", view:"store",
 LP.builtin({id:"run", view:"run", keepPad:true,
   leave:function(){
     if(S.running) flushKv(S.running.id);
+    LP.keysOn(false);
     closeRunMenu(); closeAsk(false); LP.snap.cancel(); LP.speech.stop(); closeLink(S.running); aiStopAll(S.running); sensors.stopAll(); LP.chip.stop(); LP.keepAwake(false); freshRunFrame(); S.running=null;
     S.runBack=false; S.runGuard=null;
   },

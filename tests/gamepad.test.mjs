@@ -71,7 +71,7 @@ function boot({ id = "Xbox Wireless Controller", mapping = "standard", stored = 
   const closePage = () => { els["v-set-pad"].hidden = true; page.leave(); };
   const row = (k) => els["set-pad-list"].children[["up", "down", "left", "right", "a", "b", "start", "select"].indexOf(k)];
   if (present) connect();
-  return { gp, els, document, calls, writes, page, step, press, tap, key, connect, blur, tab, kb, openPage, closePage, row, timers,
+  return { LP: ctx.LP, gp, els, document, calls, writes, page, step, press, tap, key, connect, blur, tab, kb, openPage, closePage, row, timers,
     frames: () => raf.length, ready: () => page.ready() };
 }
 
@@ -106,6 +106,19 @@ test("gamepad: nothing is pressed while the chin pad is hidden, and a held key l
   t.els.gamepad.hidden = true; t.step();
   t.press(1, true);
   assert.deepEqual(t.calls, ["a+", "a-"]);
+});
+
+test("gamepad: an app with \"keys\" is played by a controller and a bound key with the chin pad hidden, until it leaves", async () => {
+  const t = boot({ stored: { v: 1, maps: {}, keys: { KeyD: "right" }, labels: {} } });
+  t.ready(); await new Promise((r) => setTimeout(r, 0));
+  let app = false; t.LP.padOn = () => app || !t.els.gamepad.hidden;
+  t.els.gamepad.hidden = true; t.page.padLayout(); t.step(); t.tap(0);
+  assert.deepEqual(t.calls, []);
+  app = true; t.page.padLayout(); t.tap(15, 0);
+  t.key("keydown", "d", { code: "KeyD" }); t.key("keyup", "d", { code: "KeyD" });
+  assert.deepEqual(t.calls, ["right+", "right-", "a+", "a-", "right+", "right-"]);
+  app = false; t.page.padLayout(); t.tap(0);
+  assert.equal(t.calls.length, 6);
 });
 
 test("gamepad: Settings -> 手柄 binds a button to a key, takes it from the other keys and stores it per controller", () => {

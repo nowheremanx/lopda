@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-12-24",
+  "generated": "2026-12-25",
   "apps": [
     {
       "spec": "lopda/1",
@@ -1686,6 +1686,82 @@
     },
     {
       "spec": "lopda/1",
+      "id": "courier-king",
+      "name": "单王",
+      "glyph": "单",
+      "category": "simulator",
+      "keys": true,
+      "icon": [
+        "0000000.........",
+        "0333330..0000...",
+        "0000000.....0...",
+        "0333330....0330.",
+        "0330030....0330.",
+        "0333330.....0...",
+        "00000000....00..",
+        ".0111110....010.",
+        "01111110....0110",
+        "0111111000000110",
+        "0000011111111100",
+        ".000.0000000000.",
+        "03330.....03330.",
+        "03030.....03030.",
+        "03330.....03330.",
+        ".000.......000.."
+      ],
+      "version": "0.7.0-beta",
+      "released": "2026-12-24",
+      "description": "三分钟午高峰，一根拇指骑电驴：看价挑单、送上门、抢当单王，赚的钱拿回出租房升级电驴。",
+      "i18n": {
+        "en": {
+          "name": "Run King",
+          "description": "Three-minute lunch rush, one thumb: pick orders, beat rivals, upgrade your bike."
+        }
+      },
+      "author": "Haowei Wu",
+      "license": "MIT",
+      "cheats": [
+        {
+          "id": "day",
+          "zh": "跳到第 N 天",
+          "en": "Jump to day N",
+          "arg": {
+            "type": "int",
+            "min": 1,
+            "max": 999
+          },
+          "ops": [
+            {
+              "op": "set",
+              "path": "save.day",
+              "value": "$arg"
+            }
+          ]
+        },
+        {
+          "id": "cash",
+          "zh": "存款改成 N 元",
+          "en": "Set the savings to N",
+          "arg": {
+            "type": "int",
+            "min": 0,
+            "max": 9999
+          },
+          "ops": [
+            {
+              "op": "set",
+              "path": "save.cash",
+              "value": "$arg"
+            }
+          ]
+        }
+      ],
+      "path": "apps/courier-king/index.html",
+      "sha256": "b1257cf080bf4555c4b5cff473b8501b772827b67e1fa3bd29cd8acbc87a25e1",
+      "bytes": 110146
+    },
+    {
+      "spec": "lopda/1",
       "id": "french-travel",
       "name": "法语·旅游篇",
       "glyph": "法",
@@ -1997,9 +2073,9 @@
         "................",
         "................"
       ],
-      "version": "0.10.0",
+      "version": "0.10.3",
       "released": "2026-12-23",
-      "updated": "2026-12-24",
+      "updated": "2026-12-25",
       "description": "狼人杀，6 人局、9 人局（加猎人）或 12 人局（再加白痴）：你和 AI 一桌，身份随机；也能看全 AI 对局，夜里的刀、药、查验和每人的想法都看得到。",
       "i18n": {
         "en": {
@@ -2014,8 +2090,8 @@
         "files"
       ],
       "path": "apps/werewolf/index.html",
-      "sha256": "544154b1df8dd0de1344f54f0028560a279b0105915cf2b6caae42efe0d6ca39",
-      "bytes": 286170
+      "sha256": "846865a7db71c2d65ba6fec90d4c219319983232a794e4dedda149105c511ddf",
+      "bytes": 335737
     }
   ]
 }
