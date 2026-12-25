@@ -699,7 +699,8 @@ test("every turn carries the public board: seer claims with their checks and eac
   const seats = new Set(voted.map((c) => c.who));
   assert.ok(seats.size >= 3, "for every seat alike");
   const sys = p.calls[0].messages[0].content;
-  assert.match(sys, /Take a side every time you speak/);
+  assert.match(sys, /Every time you speak, say whom you trust or suspect, how sure you are/);
+  assert.match(sys, /A weak suspicion stays weak/);
   assert.match(sys, /at most 160 characters, shorter is fine\): first what you know for certain/);
 });
 test("tools/werewolf-ai.mjs compares the prompts at a git ref with the working tree on the same seeds", async () => {
@@ -1763,6 +1764,16 @@ test("the key beside the box passes while the box is empty and says what is in i
   assert.deepEqual(key().map((b) => [b.textContent, b.getAttribute("data-v")]), [["过", "pass"]]);
   type("二号是狼"); assert.deepEqual(key().map((b) => [b.textContent, b.className]), [["说", "primary"]]);
   type("  "); assert.equal(key()[0].textContent, "过");
+});
+test("while you type, the panel shows what the referee will take for a seer claim", async () => {
+  const { app } = await seated("villager");
+  await run(app, () => actPanel(app) && walk(actPanel(app)).some((e) => e.id === "say"), 6000);
+  const box = walk(actPanel(app)).find((e) => e.id === "say");
+  const type = (t) => { box.value = t; box.listeners.input.forEach((f) => f({})); return walk(actPanel(app)).filter((e) => e.className === "q" && !e.hidden).map((e) => e.textContent).join("|"); };
+  assert.equal(type("我怀疑2号"), "");
+  assert.match(type("我是预言家，昨晚验了3号和2号"), /裁判会记你跳预言家/);
+  assert.equal(type("3号预言家是假的"), "裁判没当你跳预言家。");
+  assert.equal(type(""), "");
 });
 test("a replay waits for the reader too, and its next line goes on at once", async () => {
   const p = pad(), app = bootDom(FILE, { pad: p });
