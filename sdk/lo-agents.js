@@ -1,4 +1,4 @@
-/* lo-agents.js 0.2.0: the harness kit for Lo-PDA apps whose characters are played by AI. MIT License. See sdk/LO-AGENTS.md.
+/* lo-agents.js 0.2.1: the harness kit for Lo-PDA apps whose characters are played by AI. MIT License. See sdk/LO-AGENTS.md.
  *
  * The rule it is built around: the model proposes, the app's engine decides. Every turn an agent is asked one question
  * with the legal answers spelled out, its JSON is checked by the app's own validate(), a wrong answer is sent back once
@@ -20,7 +20,7 @@
  */
 var LoAgents = (function () {
   "use strict";
-  var VERSION = "0.2.0";
+  var VERSION = "0.2.1";
   /* the codes after which asking again cannot help this turn: the app's own move is used at once */
   var GIVE_UP = ["off", "nokey", "denied", "over", "big", "bad", "key", "credit", "http", "server", "offline", "timeout", "empty", "busy", "rate"];
 
@@ -42,8 +42,10 @@ var LoAgents = (function () {
   function ask(o) {
     var chat = o.chat || padChat(), msgs = o.messages.slice(), tries = 0, retries = o.retries == null ? 1 : o.retries;
     var timeout = o.timeout || 0, current = null, timer = null;
-    var spent = { "in": 0, out: 0 };
-    function add(u) { if (u) { spent["in"] += u["in"] || 0; spent.out += u.out || 0; } }
+    /* cached: how much of "in" the provider read from its prefix cache (0.2.1; before, it was dropped here and an app's
+       own records said 0 for every provider) */
+    var spent = { "in": 0, out: 0, cached: 0 };
+    function add(u) { if (u) { spent["in"] += u["in"] || 0; spent.out += u.out || 0; spent.cached += u.cached || 0; } }
     function fall(why, text) {
       var v;
       try { v = o.fallback(why); } catch (e) { return Promise.reject(e); }
