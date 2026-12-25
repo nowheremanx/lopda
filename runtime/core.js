@@ -227,16 +227,16 @@ function show(name){
   if(name==="home"){ renderHome(); refresh("apps"); }
   if(target && target.enter) target.enter();
 }
-/* Hold to leave (PAD.guard, runtime 1.9.0, SPEC.md 6.10, decisions.md section 90; HOME over any running app since 1.22.17,
-   section 143). While the running app guards its
-   progress (a lesson half done), a key that would close it (HOME, and the runner's ◂ when the app does not take it as
-   its own back) leaves only when held for HOLD_MS; the key fills up meanwhile. A tap only tells the player to hold, with
-   the app's own line under it, so a thumb that brushes HOME on the way to 继续 costs nothing. No dialog: there is no
-   second key to miss, and letting go is the "stay". A click with no pointer behind it (Enter on a focused key) cannot be
-   held: the second one within a few seconds of the hint leaves. Nothing changes while no app or built-in guards. */
+/* Hold to leave (decisions.md sections 90 and 143). HOME leaves a program, built-in or from the store, only when held for
+   HOLD_MS: one rule for every program (the owner, 2026-12-25), so nobody has to guess which ones want it. On the home screen
+   itself it is a tap. The runner's ◂ is held only while the running app guards its progress (PAD.guard, SPEC.md 6.10).
+   The key fills up meanwhile. A tap only tells the player to hold, with a line under it when something would be lost, so a
+   thumb that brushes HOME on the way to 继续 costs nothing. No dialog: there is no second key to miss, and letting go is the
+   "stay". A click with no pointer behind it (Enter on a focused key) cannot be held: the second one within a few seconds
+   of the hint leaves. */
 var HOLD_MS=600;
 LP.leaveGuard=null;   /* set by the runner: function(key) -> the app's line ("" for none) while the key must be held, else null */
-LP.leaveGuards=[];    /* built-ins that ask for the same hold while their own view is visible */
+LP.leaveGuards=[];    /* built-ins: fn("home") -> the line under the hint while leaving would end something, else null */
 LP.addLeaveGuard=function(fn){
   if(typeof fn==="function") LP.leaveGuards.push(fn);
   return fn;
@@ -254,7 +254,7 @@ function holdToLeave(el,key,go){
       try{ x=LP.leaveGuards[i](key); }catch(e){ x=null; }
       if(typeof x==="string") return x;
     }
-    return null;
+    return key==="home" && $("v-home").hidden ? "" : null;
   };
   var stop=function(){ if(timer){ clearTimeout(timer); timer=0; } el.classList.remove("holding"); };
   el.addEventListener("pointerdown",function(){

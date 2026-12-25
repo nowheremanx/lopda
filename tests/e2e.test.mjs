@@ -294,14 +294,12 @@ test("each built-in's fresh-profile first screen has visible content", { skip, t
     assert.ok(text, `${ids[i]} first screen is blank`);
     firstScreens.push(`${ids[i]}: ${text.replace(/\s+/g, " ").slice(0, 100)}`);
     if (ids[i] === "cam" && await p.locator("#cam-boot").isVisible()) await p.locator("#cam-boot").click();
-    if (ids[i] === "terminal" || ids[i] === "studio") {
-      /* the terminal and Tape4 are hold-to-leave, like a lesson in progress */
-      const r = await p.locator("#home-key").boundingBox();
-      await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
-      await p.mouse.down(); await p.waitForTimeout(800); await p.mouse.up();
-    } else {
-      await goHome(p);
-    }
+    /* one rule for every program: a tap on HOME only says to hold it, a hold leaves (decisions.md section 143) */
+    await p.click("#home-key");
+    await p.waitForFunction(() => /^按住 HOME 离开|^Hold HOME to leave/.test(document.getElementById("toast").textContent));
+    assert.equal(await p.isHidden("#v-" + ids[i]), false, `${ids[i]}: a tap on HOME stays`);
+    await goHome(p);
+    await p.waitForSelector("#v-home:not([hidden])");
   }
   assert.deepEqual(errors, []);
   assert.equal(firstScreens.length, ids.length);
@@ -6507,7 +6505,7 @@ test("pet: games - the play list opens each pack, the canvas moves at 20 fps, B 
   assert.ok(await p.isHidden("#pet-panel"), "A returns to the room, not to the play list");
   assert.equal(await p.locator("#pet-keys .sk-b span").innerText(), "返回");
   assert.equal(await p.evaluate(() => LOPDA_DEBUG.pet.gameState()), null, "the round is gone, not restarted");
-  assert.equal(await p.evaluate(() => LP.leaveGuards.map((f) => f("home")).filter(Boolean).length), 0, "and HOME is a tap again");
+  assert.equal(await p.evaluate(() => LP.leaveGuards.map((f) => f("home")).filter(Boolean).length), 0, "and leaving would end nothing: no line under the hint");
   const roomed = await save();
   assert.equal(roomed.joy, after.joy, "the key back applies no second joy");
 
@@ -8710,11 +8708,8 @@ function fakeWakeLock() {
 const wl = (p) => p.evaluate(() => window.__wl.slice());
 const wlClear = (p) => p.evaluate(() => { window.__wl.length = 0; });
 const held = (p) => p.evaluate(() => !!window.__lock && !window.__lock.released);
-/* HOME held until it leaves, where a tap only asks for the hold (core.js holdToLeave) */
 const holdHome = async (p) => {
-  const r = await p.locator("#home-key").boundingBox();
-  await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
-  await p.mouse.down(); await p.waitForTimeout(800); await p.mouse.up();
+  await goHome(p);
   await p.waitForSelector("#v-home:not([hidden])");
 };
 const tile = (p, label) => p.locator("#home .app", { has: p.locator(".label", { hasText: new RegExp("^" + label + "$") }) }).click();

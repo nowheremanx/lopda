@@ -824,7 +824,7 @@ the app's bottom key can land on HOME. Two optional hooks fix both. Added in run
   (the lesson ends and is saved, the player is back on a list). Meanwhile a ◂ the app does not take leaves only when
   held for 0.6 s, as HOME always does: the key fills up as it is held, and a tap shows "Hold HOME to leave" with the
   app's line under it. The runtime draws the hint; nothing reaches the app. `PAD.exit()` is never held.
-- **HOME is held over every running app** (runtime 1.22.17 and later), guarded or not, so the player never has to guess;
+- **HOME is held in every program** (runtime 1.22.17 and later), guarded or not, so the player never has to guess;
   without a guard the hint has no second line, and ◂ on the app's main screen is the quick way out. On runtimes
   1.9.0 to 1.22.16 HOME left at once while the app did not guard, so an app still guards what would be lost.
 - **Guard only real losses.** A review that keeps each answer, a settings page, a title screen: no guard. The line under

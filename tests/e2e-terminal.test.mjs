@@ -982,15 +982,18 @@ test("terminal M4: HOME is hold-to-leave on the terminal only", { skip, timeout:
   await page.waitForSelector("#v-home:not([hidden])", { timeout: 8000 });
   assert.equal(await page.locator("#v-terminal").isVisible(), false);
 
-  /* other built-ins are not guarded: one tap leaves */
+  /* so are the other built-ins: a tap stays, with no line under the hint (decisions.md section 143) */
   await page.evaluate(() => LP.show("notes"));
   await page.waitForSelector("#v-notes:not([hidden])", { timeout: 8000 });
   await page.click("#home-key");
+  await page.waitForFunction(() => /^(按住 HOME 离开|Hold HOME to leave)$/.test(document.getElementById("toast").textContent));
+  assert.equal(await page.locator("#v-notes").isVisible(), true);
+  await holdKey(page, "#home-key", 800);
   await page.waitForSelector("#v-home:not([hidden])", { timeout: 8000 });
 
   await page.evaluate(() => LP.show("settings"));
   await page.waitForSelector("#v-settings:not([hidden])", { timeout: 8000 });
-  await page.click("#home-key");
+  await holdKey(page, "#home-key", 800);
   await page.waitForSelector("#v-home:not([hidden])", { timeout: 8000 });
 
   assert.deepEqual(errors, []);
@@ -1454,7 +1457,7 @@ test("terminal: hidden from the home screen until Settings -> About -> developer
   await p.click("#set-dev");
   assert.equal(await p.locator("#set-dev").textContent(), "开");
   assert.equal(await p.locator("#set-dev").getAttribute("aria-pressed"), "true");
-  await p.click("#home-key");
+  await holdKey(p, "#home-key", 800);
   tiles = await home();
   assert.ok(tiles.includes("终端"), "developer mode shows the terminal");
   /* in its default place: after the store, before the card box */
@@ -1474,7 +1477,7 @@ test("terminal: hidden from the home screen until Settings -> About -> developer
   await p.click("#set-about-open");
   await p.click("#set-dev");
   assert.equal(await p.locator("#set-dev").textContent(), "关");
-  await p.click("#home-key");
+  await holdKey(p, "#home-key", 800);
   tiles = await home();
   assert.ok(!tiles.includes("终端"), "switched off, the tile is gone");
   assert.deepEqual(errors, []);
