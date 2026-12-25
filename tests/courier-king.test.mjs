@@ -1,4 +1,4 @@
-// 单王 / Run King: the riding rules, the first minute, the bus, the balance against 小飞, and the real app
+// 单王 / Courier: the riding rules, the first minute, the bus, the balance against 小飞, and the real app
 // played with a thumb on phone-sized stages. The rules files have no DOM and run in a vm context.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -250,7 +250,7 @@ test("money over many days: nobody is locked in debt, a casual rider's bike gets
       for (const w of ["guard", "helmet", "motor", "early"]) { const p = CK.price(w, g[w]); if (p && cash >= p) { cash -= p; g[w]++; } }
       const R = play(seed * 100 + day, { ...o, day, heat, gear: g }), rent = CK.rent(day, wins); g.guard = R.guard;
       if (R.won()) wins++; if (day > 3) heat = CK.warmer(heat, R.me.earn, R.best().earn);
-      cash = Math.max(0, cash + R.me.earn + (R.won() ? CK.PRIZE : 0) - rent); at.push(g.motor + g.early + g.helmet);
+      cash = Math.max(0, cash + R.me.earn + (R.won() ? CK.prize(0) : 0) - rent); at.push(g.motor + g.early + g.helmet);
     }
     return { at, wins, cash };
   };
@@ -331,8 +331,8 @@ test("a whole day by keys alone: a keyboard, a controller or a remote", () => {
   key("start"); key("down"); key("a"); assert.equal(S().phase, "ready", "the lower key starts over");
   key("right"); run(182); assert.equal(S().phase, "over"); assert.equal(heard.songs.length, 3, "a faster song for the last minute"); run(1);
   key("a"); assert.equal(S().phase, "room"); assert.equal(S().sel, 6, "the way out is picked, not the shelf");
-  app.ctx.get("SAVE").cash = 100; key("up"); key("up"); key("up"); assert.equal(S().sel, 0); key("a"); assert.equal(app.ctx.get("SAVE").gear.guard, 1);
-  key("down"); key("down"); key("down"); key("a"); assert.equal(S().phase, "ready");
+  app.ctx.get("SAVE").cash = 100; key("up"); key("up"); key("up"); assert.equal(S().sel, 1); key("left"); assert.equal(S().sel, 0); key("a"); assert.equal(app.ctx.get("SAVE").gear.guard, 1);
+  key("down"); key("down"); key("down"); assert.equal(S().sel, 7, "the wishes stand under the left column"); key("a"); run(0.5); assert.equal(S().phase, "wish"); key("b"); assert.equal(S().phase, "room"); key("right"); key("a"); assert.equal(S().phase, "ready");
 });
 
 test("nothing on the top or the bottom road slips under the score or the bag", () => {
@@ -391,6 +391,35 @@ test("saves: the days and records of the first two shapes become a day and savin
     if (day === 12) { assert.equal(k.heat, CK.HEAT[1]); assert.equal(k.gear.guard, 3); assert.equal(S().run.guard, 3); }
   }
   const { slide, run, heard } = start(331, 473, "zh", { v: 9, day: 2 }); await settle(); run(0.2); slide(); run(182); assert.equal(heard.saves.length, 0);
+  /* the first visit leaves a save behind before anything is ridden: the Terminal's `cheat` needs one, and every cheat fits it */
+  const first = start(331, 473, "zh", null); await settle(); assert.equal(first.heard.saves.length, 1); assert.equal(first.heard.saves[0].day, 1);
+  const cheats = runScript("runtime/cheats.js", {}).LopdaCheats; assert.equal(typeof cheats.apply, "function");
+  for (const c of JSON.parse(readFileSync(join(ROOT, DIR, "manifest.json"), "utf8")).cheats) {
+    const res = cheats.apply({ save: JSON.parse(JSON.stringify(first.heard.saves[0])) }, c, 10); assert.equal(res.ok, true, JSON.stringify(res));
+    const back = start(331, 473, "zh", res.kv.save); await settle(); assert.equal(back.app.ctx.get("SAVE")[{ day: "day", cash: "cash", wish: "goal" }[c.id]], 10);
+  }
+});
+
+test("the wishes: ten suppers for ten thousand, a house for three hundred thousand, one at a time, and the city again after the end", async () => {
+  const sum = (ids) => CK.GOALS.filter((g) => ids.includes(g.id)).reduce((a, g) => a + g.price, 0), n = CK.GOALS.length;
+  assert.equal(sum(["supper"]), 10000); assert.equal(CK.GOALS.filter((g) => g.id === "supper").length, 10); assert.equal(sum(["base", "ground", "upper", "top", "tiles", "yard"]), 300000);
+  assert.equal(CK.GOALS[CK.LOVE - 1].nth, 10); assert.equal(CK.GOALS[n - 1].id, "home"); assert.equal(CK.fans(0), 0);
+  for (let i = 0; i < n; i++) { assert.ok(CK.prize(i + 1) >= CK.prize(i)); assert.ok(CK.GOALS[i].price / CK.prize(i) < 13, `${i}: too many wins for one step`); }
+  for (const lang of ["zh", "en"]) for (const [w, h] of [[331, 359], [331, 473]]) {
+    const { S, app, key, run, heard } = start(w, h, lang, { v: 3, day: 9, cash: 400, wins: 5, gear: {} }); await settle(); run(0.2);
+    const k = app.ctx.get("SAVE"), wish = app.ctx.get("WISH");
+    S().sel = 7; key("a"); run(0.5); assert.equal(S().phase, "wish");
+    for (const t of [...Object.values(wish).flat(), ...app.ctx.get("TALK")].filter(Boolean)) assert.ok(app.ctx.get("game").g.measure(t[lang]) <= 152, t[lang]);
+    key("a"); assert.equal(S().phase, "room", "not enough: the key goes back"); assert.equal(k.goal, 0); assert.equal(k.cash, 400);
+    k.cash = 400000; key("a"); run(0.5);
+    for (let i = 0; i < n; i++) {
+      assert.ok(wish[CK.GOALS[i].id]); const cash = k.cash; key("a"); run(0.5);
+      assert.equal(k.goal, i + 1); assert.equal(cash - k.cash, CK.GOALS[i].price); assert.equal(heard.saves.at(-1).goal, i + 1); assert.equal(S().fresh, true);
+      key("a"); run(0.5); assert.equal(k.goal, i + 1, "one press pays one"); assert.equal(k.gear.mood, i + 1 >= CK.LOVE ? 1 : 0);
+    }
+    assert.equal(k.cash, 400000 - 313200); key("a"); assert.equal(S().phase, "ready"); assert.equal(k.goal, n);
+  }
+  assert.equal(CK.warmer(0, 100, 99, true), 2); assert.equal(CK.warmer(0, 10, 99, true), -1);
 });
 
 test("the room: a press buys once, what you cannot pay stays on the shelf, and the day's money comes home less the rent", async () => {
@@ -398,9 +427,9 @@ test("the room: a press buys once, what you cannot pay stays on the shelf, and t
   const st = app.ctx.get("game").stage, k = app.ctx.get("SAVE"), tap = (x, y) => { app.pointerRaw("pointerdown", (st.x + x) * st.k, (st.y + y) * st.k); app.frame(); app.pointerRaw("pointerup", (st.x + x) * st.k, (st.y + y) * st.k); app.frame(); };
   tap(40, 100); assert.equal(k.gear.guard, 1); assert.equal(k.cash, 125); tap(120, 100); assert.equal(k.gear.helmet, 1); assert.equal(k.cash, 5);
   tap(40, 135); assert.equal(k.gear.motor, 0); assert.equal(k.cash, 5); assert.equal(heard.saves.length, 2); assert.equal(heard.saves.at(-1).cash, 5);
-  tap(80, 204); assert.equal(S().phase, "ready"); assert.equal(S().run.guard, 1); run(0.2); slide(); run(1);
+  tap(105, 204); assert.equal(S().phase, "ready"); assert.equal(S().run.guard, 1); run(0.2); slide(); run(1);
   S().run.me.earn = 999; run(181); assert.equal(S().phase, "over");
-  const s = heard.saves.at(-1); assert.equal(s.day, 4); assert.equal(s.wins, 3); assert.equal(s.cash, 5 + S().run.me.earn + CK.PRIZE - CK.rent(3, 2)); assert.equal(s.gear.guard, S().run.guard);
+  const s = heard.saves.at(-1); assert.equal(s.day, 4); assert.equal(s.wins, 3); assert.equal(s.cash, 5 + S().run.me.earn + CK.prize(0) - CK.rent(3, 2)); assert.equal(s.gear.guard, S().run.guard);
 });
 
 test("both songs parse, every channel of one is as long as the others, and they loop after 32 and 24 bars", () => {
