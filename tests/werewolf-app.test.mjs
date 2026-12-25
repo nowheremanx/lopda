@@ -1435,7 +1435,7 @@ test("after the hunter's shot every seat is told the hunter was good and by whos
     assert.doesNotMatch(now, /never shown/);
   }
   const at = (k) => asked[k][asked[k].length - 1].content;
-  assert.match(at(0), /THE COUNT: 9 players are in, 2 to 4 of them werewolves\. Reckon with 4: nothing proves that any went out\. If it is 4, one wrong vote today and tonight's kill leave them 4 of 7 votes/);
+  assert.match(at(0), /THE COUNT: 9 players are in, 2 to 4 of them werewolves\. Reckon with 4: nothing proves that any went out, and nothing that none did\. If it is 4, one wrong vote today and tonight's kill leave them 4 of 7 votes/);
   assert.match(at(2), /Seats 8, 9 died in the night: by the werewolves' attacks, but for one at most \(the witch has one poison\)\. Whoever died by the werewolves' attack was nearly surely good/);
   assert.ok(asked.some((m) => /If the good side abstains, their 4 votes decide who goes/.test(m[m.length - 1].content)) || !asked.some((m) => /Vote to put one player out/.test(m[m.length - 1].content)));
   assert.match(at(2), /THE COUNT: 7 players are in, 1 to 4 of them werewolves\..*they hold 4 of today's 7 votes: then no vote can put one of them out while they vote together/);

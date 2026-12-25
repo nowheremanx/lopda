@@ -495,11 +495,11 @@ test("--press asks at most eight at a time, and one turned away goes again", asy
 
 /* the owner's twelve-seat game of 2026-12-25 (tools/werewolf-games.json, "hushed"): four good speeches were voided and a canned line said in
    their place, a werewolf gave up a game it had won, nobody ever looked for the seer, and the closing lines remembered a guard */
-const hushedGame = () => JSON.parse(readFileSync(new URL("../tools/werewolf-games.json", import.meta.url), "utf8")).hushed;
+const storedGame = (name) => JSON.parse(readFileSync(new URL("../tools/werewolf-games.json", import.meta.url), "utf8"))[name];
 const answer = (json) => Object.assign(Promise.resolve({ text: JSON.stringify(json), json, usage: {} }), { stop() {} });
-async function hushedAt(at) {
+async function hushedAt(at, game = "hushed") {
   const { position } = await import("../tools/werewolf-ai.mjs");
-  const ctx = loadAI(), G = position(ctx, hushedGame(), at);
+  const ctx = loadAI(), G = position(ctx, storedGame(game), at);
   return { ctx, G, w: G.w, d: ctx.WW.next(G.w) };
 }
 const nowOf = (t) => t.slice(t.lastIndexOf("NOW:"));
@@ -598,4 +598,41 @@ test("a role this game does not have goes back, and the closing lines get the tr
   assert.match(q, /night 3: the werewolves attacked seat 6; the witch poisoned seat 3; the seer found seat 3 a werewolf/);
   assert.match(q, /Nobody ever claimed the seer/);
   assert.deepEqual(same(post), [{ s: 4, text: "木兰藏到了最后。", think: "票型骗过了所有人。" }]);
+});
+
+/* the owner's next twelve-seat game (2026-12-25, "kept"): the seer found a werewolf on night 1 and only "suspected" it, six good votes put it out,
+   three werewolves and two others abstained, and the table then chased one of the six, the witch */
+test("a seer with a werewolf nobody has heard of is asked to claim it, whatever the day; without one the choice stays open", async () => {
+  let p = await hushedAt((x) => x.day === 1 && x.step === "speak" && x.queue[0] === 8, "kept");
+  let q = nowOf((await asks(p.ctx, p.G, p.d)).asked[0]);
+  assert.match(q, /Your speech\. You found seat 8 to be a werewolf and nobody at the table knows it\. Claim the seer now, with your checks in "claim", and ask everybody to vote for seat 8 today/);
+  assert.doesNotMatch(q, /If you are not going to claim the seer|Claiming or hidden/);
+  assert.equal(p.ctx.WW.act(p.w, { text: "我是预言家，8号是狼，今天投8号。", claim: { role: "seer", results: [{ s: 7, wolf: true }] } }), null);
+  p = await hushedAt((x) => x.day === 2 && x.step === "speak" && x.queue[0] === 5); /* the other game's seer has two good checks */
+  q = nowOf((await asks(p.ctx, p.G, p.d)).asked[0]);
+  assert.match(q, /Claiming or hidden, name the one player you want voted out today/);
+  assert.doesNotMatch(q, /You found seat/);
+});
+test("a vote is read both ways, in the same words for every seat: if a werewolf went out, whoever did not vote for it comes first", async () => {
+  let p = await hushedAt((x) => x.day === 2 && x.step === "vote", "kept");
+  const lines = (await asks(p.ctx, p.G, p.d)).asked.filter((t) => /Vote to put/.test(t)).map((t) => /If all 4 werewolves are still in.*?(?=TODAY'S SPEECHES)/.exec(nowOf(t))[0]);
+  assert.equal(lines.length, 10);
+  assert.equal(new Set(lines).size, 1);
+  assert.match(lines[0], /seat 8, voted out, was good and the case against them was wrong/);
+  assert.match(lines[0], /IF A VOTE WAS RIGHT, for a werewolf seldom votes its own out: if seat 8 was a werewolf \(and they were, if seat 9, killed the night after, was the seer: they had been after seat 8\), look first at seats 1, 2, 4, 7, 12, who did not vote for them, and last at seats 3, 5, 6, 10, 11, who did\./);
+  assert.doesNotMatch(lines[0], /Abstained in every vote/, "one vote is no habit");
+  p = await hushedAt((x) => x.day === 3 && x.step === "vote", "kept");
+  assert.match(nowOf((await asks(p.ctx, p.G, p.d)).asked[0]), /Abstained in every vote so far: seats 2, 4, 7\./);
+  assert.match(p.ctx.WWAI.lookText(p.G, 0, { k: "votes", s: [1, 3] }), /The same player in 0 of 2 votes; both abstained in 2\./);
+  /* a dead player who had claimed the seer is judged by the claim, not by this guess */
+  p = await hushedAt((x) => x.day === 1 && x.step === "speak" && x.queue[0] === 8, "kept");
+  const { WW, WWRef } = p.ctx;
+  assert.equal(WW.act(p.w, { text: "我是预言家，8号是狼。", claim: { role: "seer", results: [{ s: 7, wolf: true }] } }), null);
+  for (let k = 0; k < 3; k++) assert.equal(WW.act(p.w, { text: "投8号。" }), null);
+  assert.equal(WW.act(p.w, { votes: p.w.roles.map((r, x) => (x === 7 ? 8 : r === "wolf" ? null : 7)) }), null);
+  assert.equal(WW.act(p.w, { text: "再见。" }), null);
+  assert.equal(WW.act(p.w, { target: 8 }), null);
+  assert.equal(WW.act(p.w, { save: false, poison: null }), null);
+  assert.equal(WW.act(p.w, { target: 1 }), null);
+  assert.deepEqual(same(WWRef.cases(p.w).out[0].led), []);
 });
