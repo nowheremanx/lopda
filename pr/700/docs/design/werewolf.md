@@ -676,8 +676,25 @@ What changed. The facts come from the referee (`WWRef.cases`), in the same words
 
 It does not say "trust whoever accuses". The record speaks against accusers as well: in that game it lists seats 4, 5 and 10 as having pressed two players voted out before, and seat 4 is a villager.
 
-**Tokens**, estimated with `tools/werewolf-cost.mjs`, 6 / 9 / 12 seats: 85k / 177k / 344k to 92k / 191k / 368k at 初级, 146k / 320k / 665k to 158k / 345k / 711k at 中级, about 7% more. No more calls.
+**Tokens**, estimated with `tools/werewolf-cost.mjs`, 6 / 9 / 12 seats: 85k / 177k / 344k to 94k / 194k / 374k at 初级, 146k / 320k / 665k to 161k / 350k / 720k at 中级, about 9% more. No more calls.
 
-**How to measure it.** `tools/werewolf-ai.mjs --compare 07e9c0da --games 0 --press N` asks only the good seats at nine votes of three real games: seven where the crowd was after a good player (in one of them
+**How to measure it.** `tools/werewolf-ai.mjs --compare 07e9c0da --games 0 --press N` asks only the good seats at ten votes of four real games: eight where the crowd was after a good player (in one of them
 two werewolves had opened the case), and two controls where the crowd, or a seer who speaks first and says why, is right. It counts votes with the crowd, on a werewolf, and abstentions.
 Rule bots cannot show any of this. **Not measured with a real model yet.**
+
+### A review of the harness, and a claim nobody heard
+
+The owner sent a code review written by ChatGPT with a nine-seat game he lost as the seer (2026-12-25). Checked against the code and that game:
+
+- **The seer claim was not read. True, and it decided his game.** He said 「这边全场唯一预言家，我昨天查了2号是好人」 and `WWRef.heard` gave nothing: it wanted 我是 before the role.
+  No seat had the claim on its list, seven of nine votes went to seat 2, the player he had checked good, and seat 2, the hunter, shot him.
+  `heard` now reads a self word (我, 本人, 这边...) followed only by words that may stand before the role, and an own check told as done with its result. While a person types, the panel
+  says what will go on record, or that no claim was read, so no separate claim form is needed. Under a lone claim the referee adds that nobody can trust the seer and vote for a player that seer
+  called good; a good player who was called good or a werewolf is told what they themselves know about that.
+- **The prompt pushes everybody to be sure. Partly.** A speech now says how sure it is, a weak suspicion stays weak, and "that charge does not convince me, because..." is as good as a charge.
+  "I'll wait and listen" stays out: the owner asked for that.
+- **"Memory loses the context." No.** Everything a seat heard and its own answers with their thoughts are kept; only the referee's summary of the moment is replaced by a tag, because it is computed
+  again every turn and an old count beside a new one is wrong. Keeping the old ones costs about 45% more tokens (12 seats at 中级: 706k to 1020k) and doubles the biggest call.
+- **An evidence list with ids for every judgement: not now.** It is output on every turn from a small model; who pressed whom, the votes and the tested claims are computed for nothing.
+- **Compare versions on the same model and the same games: yes**, that is `--press`; his game is its tenth position ("checked good, day 1"), names changed and his words reworded.
+

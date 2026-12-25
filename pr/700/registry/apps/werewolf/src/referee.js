@@ -63,9 +63,19 @@ var WWRef = (function () {
   function heard(w, i, text, names) {
     var t = String(text || ""), n = WW.count(w), max = w.day, zh = /[\u4e00-\u9fff]/.test(t);
     var parts = t.split(/[，,。.；;！!？?、\n]|\band\b/), hyp = /如果|假如|假设|要是|的话|谁|吗|\bif\b|\bwho\b/i, claimed = false, sure = [], flat = [], pend = [], verb = false;
-    if (zh) claimed = parts.some(function (c) { return !hyp.test(c) && !/不是|别|说我|当我|以为|装/.test(c) && /(^|[^你他她号])我(就|才|真|真的|确实|这边)?是(真|唯一的?|全场唯一的?)?(预言家|预言)|^\s*(真)?预言家(是我|在这|在此)|我(来|要|直接)?(起)?跳(个)?预言家/.test(c); });
-    else claimed = parts.some(function (c) { return !hyp.test(c) && !/\b(not|n't|never|says?|said|thinks?)\b/i.test(c) && /\b(i am|i'm|i’m) (really |actually )?(the |a )?(real |true |only )?seer\b/i.test(c); });
-    if (!claimed) return null;
+    /* themselves, then only words that may stand before the role: "这边全场唯一预言家" went unread in the owner's nine-seat game
+       (2026-12-24), so no seat had the claim on its list, and the table voted out the player he had checked good */
+    var SELF = "(?:^|[^你他她号])(?:我|俺|本人|在下|这边|这里)", past = false;
+    if (zh) claimed = parts.some(function (c) {
+      return !hyp.test(c) && !/不是|别|说我|当我|以为|装/.test(c) && (new RegExp(SELF + "(?:这边|这里|就|才|是|真的?|确实|全场|场上|唯一|的|身份|底牌|拿到?了?|明牌|直接|要|来|起|跳|一?个)*预言家?").test(c) || /^\s*(真)?预言家(是我|在这|在此)/.test(c));
+    });
+    else claimed = parts.some(function (c) { return !hyp.test(c) && !/\b(not|n't|never|says?|said|thinks?)\b/i.test(c) && /\b(i am|i'm|i’m) (really |actually )?(the |a )?(real |true |only )?seer\b|^\s*(the )?(real |true |only )?seer here\b/i.test(c); });
+    /* or a check of their own, told as done: nobody else has one ("我昨晚验了3号，是狼") */
+    if (!claimed) past = parts.some(function (c) {
+      return !hyp.test(c) && (zh ? new RegExp(SELF + "[^你他她说号]{0,8}(?:查验|验|查)(?:了|到|出|过|的是)").test(c) && !/没|一下|发言|票|记录/.test(c)
+        : /\bi (checked|inspected) (seat |player |no\.? ?|#)?\d/i.test(c) && !/\b(vote|votes|speech|words|said|not|never)\b/i.test(c));
+    });
+    if (!claimed && !past) return null;
     function seatsIn(c) {
       var out = [], m, re = zh ? /(\d{1,2}|十[一二]?|[一二两三四五六七八九])\s*号/g : /\b(?:seat|player|number|no|#)?\s*#?(\d{1,2})\b/gi;
       while ((m = re.exec(c))) { var x = (DIGIT[m[1]] || +m[1]) - 1; if (x >= 0 && x < n && x !== i && out.indexOf(x) < 0) out.push(x); }
@@ -88,7 +98,8 @@ var WWRef = (function () {
       return out;
     }
     var all = clean(sure.concat(flat)), some = clean(sure);
-    return { role: "seer", results: all && all.length <= max ? all : some && some.length <= max ? some : [] };
+    var res = all && all.length <= max ? all : some && some.length <= max ? some : [];
+    return claimed || res.length ? { role: "seer", results: res } : null;
   }
 
   /* the seer claims held against each other and the record; all public. The owner's second twelve-seat game (2026-12-24): the

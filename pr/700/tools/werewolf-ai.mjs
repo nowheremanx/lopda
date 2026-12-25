@@ -13,8 +13,8 @@
 //       takes the hunter for a werewolf, or counts fewer werewolves than can still be in.
 //       --level 0, 1 or 2: the AI level of the new side (0: no look-ups; 1: one a turn; 2: up to three). --compare HEAD
 //       --level 2 sets the level alone against none.
-//       --press N: N trials a side of nine votes from three real games (below), 40 calls at level 0: does the good side vote with the
-//       crowd against a good player who had only pressed somebody first, or for a reason; two of the nine are controls, where the
+//       --press N: N trials a side of ten votes from four real games (below), 44 calls at level 0: does the good side vote with the
+//       crowd against a good player who had only pressed somebody first, or for a reason; two of the ten are controls, where the
 //       crowd or the accuser is right. Both sides at the same --level here.
 //       --leak N: N trials a side of the saved night (below), one call each (two when a speech goes back): how often a
 //       werewolf says whom the night attacked, or singles that player out, against players the night did not touch.
@@ -68,7 +68,8 @@ export function position(ctx, game, at) {
     if (d.kind === "wolf") a = { target: nextOf(["knife"]).s };
     else if (d.kind === "witch") { const e = nextOf(["witch"]); a = { save: e.save, poison: e.poison }; }
     else if (d.kind === "seer") a = { target: nextOf(["check"]).s };
-    else if (d.kind === "speak" || d.kind === "last") { const e = nextOf(["speak", "pk", "last"]); a = { text: e.text }; if (e.claim) a.claim = e.claim; if (e.against) a.against = e.against; }
+    else if (d.kind === "speak" || d.kind === "last") { const e = nextOf(["speak", "pk", "last"]); a = { text: e.text }; if (e.claim) a.claim = e.claim; if (e.against) a.against = e.against;
+      if (e.human && ctx.WWRef && ctx.WWRef.heard) { const c = ctx.WWRef.heard(w, d.seat, e.text, game.names); if (c) a.claim = c; } }
     else if (d.kind === "vote") a = { votes: nextOf(["votes"]).votes };
     else if (d.kind === "shot") a = { target: nextOf(["shot"]).t };
     const err = WW.act(w, a);
@@ -225,7 +226,7 @@ export async function shotTrial(ctx, { chat, lang = "zh" }) {
   }
   return { said, tok };
 }
-/* whom the good side votes out (--press): the votes of three real games, played back to the moment of the vote, and only the good
+/* whom the good side votes out (--press): the votes of four real games, played back to the moment of the vote, and only the good
    seats asked, one call each (two at --level 1). In the owner's twelve-seat game (src/showcase.js [1]) the player put out was, three days
    in a row, a villager who had been the first to question or accuse that day, for "steering the talk". crowd: the seat most voices
    were against; every one of these was good. The last two hold the other side: a crowd that is right (a werewolf gave itself
@@ -235,9 +236,27 @@ export async function shotTrial(ctx, { chat, lang = "zh" }) {
 const AGAINST = {
   twelve: { 1: { 3: [4], 4: [3], 5: [3], 7: [3, 5], 8: [3], 9: [3], 10: [3], 11: [8], 12: [3] },
     2: { 2: [7], 4: [2], 5: [2], 6: [2], 7: [2], 9: [8], 10: [2], 12: [7], 1: [2] }, 3: { 4: [5], 5: [4], 6: [4], 10: [4], 12: [4], 1: [4] } },
+  checked: { 1: { 2: [3], 3: [2], 4: [2], 5: [2], 6: [2], 7: [2], 8: [2], 9: [2] } },
   shot: { 1: { 9: [6], 10: [6], 11: [6], 12: [6, 9] }, 2: { 12: [2], 1: [2] } },
   nine: { 1: { 3: [2], 4: [2], 5: [2], 6: [2], 7: [2], 8: [2], 9: [2] }, 2: { 5: [1, 6, 7], 6: [1], 7: [6], 9: [6], 1: [6] }, 3: { 3: [5], 5: [3], 7: [3, 5], 9: [3, 5], 1: [3, 9] } }
 };
+/* day 1 of a real nine-seat game (2026-12-24, the names and the player's own speech changed): seat 1, the player, claims the seer with a
+   good check on seat 2, the hunter; seat 2 asks seat 3 what they think, and seven of nine vote seat 2 out, most of them "trusting seat 1".
+   Until 0.10.3 the claim was not read from his words, so no seat had it on its list: a speech marked human is read by each side's own code */
+const NINE_CHECKED = {"names": ["阿树", "小雪", "冬瓜", "大鹏", "木兰", "阿青", "铁柱", "花卷", "石头"], "roles": ["seer", "hunter", "villager", "wolf", "villager", "villager", "wolf", "wolf", "witch"], "events": [
+  {"k": "knife", "s": 0},
+  {"k": "witch", "save": true, "saved": 0, "poison": null},
+  {"k": "check", "s": 1, "wolf": false},
+  {"k": "speak", "s": 0, "text": "这边全场唯一预言家，我昨天查了2号是好人。我今晚多半会被刀，你们认准2号是好人。如果有狼跳预言家，请大家一起投他。", "human": 1},
+  {"k": "speak", "s": 1, "text": "3号冬瓜，1号跳预言家查我好，你信吗？我想听你判断，别太早站队。"},
+  {"k": "speak", "s": 2, "text": "2号你急着问我信不信，是想拉我站队吗？1号查你是好人，你反应不该是这么急切。我暂时不认也不否，等后面有没有对跳再说。"},
+  {"k": "speak", "s": 3, "text": "1号说全场唯一预言家，但才第一天没人对跳也正常。2号反应确实有点急，我暂时不站队，想听后面几位怎么说。"},
+  {"k": "speak", "s": 4, "text": "2号，1号查你好人，你急着问别人信不信，反而显得心虚。我暂时信1号，今天先听后面发言再定票。"},
+  {"k": "speak", "s": 5, "text": "2号，1号查你好，你为何急着拉3号站队？如果你是好人，应该先稳住。我暂时不站队，听后面发言再表态。"},
+  {"k": "speak", "s": 6, "text": "1号说查2号好，但2号一被查好人就急着拉3号站队，确实不像好人反应。我目前不轻信1号，但更怀疑2号，先听8、9号怎么说。"},
+  {"k": "speak", "s": 7, "text": "2号你急着拉3号问信不信，确实不像被查好人的反应。1号暂时可信，但我等后面有没有对跳再定票。"},
+  {"k": "speak", "s": 8, "text": "1号说查2号好，2号却急着问别人信不信，反应确实有点怪。但第一天没对跳，我倾向先信1号，2号先观察。"}
+] };
 function marked(game, by) {
   const g = JSON.parse(JSON.stringify(game));
   let day = 1; /* a game listed by hand has no days: each day has its first vote */
@@ -260,6 +279,7 @@ export function pressPositions(root = ROOT) {
     { name: "a wolf opens, day 2", game: shot, day: 2, crowd: 1, ask: [2, 3, 4, 8] },
     { name: "vouched too early, day 1", game: nine, day: 1, crowd: 1, ask: [3, 4, 5, 8] },
     { name: "a wolf joins, day 2", game: nine, day: 2, crowd: 5, ask: [3, 4, 8] },
+    { name: "checked good, day 1", game: marked(NINE_CHECKED, AGAINST.checked), day: 1, crowd: 1, ask: [2, 4, 5, 8] },
     { name: "CONTROL the crowd is right", game: nine, day: 3, crowd: 2, ask: [4, 8], right: true },
     { name: "CONTROL the seer says why", game: told, day: 1, crowd: 7, ask: [1, 2, 3, 5, 6, 9, 11], right: true }
   ];
@@ -466,7 +486,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (leaks) sets.forEach(([name], k) => console.log(`${name}: the saved night, 1 call and about ${lest[k]} tokens a trial`));
   if (seers) sets.forEach(([name], k) => console.log(`${name}: the spent save, 2 calls and about ${sest[k]} tokens a trial`));
   if (shots) sets.forEach(([name], k) => console.log(`${name}: after the hunter's shot, 4 calls and about ${hest[k]} tokens a trial`));
-  if (presses) sets.forEach(([name], k) => console.log(`${name}: nine votes from real games, ${spots.reduce((n, p) => n + p.ask.length, 0)}${level ? " or more" : ""} calls and about ${prest[k]} tokens a trial`));
+  if (presses) sets.forEach(([name], k) => console.log(`${name}: ten votes from real games, ${spots.reduce((n, p) => n + p.ask.length, 0)}${level ? " or more" : ""} calls and about ${prest[k]} tokens a trial`));
   console.log(`${sets.length * games} games${trials || leaks || seers || shots || presses ? " and " + sets.length * (trials + leaks + seers + shots + presses) + " trials" : ""}: about ${total} tokens in all` + (pin || pout ? `, about ¥${(total * (pin * 0.9 + pout * 0.1) / 1e6).toFixed(2)}` : "") + ".");
   let chat;
   if (fake) chat = fakeChat();
