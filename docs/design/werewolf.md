@@ -788,3 +788,14 @@ When the night's dead had been after the player who went out, that player was a 
 second reading to the seer, not to the death. Whoever abstained in the first two votes was a werewolf 4 times of 5, too few to say more than the fact.
 
 About 1.5% more tokens (6 / 9 / 12 seats: 101k / 208k / 402k at 初级, 172k / 373k / 772k at 中级, 316k / 710k / 1527k at 高级). **Not measured with a real model yet.**
+
+## The witch keeps her secret (0.10.7)
+
+In the owner's game on 0.10.6 (2026-12-25, twelve seats; he was the idiot and the good side won) the witch, third to speak on day 1, said 「老马被救是好事，但别因此认定谁」 without saying who she was. Only she and the werewolves
+could know it, she had no turn left to explain, and seven good votes put her out while the four werewolves abstained. Her prompt called the night private, but only a werewolf's speech was checked for it.
+
+- A witch who has not said that she is the witch gets a speech back that ties the player she saved to the night, or says 「我救了…」 or 「我手里有毒药」. With 「我是女巫」 in the same speech, once she has said it, or in last words, it is hers to say.
+  Somebody else having said it first makes it public, as for the werewolves.
+- For both: once a player has died in a later night, that they were attacked is no secret any more; that they had been saved before still is.
+
+Run over the 167 speeches of the witches and werewolves in fifteen real games, it sends back two of the witches', this one and 「阿树首夜被救，不该是狼」, both real slips, and nine of the werewolves'. The prompt is unchanged, so a game costs no more, but for the odd second answer.
