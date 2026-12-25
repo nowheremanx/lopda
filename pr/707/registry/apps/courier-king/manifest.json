@@ -19,7 +19,11 @@
   "cheats": [
     { "id": "day", "zh": "跳到第 N 天", "en": "Jump to day N", "arg": { "type": "int", "min": 1, "max": 999 }, "ops": [{ "op": "set", "path": "save.day", "value": "$arg" }] },
     { "id": "cash", "zh": "存款改成 N 元", "en": "Set the savings to N", "arg": { "type": "int", "min": 0, "max": 999999 }, "ops": [{ "op": "set", "path": "save.cash", "value": "$arg" }] },
-    { "id": "wish", "zh": "已经了了 N 个心愿", "en": "N wishes are paid", "arg": { "type": "int", "min": 0, "max": 19 }, "ops": [{ "op": "set", "path": "save.goal", "value": "$arg" }] }
+    { "id": "wish", "zh": "已经了了 N 个心愿", "en": "N wishes are paid", "arg": { "type": "int", "min": 0, "max": 19 }, "ops": [{ "op": "set", "path": "save.goal", "value": "$arg" }] },
+    { "id": "year", "zh": "跳到某一年的头一天", "en": "Jump to the first day of a year", "arg": { "type": "int", "min": 2017, "max": 2026 }, "ops": [{ "op": "set", "path": "save.test.year", "value": "$arg" }] },
+    { "id": "map", "zh": "只在这个街区跑，off 是轮着来", "en": "Always this quarter; off: by turns", "arg": { "type": "choice", "choices": ["off", "guomao", "bund", "wudaokou", "shipai", "wujiao", "jiefang", "zhujiang"] }, "ops": [{ "op": "set", "path": "save.test.map", "value": "$arg" }] },
+    { "id": "weather", "zh": "天天下雨 rain、堵 jam、大促 sale、催命鬼 nags，或指定公交；off 照常", "en": "Every day this weather, mood or bus; off: as usual", "arg": { "type": "choice", "choices": ["off", "rain", "jam", "sale", "nags", "long", "fast", "pair"] }, "ops": [{ "op": "set", "path": "save.test.kind", "value": "$arg" }] },
+    { "id": "secs", "zh": "一局只跑 N 秒，180 是照常", "en": "A run lasts N seconds; 180: as usual", "arg": { "type": "int", "min": 5, "max": 180 }, "ops": [{ "op": "set", "path": "save.test.secs", "value": "$arg" }] }
   ],
   "icon": [
     "0000000.........",

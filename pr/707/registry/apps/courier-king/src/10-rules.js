@@ -98,16 +98,18 @@
     row(out, "bike", (o.own ? 0 : y.rental || CK.RENTAL) + CK.BATTERY); row(out, "insure", CK.INSURE); row(out, "room", CK.rent(o.day, o.wins));
     return { inn: inn, out: out, total: total };
   };
-  CK.day = function (n, heat) {
-    n = Math.max(1, Math.floor(n) || 1); heat = Math.max(CK.HEAT[0], Math.min(CK.HEAT[1], heat || 0));
-    if (n === 1) return { n: 1, who: ["fei"], pace: 0.97, mercy: 1, bus: [3, 5.5], map: "GUOMAO", year: 0, time: 1, cover: 1, fine: true };
+  /* `test`: what the cheats asked for, to try one thing without riding up to it: map, kind (the mood or the bus of the day), secs */
+  CK.day = function (n, heat, test) {
+    test = test || {}; n = Math.max(1, Math.floor(n) || 1); if (test.kind && n < 7) n = 7; heat = Math.max(CK.HEAT[0], Math.min(CK.HEAT[1], heat || 0));
+    if (n === 1) return { n: 1, who: ["fei"], pace: 0.97, mercy: 1, bus: [3, 5.5], map: test.map || "GUOMAO", year: 0, time: 1, cover: 1, fine: true };
     var d = { n: n, who: n === 2 ? ["fei", "zhou"] : ["fei", "zhou", "xue"], pace: (n === 2 ? 1.11 : n === 3 ? 1.15 : 1.13) + 0.03 * heat, mercy: 2 + Math.max(0, heat) / 3, bus: n === 2 ? [2.5, 4.5] : [2, 4],
-      map: CK.town(n), price: 1, hard: n < 3 ? 0 : Math.max(0.3, Math.min(0.9, 0.35 + 0.08 * (n - 3) + 0.03 * heat)), junk: n >= 3 ? CK.TUNE.junk : 0, nag: n >= 4 ? CK.TUNE.nag : 0, more: 0 };
+      map: test.map || CK.town(n), price: 1, hard: n < 3 ? 0 : Math.max(0.3, Math.min(0.9, 0.35 + 0.08 * (n - 3) + 0.03 * heat)), junk: n >= 3 ? CK.TUNE.junk : 0, nag: n >= 4 ? CK.TUNE.nag : 0, more: 0 };
     if (n > 6) {
       /* the odd days bring a new bus until all are known, the even ones a mood */
       var odd = n % 2, step = (n - 7) >> 1; d.kind = odd && step < CK.BUSES.length ? CK.BUSES[step] : odd ? "" : ["nags", "sale", "jam", "rain"][((n - 8) >> 1) % 4];
+      if (test.kind) d.kind = test.kind;
       if (d.kind === "sale") { d.more = 2; d.price = 0.8; } else if (d.kind === "nags") d.nag = 0.36; else if (d.kind === "jam") { d.bus = [1.2, 2.4]; d.price = 1.25; } else if (d.kind === "rain") { d.more = 1; d.price = 1.4; }
-      d.buses = CK.BUSES.slice(0, step + odd); d.fresh = CK.BUSES.indexOf(d.kind) >= 0 ? d.kind : "";
+      d.buses = test.kind && CK.BUSES.indexOf(test.kind) >= 0 ? [test.kind] : CK.BUSES.slice(0, step + odd); d.fresh = CK.BUSES.indexOf(d.kind) >= 0 ? d.kind : "";
     }
     var y = CK.YEARS[d.year = CK.year(n)]; d.price *= y.price || 1; d.more += y.more || 0; d.time = y.time || 1; d.cover = y.cover || 1; d.fine = y.fine !== false;
     if (y.bus) d.bus = [d.bus[0] * y.bus, d.bus[1] * y.bus];
@@ -145,9 +147,9 @@
 
   CK.run = function (opt) {
     opt = opt || {};
-    var day = CK.day(opt.day, opt.heat), gear = opt.gear || {};
+    var day = CK.day(opt.day, opt.heat, opt.test), long = opt.test && opt.test.secs || T.time, gear = opt.gear || {};
     var G = opt.graph || CK.graph(CK[day.map]), M = G.map, rnd = rng(opt.seed == null ? 1 : opt.seed);
-    var R = { G: G, t: 0, left: T.time, over: false, events: [], orders: [], bus: null, busIn: T.busFirst, nextId: 1, wave: 0, next: null, rating: 0, gold: 0, day: day, guard: gear.guard || 0, chain: T.chain + (gear.mood ? 1.5 : 0), bills: 0, sum: { pay: 0, late: 0, fines: 0, tips: 0, nLate: 0, nFines: 0 }, notes: 0, spawnIn: 2.2, minute: 0 };
+    var R = { G: G, t: 0, left: long, over: false, events: [], orders: [], bus: null, busIn: T.busFirst, nextId: 1, wave: 0, next: null, rating: 0, gold: 0, day: day, guard: gear.guard || 0, chain: T.chain + (gear.mood ? 1.5 : 0), bills: 0, sum: { pay: 0, late: 0, fines: 0, tips: 0, nLate: 0, nFines: 0 }, notes: 0, spawnIn: 2.2, minute: 0 };
     function say(type, o) { o = o || {}; o.type = type; R.events.push(o); }
 
     /* ---- riders: always on a road, from one point toward the next ---- */
@@ -271,7 +273,7 @@
       m.camp = false;
       if (!m.habit.waits) return false;
       var left = m.len - m.d;
-      return left > 10 && left < 18 && !R.clear(m.to, m.hx);
+      return left > 10 && left < 18 && !R.clear(m.to, m.hx, m.hy);
     }
     function hisWay(m, node, back) {
       var p = m.goal, ways = G.out[node], best = null, least = 1e9;
@@ -360,11 +362,9 @@
 
     /* ---- the bus: the only traffic there is, and one at a time. Its whole lane goes dark first, then it comes through
        without slowing. Riding along the avenue is safe; crossing in front of it is not. ---- */
-    var ways = M.avenues.map(function (av) {
-      var a = G.nodes[av.nodes[0]], b = G.nodes[av.nodes[av.nodes.length - 1]], h = a[1] === b[1];
-      return { h: h, line: h ? a[1] : a[0], nodes: av.nodes, end: h ? M.w : M.h };
-    });
-    function busAt(c) { var side = c.way.h ? 5 * c.s : -5 * c.s; c.x = c.way.h ? c.p : c.way.line + side; c.y = c.way.h ? c.way.line + side : c.p; }
+    var ways = M.avenues.map(function (av) { return CK.line(M, av.nodes); });
+    /* so far along the line, on the right hand side of the road */
+    function busAt(c) { var q = c.way.at(c.p); c.hx = q.hx * c.s; c.hy = q.hy * c.s; c.x = q.x - 5 * c.hy; c.y = q.y + 5 * c.hx; }
     function traffic(dt) {
       var c = R.bus;
       if (c) {
@@ -378,21 +378,31 @@
       /* a day that brings a new bus shows it every other time; after that any of those known may come */
       var kind = "", some = day.buses || []; if (some.length && rnd() < 0.5) kind = day.fresh || pick(some);
       var w = pick(ways), s = rnd() < 0.5 ? 1 : -1, len = kind === "long" ? 52 : T.busLen, v = kind === "fast" ? 160 : T.bus;
-      c = R.bus = { way: w, s: s, kind: kind, len: len, v: v, gap: kind === "pair" ? 74 : 0, p: (s > 0 ? 0 : w.end) - s * (len / 2 + v * T.busWarn), hx: w.h ? s : 0, hy: w.h ? 0 : s };
+      c = R.bus = { way: w, s: s, kind: kind, len: len, v: v, gap: kind === "pair" ? 74 : 0, p: (s > 0 ? 0 : w.end) - s * (len / 2 + v * T.busWarn) };
       busAt(c); say("bus", { bus: c });
     }
     /* is it safe to cross at this point, for someone heading this way? */
-    R.clear = function (node, hx) {
-      var c = R.bus; if (!c || R.wave > 0 || c.way.nodes.indexOf(node) < 0 || c.way.h === (Math.abs(hx) > 0.7)) return true;
-      var ahead = ((c.way.h ? G.nodes[node][0] : G.nodes[node][1]) - c.p) * c.s;
+    R.clear = function (node, hx, hy) {
+      var c = R.bus, i; if (!c || R.wave > 0 || (i = c.way.nodes.indexOf(node)) < 0) return true;
+      var q = c.way.at(c.way.on[i]); if (Math.abs(dot(q.hx, q.hy, hx, hy)) > 0.8) return true;
+      var ahead = (c.way.on[i] - c.p) * c.s;
       return ahead < -c.len - c.gap || ahead > c.v * 1.2;
     };
+    /* on the bus's own road: with it, and not across it */
+    function along(c, m) { var i = c.way.nodes.indexOf(m.from), j = c.way.nodes.indexOf(m.to); return i >= 0 && j >= 0 && Math.abs(i - j) === 1; }
+    /* a bus is as long as it is, and bends with the road */
+    function under(c, m, p) {
+      for (var d = -c.len / 2; d <= c.len / 2; d += 2) {
+        var q = c.way.at(p + d), hx = q.hx * c.s, hy = q.hy * c.s, x = m.x - q.x + 5 * hy, y = m.y - q.y - 5 * hx;
+        if (Math.abs(x * hx + y * hy) <= 1.5 && Math.abs(x * hy - y * hx) <= 4) return true;
+      }
+      return false;
+    }
     function hit(m) {
       var c = R.bus;
       if (!c || m.safe > 0 || m.down > 0 || m.free || (m === me && R.wave > 0)) return;   /* free: just turned off the avenue, with the bus and not across it */
-      if (Math.abs(dot(c.hx, c.hy, m.hx, m.hy)) > 0.8) return;
-      var along = (m.x - c.x) * c.hx + (m.y - c.y) * c.hy, across = Math.abs((m.x - c.x) * c.hy + (m.y - c.y) * c.hx);
-      if ((Math.abs(along) > c.len / 2 && !(c.gap && Math.abs(along + c.gap) <= c.len / 2)) || across > 4) return;
+      if (along(c, m) || Math.abs(m.x - c.x) + Math.abs(m.y - c.y) > c.len + c.gap + 12) return;
+      if (!under(c, m, c.p) && !(c.gap && under(c, m, c.p - c.s * c.gap))) return;
       if (m === me && R.guard > 0) { R.guard--; m.safe = T.safe; m.v *= 0.5; m.flow = 0; say("guard", { x: m.x, y: m.y }); return; }
       var bill = day.price ? lose(m, Math.round(T.bill * day.cover * (m === me && gear.helmet ? 0.5 : 1))) : 0; if (m === me) R.bills += bill;
       m.down = T.crash; m.v = 0; m.flow = 0; m.boost = 0; m.chain = 0; m.lastDrop = -99; m.crashes++;
@@ -416,7 +426,7 @@
     R.begin = function () { if (!R.orders.length) add(G.place(M.start.shop), G.place(M.start.home)); };
     R.step = function (dt) {
       if (R.over) return;
-      R.t += dt; R.left = Math.max(0, T.time - R.t);
+      R.t += dt; R.left = Math.max(0, long - R.t);
       traffic(dt);
       if (me.full > 0) me.full -= dt;
       speed(me, dt, T.slow * kick, T.fast * kick); ride(me, dt, myWay); hit(me); touch(me, T.bag);
