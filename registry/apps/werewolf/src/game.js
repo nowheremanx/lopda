@@ -513,6 +513,7 @@
       var by = prefix ? seatName(m.s) + (LANG === "en" ? ": " : "：") : "";
       if (m.via === "human" || m.via === "kept" || m.via === "skip") return; /* the player's own; a sit-out has its own line */
       if (m.via === "drop") { b.appendChild(el("small", "why", by + fmt(T.dropMind, { why: T.why[m.why] || m.why || "" }))); return; }
+      if (m.via !== "ai" && (m.k === "speech" || m.k === "runoff speech" || m.k === "last words") && m.why === "invalid") return; /* the speech itself says so */
       if (m.via !== "ai") { b.appendChild(el("small", "why", by + fmt(T.bot, { why: T.why[m.why] || m.why || "" }))); return; }
       if (m.looks && m.looks.length) b.appendChild(el("small", "why", by + T.looked + m.looks.map(lookedAt).join(LANG === "en" ? "; " : "；")));
       if (showThink && m.think) {
@@ -573,7 +574,7 @@
       else if (e.k === "check") node = sysLine(fmt(T.check, { who: who(e.s), res: e.wolf ? T.isWolf : T.isGood }), "night");
       else if (e.k === "dawn") node = sysLine(e.dead.length ? fmt(T.dawnDead, { who: e.dead.map(who).join("、") }) : T.dawnNone);
       else if (e.k === "speak" || e.k === "pk" || e.k === "last") {
-        var bb = bubble(e.s, who(e.s) + (e.k === "last" ? " · " + T.lastW : e.k === "pk" ? " · " + T.pkW : ""), e.drop ? T.droppedSay : e.text);
+        var bb = bubble(e.s, who(e.s) + (e.k === "last" ? " · " + T.lastW : e.k === "pk" ? " · " + T.pkW : ""), e.drop === 2 ? T.mutedSay : e.drop ? T.droppedSay : e.text);
         if (e.claim) bb.bub.appendChild(el("small", "why claim", claimText(e.claim)));
         node = bb.row; b = bb.bub;
         var mind = G.minds.filter(function (m) { return m.at === k && m.s === e.s && m.via !== "human"; })[0];
@@ -588,7 +589,7 @@
       } else if (e.k === "tie") node = sysLine(fmt(T.tie, { who: e.seats.map(seatName).join("、") }));
       else if (e.k === "out") node = sysLine(fmt(T.out, { who: who(e.s) }));
       else if (e.k === "flip") node = sysLine(fmt(T.flip, { who: seatName(e.s) }) + (e.s === me ? " " + T.flipMine : ""));
-      else if (e.k === "nobody") node = sysLine(T.nobody);
+      else if (e.k === "nobody") node = sysLine(e.tied ? fmt(T.nobodyLeft, { who: e.tied.map(seatName).join("、") }) : T.nobody);
       else if (e.k === "shot") node = sysLine(e.t === null ? fmt(T.shotKeep, { who: who(e.s) }) : fmt(T.shotHit, { who: who(e.s), t: who(e.t) }));
       else if (e.k === "end") node = sysLine(T.win[e.winner], "end");
       if (!node) { carry = ms; return; }

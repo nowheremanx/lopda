@@ -163,7 +163,7 @@ test("everyone speaks once a day: a turn says who has spoken, and who was called
   for (const k of [4, 5, 6, 7, 8]) act({ text: "过。", ...(k === 7 ? { claim: { role: "seer", results: [{ s: 3, wolf: true }] } } : {}) });
   const votes = (await turn()).filter((m) => m.includes("NOW:")); /* not an answer sent back */
   assert.equal(votes.length, 9);
-  for (const v of votes) assert.match(v, /went, one each, in this order: seats 1, 2, 3, 4, 5, 6, 7, 8, 9\. Nobody could answer what was said after their own\. Seat 3 has had NO TURN since seat 4 .* Seat 4 has had NO TURN since seat 8 /);
+  for (const v of votes) assert.match(v, /went, one each, in this order: seats 1, 2, 3, 4, 5, 6, 7, 8, 9\. Nobody could answer what was said after their own\. Seat 1 had to open the day with nobody heard before: a thin word from them shows nothing\. Seat 3 has had NO TURN since seat 4 .* Seat 4 has had NO TURN since seat 8 /);
   /* a tie between the two: once 3 has spoken again there is nothing left unanswered on 3 */
   act({ votes: [2, 2, 3, 2, 2, 3, 3, 3, null] });
   assert.equal(WW.next(w).pk, true);
@@ -491,4 +491,111 @@ test("--press asks at most eight at a time, and one turned away goes again", asy
   assert.equal(top, 8);
   const no = patient(async () => { const e = new Error("http 401"); e.code = "offline"; throw e; }, { sleep: async () => {} });
   await assert.rejects(no({}), /401/);
+});
+
+/* the owner's twelve-seat game of 2026-12-25 (tools/werewolf-games.json, "hushed"): four good speeches were voided and a canned line said in
+   their place, a werewolf gave up a game it had won, nobody ever looked for the seer, and the closing lines remembered a guard */
+const hushedGame = () => JSON.parse(readFileSync(new URL("../tools/werewolf-games.json", import.meta.url), "utf8")).hushed;
+const answer = (json) => Object.assign(Promise.resolve({ text: JSON.stringify(json), json, usage: {} }), { stop() {} });
+async function hushedAt(at) {
+  const { position } = await import("../tools/werewolf-ai.mjs");
+  const ctx = loadAI(), G = position(ctx, hushedGame(), at);
+  return { ctx, G, w: G.w, d: ctx.WW.next(G.w) };
+}
+const nowOf = (t) => t.slice(t.lastIndexOf("NOW:"));
+async function asks(ctx, G, d, reply) {
+  const asked = [], base = fakeChat();
+  const a = await ctx.WWAI.decide(G, d, { lang: "zh", chat: (q) => { asked.push(lastMsg(q)); return (reply && reply(q, asked.length)) || base(q); } });
+  return { a, asked };
+}
+
+test("what somebody voted before is no call to vote today, so a speech about it is not sent back", async () => {
+  const { ctx, G, w, d } = await hushedAt((x) => x.day === 3 && x.step === "speak" && x.queue[0] === 7), P = (t) => ctx.WWRef.pledge(w, t, G.names);
+  for (const t of ["4号首日投春生，次日投阿青，路线最乱。", "4号木兰，你首日投春生、次日投阿青，每次都跟票。", "他投春生又投阿青", "我不该投小雪，今天想听10号", "我投小雪是跟着6号", "昨天投小雪的人里有狼，5号跟得最顺"]) assert.equal(P(t), null, t);
+  assert.equal(P("木兰投春生又投阿青，我投木兰。"), 3);
+  assert.equal(P("首日投春生的有4、5、9，今天我倾向投8号。"), 7);
+  assert.equal(P("昨天投错了。今天请大家投4号"), 3);
+  const say = "我首日弃票是因为信息太少，昨天投小雪是她没方向。木兰次日投阿青，阿青当晚就死了。今天我压木兰。";
+  const { a, asked } = await asks(ctx, G, d, () => answer({ think: "", say, claim: null, against: [4] }));
+  assert.equal(asked.length, 1, "taken as it is");
+  assert.equal(a.text, say);
+});
+test("a speech wrong twice is said without the wrong sentence; with nothing left the seat is silent, and the table hears it is a fault", async () => {
+  const at = (x) => x.day === 3 && x.step === "speak" && x.queue[0] === 7;
+  let { ctx, G, d } = await hushedAt(at);
+  const r = await asks(ctx, G, d, () => answer({ think: "", say: "木兰昨天的票最怪。今天大家投6号。", claim: "none" }));
+  assert.equal(r.asked.length, 2);
+  assert.equal(r.a.text, "木兰昨天的票最怪。");
+  assert.ok(!r.a.ai, "the seat reads in the events what was left of its words");
+  assert.match(G.minds.at(-1).wrong[0], /asks for a vote on seat 6, who is out/);
+  ({ ctx, G, d } = await hushedAt(at));
+  const m = await asks(ctx, G, d, () => answer({ talk: "?" }));
+  assert.deepEqual(same(m.a), { text: "", drop: 2 });
+  assert.ok(G.minds.at(-1).raw && G.minds.at(-1).wrong.length === 2, "the export says why");
+  assert.equal(ctx.WW.act(G.w, m.a), null);
+  G.pend = {};
+  const next = await asks(ctx, G, ctx.WW.next(G.w));
+  assert.match(next.asked[0], /seat 8 「七七」 could not get a word out \(a technical fault\) and said nothing: it was no choice of theirs and shows nothing about them/);
+  ({ ctx, G, d } = await hushedAt(at));
+  const long = "木兰的票一直跟着大流走。".repeat(12), cut = await asks(ctx, G, d, () => answer({ think: "", say: long, claim: null }));
+  assert.ok(cut.a.text.length <= 100 && cut.a.text.length > 60, "too long twice: cut at a sentence");
+});
+test("a werewolf alone with a villager and the open idiot is told no vote can put it out, may not give up, and the tie ends the day", async () => {
+  const { ctx, G, w, d } = await hushedAt((x) => x.day === 5 && x.step === "speak" && x.queue[0] === 3);
+  const lines = ["我认了，今天就这样。11号的话没有依据。", "好吧我是孤狼。11号的话没有依据。"];
+  const { a, asked } = await asks(ctx, G, d, (q, n) => answer({ think: "", say: lines[n - 1], claim: null }));
+  assert.match(nowOf(asked[0]), /one of whom \(the idiot\) has no vote, in a runoff either\. NO|one of whom \(the idiot\) has no vote, in a runoff either\. Your votes equal the others': NO VOTE CAN PUT A WEREWOLF OUT NOW if you vote for one of them\. At worst it is a tie, nobody else has a vote to break it, and nobody is out/);
+  assert.match(asked[1], /gives up or admits that you are a werewolf/);
+  assert.equal(a.text, "11号的话没有依据。");
+  const say = async (t) => { const p = await hushedAt((x) => x.day === 4 && x.step === "speak" && x.queue[0] === 3); return (await asks(p.ctx, p.G, p.d, (q, n) => n === 1 && answer({ think: "", say: t, claim: null }))).asked.length; };
+  for (const t of ["如果我是狼，我何必投阿青？今天压9号。", "9号说我是狼，没有依据。", "狼在9号和11号里，我和小满的票只是巧合。"]) assert.equal(await say(t), t.includes("我和小满") ? 2 : 1, t);
+  assert.equal(await say("狼只剩我和小满了，随你们投。"), 2, "a teammate named");
+  assert.equal(ctx.WW.act(w, { text: "过。" }), null);
+  assert.equal(ctx.WW.act(w, { votes: w.roles.map((r, x) => (x === 3 ? 10 : x === 10 ? 3 : null)) }), null);
+  assert.deepEqual(same(w.events.at(-1)).tied, [3, 10], "no second round of speeches with nobody to vote");
+  assert.equal(w.phase, "night");
+});
+test("nobody has claimed the seer: every seat is told the same, the seer what is lost with it, the werewolves to look for it", async () => {
+  let p = await hushedAt((x) => x.day === 4 && x.step === "vote");
+  const { asked } = await asks(p.ctx, p.G, p.d), said = asked.filter((t) => /Vote to put/.test(t)).map((t) => /NOBODY HAS CLAIMED THE SEER.*?werewolves are listening\./.exec(nowOf(t))[0]);
+  assert.equal(said.length, 5);
+  assert.equal(new Set(said).size, 1);
+  assert.match(said[0], /in 3 days: the real one is hiding, or died in the night with the checks unsaid: seats 7, 3, 6, 10 had no last words/);
+  p = await hushedAt((x) => x.day === 2 && x.step === "speak" && x.queue[0] === 5);
+  assert.match(nowOf((await asks(p.ctx, p.G, p.d)).asked[0]), /Nobody has heard that you found seats 10, 9 good either\. You have no last words if you die tonight, and all of it is lost with you: claim today/);
+  p = await hushedAt((x) => x.day === 3 && x.step === "wolf");
+  assert.match(nowOf((await asks(p.ctx, p.G, p.d)).asked[0]), /FIND THE SEER: none of the others has claimed it/);
+  p = await hushedAt((x) => x.day === 1 && x.step === "wolf");
+  assert.doesNotMatch(nowOf((await asks(p.ctx, p.G, p.d)).asked[0]), /FIND THE SEER/, "nothing has been said on night 1");
+  p = await hushedAt((x) => x.day === 2 && x.step === "speak" && x.queue[0] === 5);
+  assert.equal(p.ctx.WW.act(p.w, { text: "我是预言家，10号好人。", claim: { role: "seer", results: [{ s: 9, wolf: false }] } }), null);
+  p.G.pend = {};
+  assert.doesNotMatch(nowOf((await asks(p.ctx, p.G, p.ctx.WW.next(p.w))).asked[0]), /NOBODY HAS CLAIMED/);
+});
+test("whoever opens day 1 is asked for no suspicion, and the others hear that they had nothing to go on", async () => {
+  let p = await hushedAt((x) => x.day === 1 && x.step === "speak" && x.queue[0] === 0);
+  const first = nowOf((await asks(p.ctx, p.G, p.d)).asked[0]);
+  assert.match(first, /You open the day and nobody has said a word yet, so nobody can have looked suspicious/);
+  assert.doesNotMatch(first, /who has sounded least/);
+  p = await hushedAt((x) => x.day === 1 && x.step === "speak" && x.queue[0] === 1);
+  assert.match(nowOf((await asks(p.ctx, p.G, p.d)).asked[0]), /Seat 1 had to open the day with nobody heard before: a thin word from them shows nothing\. Who has not spoken yet has done nothing to be suspected of\./);
+});
+test("a role this game does not have goes back, and the closing lines get the true cards and nights", async () => {
+  let p = await hushedAt((x) => x.day === 3 && x.step === "speak" && x.queue[0] === 8);
+  const r = await asks(p.ctx, p.G, p.d, () => answer({ think: "", say: "昨晚守卫没守住。今天我压木兰。", claim: null }));
+  assert.match(r.asked[1], /there is no 守卫 in this game/);
+  assert.equal(r.a.text, "今天我压木兰。");
+  p = await hushedAt((x) => x.day === 3 && x.step === "speak" && x.queue[0] === 8);
+  assert.equal((await asks(p.ctx, p.G, p.d, () => answer({ think: "", say: "这局没有守卫，别乱猜。", claim: null }))).asked.length, 1, "saying there is none is true");
+  p = await hushedAt((x) => x.day === 6 && x.step === "wolf");
+  assert.equal(p.ctx.WW.act(p.w, { target: 10 }), null);
+  assert.equal(p.w.winner, "wolf");
+  p.G.pend = {};
+  let q = "";
+  const post = await p.ctx.WWAI.after(p.G, { lang: "zh", chat: (x) => { q = q || lastMsg(x); return answer({ think: "刀了真守卫阿青。票型骗过了所有人。", say: "我们刀了守卫。木兰藏到了最后。" }); } }, [4]);
+  assert.match(q, /seat 6 「阿青」 预言家/);
+  assert.match(q, /seat 9 「冬瓜」 白痴/);
+  assert.match(q, /night 3: the werewolves attacked seat 6; the witch poisoned seat 3; the seer found seat 3 a werewolf/);
+  assert.match(q, /Nobody ever claimed the seer/);
+  assert.deepEqual(same(post), [{ s: 4, text: "木兰藏到了最后。", think: "票型骗过了所有人。" }]);
 });

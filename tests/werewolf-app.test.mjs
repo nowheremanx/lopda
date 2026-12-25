@@ -96,7 +96,7 @@ test("a watch game of six AI runs to a winner, every seat hearing only what it m
       assert.ok(!all.includes("seat " + (k + 1) + " 「" + g.names[k] + "」 is a WEREWOLF") || role === "seer", "only the seer hears a check");
     }
     assert.equal(/YOUR TEAMMATE/.test(sys), role === "wolf");
-    if (role !== "witch") assert.ok(!/werewolves attacked/.test(all), "only the witch hears the victim");
+    if (role !== "witch" && !/The game is over/.test(all)) assert.ok(!/werewolves attacked/.test(all), "only the witch hears the victim");
     if (role !== "wolf") assert.ok(!/werewolves chose to kill/.test(all), "only wolves hear their kill");
     if (role !== "seer") assert.ok(!/your check:/.test(all), "only the seer hears checks");
   }
@@ -466,7 +466,7 @@ test("after the game every AI seat says one line to the table, in one call each;
   assert.equal(g.post.length, 6);
   for (const c of after) {
     const q = lastMsg(c);
-    assert.match(q, /Every card is open now: seat 1 \w+, 2 \w+/);
+    assert.match(q, /Every card is open now: seat 1 「[^」]+」 (狼人|预言家|女巫|平民), seat 2 .*What happened at night: night 1: the werewolves attacked seat \d/);
     assert.match(q, /You were the (wolf|seer|witch|villager) and your side (won|lost)/);
     assert.match(q, /say nothing that did not happen/);
   }
@@ -872,10 +872,10 @@ test("nine seats: 开一局 and 观战 ask six or nine on a page of their own, k
   assert.match(text(setup(app, "start")), /开始.*6 人，AI 初级，约 10 万 token/, "the key that starts says what it starts and what it costs");
   press("right");
   assert.match(setup(app, "n9").className, /primary/);
-  assert.match(text(setup(app, "start")), /9 人，AI 初级，约 20 万 token/);
+  assert.match(text(setup(app, "start")), /9 人，AI 初级，约 21 万 token/);
   click(setup(app, "n12"));
   assert.match(text(app.els.boards), /4 狼、预女猎白、4 平民/);
-  assert.match(text(setup(app, "start")), /12 人，AI 初级，约 39 万 token/);
+  assert.match(text(setup(app, "start")), /12 人，AI 初级，约 40 万 token/);
   assert.equal(p.saves.seats, undefined, "a choice starts nothing");
   press("b");
   assert.equal(app.els.seatsPage.hidden, true, "B goes back to the menu");
@@ -1295,8 +1295,8 @@ test("twelve seats: the prompts carry the idiot's rule, his open card, and a wer
   const asked = [], base = fakeChat();
   await ctx.WWAI.decide(G, ctx.WW.next(w), { lang: "zh", chat: (req) => { asked.push(lastMsg(req)); return base(req); } });
   assert.equal(asked.filter((q) => /Vote to put/.test(q)).length, 8, "the idiot is not asked to vote");
-  assert.match(asked[0], /PROVEN TO ALL: Seat 8 「辛」 is the idiot, card open: good; speaks, has no vote\./);
-  assert.match(asked[0], /THE COUNT: 9 players are in: 4 werewolves \(you and your teammates\) and 5 others, one of whom \(the idiot\) has no vote\. Your votes equal the others'/);
+  assert.match(asked[0], /PROVEN TO ALL: Seat 8 「辛」 is the idiot, card open: good; speaks, has no vote, in a runoff either\./);
+  assert.match(asked[0], /THE COUNT: 9 players are in: 4 werewolves \(you and your teammates\) and 5 others, one of whom \(the idiot\) has no vote, in a runoff either\. Your votes equal the others': NO VOTE CAN PUT A WEREWOLF OUT NOW if all 4 of you/);
   const c = await costGame(ctx, { seed: 3, seats: 12 });
   assert.ok(c.calls > 40 && c.tin > 50000 && c.cached < c.tin);
 });
@@ -1311,7 +1311,7 @@ test("twelve seats: the third choice, two rows of six, a whole watched game, lin
     await run(app, () => false, 5);
     pick(app, "watch", 12);
     assert.match(text(app.els.boards), /4 狼、预女猎白、4 平民/);
-    assert.match(text(setup(app, "start")), /12 人，AI 初级，约 39 万 token/);
+    assert.match(text(setup(app, "start")), /12 人，AI 初级，约 40 万 token/);
     await run(app, () => p.saves.game && p.saves.game.post, 9000);
     const g = p.saves.game;
     assert.equal(g.names.length, 12); assert.equal(new Set(g.names.join("").replace(/七七|豆豆/g, "七豆")).size >= 20, true);
