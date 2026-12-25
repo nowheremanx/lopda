@@ -195,10 +195,10 @@ function hear(e) {
   else if (e.type === "ladder") { S.toast = { text: WORDS.ladder.replace("{n}", e.n), t: 1.8 }; game.sfx("coin"); }
   else if (e.type === "bus") SND.bus();
   else if (e.type === "enter") speak(e.who, WHO[e.who].enter, 2.2);
-  else if (e.type === "rush") { S.toast = { text: WORDS.rush[Math.min(1, e.minute - 1)], t: 2.2 }; SND.rush(); if (e.minute === 2) game.music(SND.last); }
+  else if (e.type === "rush") { S.toast = { text: WORDS.rush[Math.min(1, e.minute - 1)], t: 2.2 }; SND.rush(); if (e.minute === 2) SND.lift(BAND.cue(SND.last, 4)); }
   else if (e.type === "full") pop(S.run.me.x, S.run.me.y - 14, WORDS.full);
   else if (e.type === "over") {
-    S.phase = "over"; S.endT = 0; game.musicStop(); S.toast = null;
+    S.phase = "over"; S.endT = 0; S.toast = null;
     /* the day is over whether you won it or not: what is left of the money goes home with you */
     S.won = S.run.won(); S.own = CK.price("motor", SAVE.gear.motor) === 0; S.bill = CK.bill(S.run, S.won, { day: S.day, wins: SAVE.wins, goal: SAVE.goal, own: S.own }); S.rent = CK.rent(S.day, SAVE.wins); S.lines = 0;
     SAVE.cash = Math.max(0, SAVE.cash + S.bill.total);
@@ -206,7 +206,7 @@ function hear(e) {
     if (S.won) SAVE.wins++;
     if (S.day > 3) SAVE.heat = CK.warmer(SAVE.heat, S.run.me.earn, S.run.best().earn, SAVE.goal >= CK.GOALS.length);
     SAVE.day = S.day + 1; SAVE.gear.guard = S.run.guard; SAVE.gear.food = 0; SAVE.gear.mood = inLove();
-    keep(); game.sfx(S.won ? "win" : "lose");
+    keep(); BAND.cue((S.won ? SND.won : SND.lost)[BAND.song === SND.last ? 1 : 0], 1, true);
   }
 }
 
@@ -254,7 +254,7 @@ game.scene("street", {
   enter: function () { fresh(); },
   update: function (dt) {
     var R = S.run, me = R.me;
-    who(); guard();
+    who(); guard(); BAND.tick();
     if (S.phase === "title") {
       back(null); titleUp();
       ["up", "down", "a", "start"].some(function (b) { if (!titleMenu || !game.pressed(b)) return false; titleMenu.press(b); return true; });
@@ -268,7 +268,7 @@ game.scene("street", {
       back(rest);
       if (onPauseKey() || game.pressed("start")) { rest(); return; }
       /* the engine first, then the band */
-      if (!S.tune && S.t > 0.95) { S.tune = true; game.music(SND.song); }
+      if (!S.tune && S.t > 0.95) { S.tune = true; if (BAND.song === SND.song) BAND.next = null; else BAND.cue(SND.song, 4); }
       thumb(dt); keys();
       var hold = !!(touch && !touch.steered && touch.t > 0.16) || game.btn("b") || game.btn("a");
       if (hold && !me.braking && me.v > 30) SND.brake();

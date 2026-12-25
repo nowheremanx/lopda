@@ -452,7 +452,7 @@
       var open = 0; R.orders.forEach(function (o) { if (o.on) open++; });
       R.spawnIn -= dt;
       if (R.spawnIn <= 0 && open < wanted()) R.spawnIn = spawn() ? (1.6 + rnd() * 1.2) / (1 + 0.25 * (rivals.length - 1)) : 0.3;
-      var minute = Math.floor(R.t / 60);
+      var minute = Math.floor(R.t / (long / 3));       /* a third of the run: a minute, but for the cheat */
       if (minute !== R.minute && R.left > 0) { R.minute = minute; say("rush", { minute: minute }); }
       if (R.left <= 0) { R.over = true; say("over"); }
     };
