@@ -29,6 +29,7 @@ var WORDS = {
   news: { 2: T({ zh: "骑过去是接，拐开是不接", en: "Ride by = take it" }), 3: T({ zh: "平台：3 个垃圾单换金单", en: "APP: 3 junk = 1 gold" }), 4: T({ zh: "黑气泡是催命鬼，超时倒扣", en: "Black = in a hurry. Fines!" }), hard: T({ zh: "平台：越难送，给得越多", en: "APP: hard doors pay more" }),
     /* a new part of town, on its first day */
     BUND: T({ zh: "四川路桥上没有公交", en: "Third bridge: no bus" }), WUDAOKOU: T({ zh: "校园里只能走路送", en: "Campus: you go in on foot" }), SHIPAI: T({ zh: "村里全是斜巷子", en: "The village: leaning lanes" }), WUJIAO: T({ zh: "五条大路，没有直路", en: "Five roads, none straight" }), JIEFANG: T({ zh: "石阶要走着送", en: "The stairs: on foot" }), ZHUJIANG: T({ zh: "广场和人行桥只能走", en: "Square, footbridge: walk" }),
+    XUEYUAN: T({ zh: "大学不让骑进去", en: "No riding on campus" }), HUAQIANG: T({ zh: "华强北路只能走", en: "The market street: walk" }), CHUNXI: T({ zh: "春熙路、太古里只能走", en: "The shop lanes: walk" }), HUBIN: T({ zh: "湖滨路只能走", en: "The lakeside: walk" }), ZHONGLOU: T({ zh: "公交绕着钟楼转", en: "Buses circle the tower" }), WUYI: T({ zh: "坡子街只能走着送", en: "The food streets: walk" }),
     long: T({ zh: "公交换车：加长版", en: "New bus: a long one" }), fast: T({ zh: "公交换车：快线，不等人", en: "New bus: the express" }), pair: T({ zh: "公交：后面还跟着一辆", en: "New bus: they come in twos" }),
     sale: T({ zh: "平台：大促，单多价低", en: "APP: sale! Many, cheap" }), nags: T({ zh: "平台：今天催命鬼多", en: "APP: hurry day" }), rain: T({ zh: "暴雨：单子多，每单加钱", en: "Heavy rain: more, dearer" }), jam: T({ zh: "晚高峰：公交多，单价高", en: "Jam: more buses, more pay" }) },
   /* the shelf at home: a name, what it does, what is said when you buy it */
@@ -72,13 +73,13 @@ function plates(M) {
     var a = M.nodes[s[1][0]], b = M.nodes[s[1][s[1].length - 1]], x = b[0] - a[0], y = b[1] - a[1], l = Math.sqrt(x * x + y * y), steep = Math.abs(y) > Math.abs(x);
     if ((steep ? y : x) < 0) l = -l;
     var step = Math.max(8, Math.min(10, (Math.abs(l) - 10) / s[0].length)) / l, mid = s[1].length > 2 && s[1].length % 2 ? M.nodes[s[1][s[1].length >> 1]] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    name(s[0], mid[0], mid[1], x * step, y * step, DARK, M.roads.some(function (e) { return e.ave && s[1].indexOf(e.a) >= 0 && s[1].indexOf(e.b) >= 0; }));
+    name(s[0], mid[0], mid[1], x * step, y * step, DARK, M.roads.some(function (e) { return (e.ave || e.walk) && s[1].indexOf(e.a) >= 0 && s[1].indexOf(e.b) >= 0; }));
   });
   M.waters.forEach(function (w) { name(w[0], w[1], w[2], w[3], w[4], MID); });
   return out;
 }
 function plate(g, p) {
-  if (p.ave || p.tone === MID) g.rect(p.x - 1, p.y - (p.ave ? 0 : 1), 9, p.ave ? 7 : 9, p.back);          /* dashes, waves and grass stop for a name */
+  if (p.ave || p.tone === MID) g.rect(p.x - 1, p.y - (p.ave ? 0 : 1), 9, p.ave ? 7 : 9, p.back);          /* dashes, slabs, waves and grass stop for a name */
   for (var j = 0; j < 7; j++) { var r = parseInt(p.t.substr(j * 2, 2), 16); for (var i = 0; i < 8; i++) if (r >> (7 - i) & 1) g.rect(p.x + i, p.y + j, 1, 1, p.tone); }
 }
 /* the wish that is next, whether the money is there, and whether somebody already cheers for you every day */

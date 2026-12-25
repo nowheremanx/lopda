@@ -1,4 +1,4 @@
-/* 单王 / Courier: where the day is ridden, as plain data. Seven real quarters of Beijing, Shanghai, Guangzhou and Chongqing.
+/* 单王 / Courier: where the day is ridden, as plain data. Thirteen real quarters of nine cities.
    Each was drawn by hand with a street map (openstreetmap.org) open beside it: which streets there are, in what order, which of
    them meet, how they lean and on what side the river lies are as they are there. Distances are not: blocks are pulled apart
    until a shop fits in and a thumb can ride them, and small streets are left out. No map data was copied into this file.
@@ -41,7 +41,7 @@ var CK = {};
     P.road("d0-d1-d2-d3-d4 a2-b2-c2-d2-e2", AVE);
     return P.map({
       name: "guomao", place: ["国贸", "Guomao", "北京", "Beijing"], rivers: [[12, [0, 184], [60, 183], [110, 181], [160, 177]]],
-      signs: [["朝阳北路", "a2-a3"], ["朝外大街", "b0-b1"], ["朝阳路", "b3-b4"], ["光华路", "c0-c1"], ["建外大街", "d0-d1"], ["建国路", "d2-d3"], ["东三环", "b2-c2"], ["东大桥路", "b0-c0"], ["金桐东路", "b1-c1"], ["针织路", "c3-d3"], ["西大望路", "c4-d4"], ["通惠河北路", "e0-e1"]], waters: [],
+      signs: [["朝阳北路", "a2-a3"], ["朝外大街", "b0-b1"], ["朝阳路", "b3-b4"], ["光华路", "c0-c1"], ["建外大街", "d0-d1"], ["建国路", "d2-d3"], ["东三环", "b2-c2"], ["东大桥路", "b0-c0"], ["金桐东路", "b1-c1"], ["西大望路", "c4-d4"], ["通惠河北路", "e0-e1"]], waters: [],
       shops: "b1-b2 c0-c1 c1-c2 c3-c4 d0-d1 d1-d2 d3-d4 e1-e2 e2-e3 e3-e4", bus: ["d0-d1-d2-d3-d4", "a2-b2-c2-d2-e2"],
       start: ["c0-c1", "c2-c3", "c1-c2"], rivals: ["a4-a3", "e4-e3", "a0-a2"]
     });
@@ -121,7 +121,7 @@ var CK = {};
       name: "jiefang", place: ["解放碑", "Jiefangbei", "重庆", "Chongqing"], rivers: [[26, [-6, 18], [50, 13], [100, 5], [140, -2]], [30, [175, 52], [170, 100], [146, 144], [108, 183]]],
       signs: [["嘉滨路", "a0-a1"], ["临江路", "b0-b1"], ["沧白路", "b1-a2"], ["民族路", "c0-b1"], ["邹容路", "c0-c2"], ["新华路", "d1-c2"], ["新华路", "b2-a3"], ["中华路", "c3-d1"], ["民权路", "d0-c3"], ["解放东路", "e0-e1"], ["陕西路", "b3-a3"], ["长滨路", "g0-g1"]],
       waters: [["嘉陵江", 40, 15, 10, -2], ["长江", 142, 151, -7, 10]],
-      shops: "a0-a1 a1-a2 a2-a3 b0-b1 d0-d1 d1-c2 c2-b2 w2-e0 e0-e1 g0-g1", bus: ["d0-d1-c2-b2-a3", "w2-e0-e1-e2-b3-a3"],
+      shops: "a0-a1 a1-a2 a2-a3 c0-c2 d0-d1 d1-c2 c2-b2 w2-e0 e0-e1 g0-g1", bus: ["d0-d1-c2-b2-a3", "w2-e0-e1-e2-b3-a3"],
       start: ["d0-d1", "d1-c2"], rivals: ["a3-a2", "g0-e0", "a0-a1"]
     });
   })();
@@ -135,15 +135,106 @@ var CK = {};
     P.road("a0-b0-c0-d0-e0 b0-b1-b2-b3-b4", AVE); P.road("a2-b2-c2 c1-d1 a1-b2 b2-c3 d1-e1", WALK);
     return P.map({
       name: "zhujiang", place: ["珠江新城", "Zhujiang", "广州", "Guangzhou"], rivers: [[18, [-4, 114], [50, 112], [100, 112], [164, 119]]], lawns: [[54, 32, 48, 22], [54, 65, 48, 22]],
-      signs: [["黄埔大道", "a0-a1"], ["花城大道", "b0-b1"], ["临江大道", "c0-c1"], ["阅江西路", "d2-d4"], ["新港中路", "e2-e4"], ["广州大道", "b0-c0"], ["华夏路", "b1-c1"], ["冼村路", "a3-b3"], ["猎德大道", "b4-c4"]],
+      signs: [["黄埔大道", "a0-a1"], ["花城大道", "b0-b1"], ["临江大道", "c0-c1"], ["阅江西路", "d2-d4"], ["新港中路", "e2-e4"], ["广州大道", "b0-c0"], ["冼村路", "a3-b3"], ["猎德大道", "b4-c4"]],
       waters: [["珠江", 96, 112, 14, 0]],
       shops: "a0-a1 a3-a4 b0-b1 b3-b4 c0-c1 c3-c4 d0-d1 d2-d4 e0-e1 e2-e4", bus: ["a0-b0-c0-d0-e0", "b0-b1-b2-b3-b4"],
       start: ["b0-b1", "b1-c1"], rivals: ["a4-a3", "e4-e2", "a0-a1"]
     });
   })();
 
+  /* 北京 学院路: one road and the universities on both sides of it: 林大 and 农大, 矿大 and 北语, 地大 and 北科, 北航 and 北医. No
+     rider gets through a gate: inside you walk. North of 清华东路 it is called 学清路 */
+  CK.XUEYUAN = (function () {
+    var P = plan("a0 8,25 a1 43,25 a2 78,25 a3 115,25 a4 152,25  b0 8,60 b1 43,60 b2 79,60 b3 115,59 b4 152,59  c0 8,98 c1 44,98 c2 80,97 c3 116,96 c4 152,95 " +
+      "d0 8,135 d1 44,134 d2 81,134 d3 117,133 d4 152,133  e0 8,171 e1 45,171 e2 83,171 e3 118,171 e4 152,171");
+    P.road("a0-a1-a2-a3-a4 c0-c1-c2-c3-c4 e0-e1-e2-e3-e4 a0-b0-c0-d0-e0 a4-b4-c4-d4-e4 b3-c3"); P.road("d0-d1-d2-d3-d4", WIDE);
+    P.road("a2-b2-c2-d2-e2 b0-b1-b2-b3-b4", AVE); P.road("a1-b1-c1-d1-e1 a3-b3 c3-d3-e3", WALK);
+    return P.map({
+      name: "xueyuan", place: ["学院路", "Xueyuan", "北京", "Beijing"], rivers: [[6, [116, -6], [138, 12], [164, 44]]],
+      lawns: [[14, 31, 55, 19], [89, 31, 57, 19], [14, 70, 55, 22], [14, 104, 57, 23], [91, 103, 55, 23], [14, 142, 57, 23], [92, 141, 54, 24]],
+      signs: [["学清路", "a2-b2"], ["清华东路", "b0-b1"], ["成府路", "c0-c1"], ["志新路", "c3-c4"], ["北四环", "d0-d1"], ["知春路", "e0-e1"], ["北土城西路", "e2-e4"], ["学院路", "b2-c2"], ["学院路", "c2-d2"], ["王庄路", "b0-c0"], ["花园路", "d4-e4"]],
+      waters: [["林大", 25, 41, 9, 0], ["农大", 98, 41, 9, 0], ["矿大", 25, 81, 9, 0], ["北语", 60, 81, 9, 0], ["地大", 60, 115, 9, 0], ["北科", 99, 115, 9, 0], ["北航", 60, 149, 9, 0], ["北医", 100, 149, 9, 0]],
+      shops: "a0-a1 a1-a2 a2-a3 a3-a4 b3-b4 c2-c3 c3-c4 e0-e1 e3-e4 d3-d4", bus: ["a2-b2-c2-d2-e2", "b0-b1-b2-b3-b4"],
+      start: ["c2-c3", "c3-c4"], rivals: ["a4-a3", "e4-e3", "a0-a1"]
+    });
+  })();
+
+  /* 深圳 华强北: straight streets full of counters, 深南中路 below them, and 华强北路 itself, where only walkers go */
+  CK.HUAQIANG = (function () {
+    var P = plan("a0 8,25 a2 60,25 a3 88,25 a4 121,25 a5 152,25  b0 8,58 b2 60,58 b3 88,58 b4 121,58 b5 152,57  c0 8,91 c1 34,91 c2 60,91 c3 89,90 c4 121,90 c5 152,90 " +
+      "d0 8,131 d1 34,130 d2 61,130 d3 89,130 d4 121,129 d5 152,128  e0 8,171 e2 61,166 e3 89,166 e4 119,164 e5 152,158");
+    P.road("a0-a2-a3-a4-a5 b0-b2-b3-b4-b5 c0-c1-c2-c3-c4-c5 e0-e2-e3-e4-e5 a0-b0-c0-d0-e0 c1-d1 a3-b3-c3-d3-e3 a4-b4-c4 d4-e4 d2-e2");
+    P.road("a2-b2-c2-d2 c4-d4", WALK); P.road("d0-d1-d2-d3-d4-d5 a5-b5-c5-d5-e5", AVE);
+    return P.map({
+      name: "huaqiang", place: ["华强北", "Huaqiang", "深圳", "Shenzhen"], rivers: [],
+      signs: [["红荔路", "a0-a2"], ["振兴路", "b0-b2"], ["振华路", "c3-c4"], ["深南中路", "d3-d4"], ["福华路", "e0-e2"], ["南园路", "e3-e4"], ["华富路", "b0-c0"], ["中航路", "c1-d1"], ["华强北路", "b2-c2"], ["华发北路", "b3-c3"], ["上步中路", "b5-c5"], ["华强南路", "d2-e2"]], waters: [],
+      shops: "a0-a2 a3-a4 a4-a5 b0-b2 b2-b3 b3-b4 c0-c1 c3-c4 d0-d1 d3-d4 e0-e2 e3-e4", bus: ["d0-d1-d2-d3-d4-d5", "a5-b5-c5-d5-e5"],
+      start: ["c0-c1", "c1-c2"], rivals: ["a5-a4", "e5-e4", "a0-a2"]
+    });
+  })();
+
+  /* 成都 春熙路: the old town lies askew, and so does everything in it. 春熙路 and 太古里 are for walkers, 府河 bends past in the east */
+  CK.CHUNXI = (function () {
+    var P = plan("a0 8,30 a1 40,27 a2 84,25 h0 115,33 a3 150,45  b0 8,61 b1 35,62 b2 66,69 b3 90,76 b4 115,83 b5 152,95  m0 31,87 n0 59,95 t0 88,104 k0 112,110 " +
+      "c0 8,101 c1 29,109 c2 52,118 c3 85,130 c4 110,138 c5 152,148  g0 8,135 f1 43,145 d1 36,171 d2 78,171 d3 105,171 d4 152,171");
+    P.road("a0-a1-a2 a0-b0-c0-g0-f1 a1-b1 a2-h0-a3 h0-b4 a3-b5-c5 b3-t0-c3-d2 b4-k0-c4-d3 d1-d2-d3-d4-c5 c0-c1-c2-c3-c4-c5"); P.road("b1-m0-c1 m0-n0 t0-k0", WALK);
+    P.road("a2-b2-n0-c2-f1-d1 b0-b1-b2-b3-b4-b5", AVE);
+    return P.map({
+      name: "chunxi", place: ["春熙路", "Chunxi Rd", "成都", "Chengdu"], rivers: [[10, [163, -4], [149, 30], [134, 88], [132, 116], [129, 144], [124, 186]]],
+      signs: [["总府路", "b0-b1"], ["大慈寺路", "b4-b5"], ["红星路", "a2-b2"], ["红星路", "f1-d1"], ["春熙路", "b1-m0-c1"], ["东大街", "c2-c3"], ["东大街", "c4-c5"], ["纱帽街", "b3-t0-c3"], ["武成大街", "a2-h0"]], waters: [["府河", 139, 66, -2, 10]],
+      shops: "a0-a1 a1-a2 h0-a3 b2-b3 b3-b4 c0-c1 c2-c3 c3-c4 g0-f1 d1-d2 d2-d3 d3-d4", bus: ["a2-b2-n0-c2-f1-d1", "b0-b1-b2-b3-b4-b5"],
+      start: ["g0-f1", "f1-d1"], rivals: ["a3-h0", "d3-d2", "a0-a1"]
+    });
+  })();
+
+  /* 杭州 湖滨: 西湖 in the west, 湖滨路 along it for walkers, 南山路 round its corner, and 延安路 and 中河路 straight through the town */
+  CK.HUBIN = (function () {
+    var P = plan("a0 10,25 a1 50,25 a2 86,26 a3 113,27 a4 151,28  b0 25,70 b1 51,70 b2 81,69 b3 114,68 b4 151,71  c0 28,111 c1 53,112 c2 80,110 c3 116,109 c4 152,111 " +
+      "d0 17,141 d1 54,142 d2 81,142 d3 117,140 d4 152,141  e0 9,171 e1 55,171 e2 82,171 e3 119,171 e4 152,171");
+    P.road("b0-b1-b2-b3-b4 c0-c1-c2-c3-c4 d0-d1-d2-d3-d4 e0-e1-e2-e3-e4 a0-b0 a2-b2-c2-d2-e2 c0-d0-e0 a4-b4-c4-d4-e4"); P.road("b0-c0", WALK); P.road("a3-b3-c3-d3-e3", WIDE);
+    P.road("a1-b1-c1-d1-e1 a0-a1-a2-a3-a4", AVE);
+    return P.map({
+      name: "hubin", place: ["湖滨", "Hubin", "杭州", "Hangzhou"], rivers: [[44, [-16, 34], [-6, 70], [-3, 112], [-14, 142], [-22, 184]], [4, [122, -4], [125, 90], [130, 184]]],
+      signs: [["庆春路", "a1-a2"], ["平海路", "b1-b2"], ["解放路", "c2-c3"], ["开元路", "d1-d2"], ["西湖大道", "e1-e2"], ["湖滨路", "b0-c0"], ["南山路", "c0-d0"], ["延安路", "b1-c1"], ["浣纱路", "b2-c2"], ["中河中路", "b3-c3"]],
+      waters: [["西湖", 8, 84, 0, 11]],
+      shops: "a0-a1 a1-a2 a3-a4 b1-b2 b2-b3 c1-c2 c3-c4 d1-d2 d3-d4 e0-e1 e1-e2 e3-e4", bus: ["a1-b1-c1-d1-e1", "a0-a1-a2-a3-a4"],
+      start: ["d0-d1", "d1-d2"], rivals: ["a4-a3", "e4-e3", "a0-a1"]
+    });
+  })();
+
+  /* 西安 钟楼: four big streets meet round the bell tower, inside the wall. The lanes behind the drum tower are for walkers, and the way
+     south goes out through 永宁门 */
+  CK.ZHONGLOU = (function () {
+    var P = plan("a0 8,25 a1 35,25 a2 80,25 a3 124,25 a4 152,25  b0 8,57 b1 35,57 h0 58,58 b2 80,55 b3 124,55 b4 152,55  n0 80,79 w0 60,98 s0 80,117 e9 100,98  c0 8,98 c1 35,98 c3 125,98 c4 152,98 " +
+      "d0 8,143 d1 36,143 d2 80,142 d3 125,142 d4 152,142  e0 8,171 e1 37,171 e2 80,171 e3 125,171 e4 152,171");
+    P.road("a0-a1-a2-a3-a4 b0-b1 h0-b2-b3-b4 a0-b0-c0-d0-e0 a1-b1-c1-d1-e1 a3-b3-c3-d3-e3 a4-b4-c4-d4-e4 d0-d1-d2-d3-d4"); P.road("e0-e1-e2-e3-e4", WIDE);
+    P.road("b1-h0-w0", WALK); P.road("a2-b2-n0-w0-s0-d2-e2 c0-c1-w0 s0-e9-c3-c4 e9-n0", AVE);
+    return P.map({
+      name: "zhonglou", place: ["钟楼", "Bell Tower", "西安", "Xi'an"], rivers: [[2, [-4, 160], [164, 160]]], wall: 153, hub: [80, 98],
+      signs: [["莲湖路", "a1-a2"], ["西五路", "a2-a3"], ["西新街", "b2-b3"], ["西大街", "c0-c1"], ["东大街", "c3-c4"], ["南院门", "d1-d2"], ["东木头市", "d2-d3"], ["环城南路", "e2-e3"], ["北大街", "a2-b2"], ["南大街", "s0-d2"], ["北院门", "h0-w0"], ["端履门", "c3-d3"], ["解放路", "b4-c4"], ["和平路", "c4-d4"]], waters: [],
+      shops: "a0-a1 a1-a2 a2-a3 a3-a4 b0-b1 b2-b3 c0-c1 c3-c4 d0-d1 d1-d2 d2-d3 d3-d4", bus: ["a2-b2-n0-w0-s0-d2-e2", "c0-c1-w0-s0-e9-c3-c4"],
+      start: ["d0-d1", "d1-d2"], rivals: ["a4-a3", "e4-e3", "a0-a1"]
+    });
+  })();
+
+  /* 长沙 五一广场: 湘江 in the west with the bridge that 五一大道 crosses it on, and south of 解放西路 the walkers' streets, 太平街, 坡子街
+     and 黄兴南路 */
+  CK.WUYI = (function () {
+    var P = plan("a0 29,25 a1 80,25 a2 115,27 a3 147,30  b0 24,60 b1 47,60 b2 80,61 b3 115,62 b4 151,64  c0 22,92 c1 47,92 c2 81,93 c3 114,95 c4 152,98 " +
+      "p0 22,116 p1 47,117 p2 81,119  d0 24,141 d1 48,141 d2 81,143 d3 113,146 d4 152,153  e0 27,171 e2 82,171 e3 112,171");
+    P.road("a0-a1-a2-a3 c0-c1-c2-c3-c4 p0-p1 d0-d1-d2-d3-d4 e0-e2-e3-d4 a1-b2-c2 c1-p1-d1"); P.road("a0-b0-c0-p0-d0-e0 a3-b4-c4-d4", WIDE);
+    P.road("b1-c1 p1-p2 c2-p2-d2-e2", WALK); P.road("b0-b1-b2-b3-b4 a2-b3-c3-d3-e3", AVE);
+    return P.map({
+      name: "wuyi", place: ["五一广场", "Wuyi Sq", "长沙", "Changsha"], rivers: [[26, [6, -4], [2, 60], [0, 100], [1, 140], [4, 184]]], lawns: [[87, 32, 18, 19]],
+      signs: [["中山路", "a2-a3"], ["五一大道", "b3-b4"], ["解放西路", "c1-c2"], ["坡子街", "p1-p2"], ["人民西路", "d3-d4"], ["西湖路", "e0-e2"], ["湘江中路", "b0-c0"], ["太平街", "b1-c1"], ["黄兴中路", "a1-b2"], ["黄兴南路", "c2-p2-d2"], ["蔡锷中路", "b3-c3"], ["芙蓉中路", "b4-c4"]],
+      waters: [["湘江", 7, 90, 0, 11]],
+      shops: "a0-a1 a1-a2 a2-a3 b1-b2 b3-b4 c0-c1 c1-c2 c2-c3 c3-c4 d1-d2 d2-d3 d3-d4 e0-e2", bus: ["b0-b1-b2-b3-b4", "a2-b3-c3-d3-e3"],
+      start: ["e0-e2", "e2-e3"], rivals: ["a3-a2", "e3-d4", "a0-a1"]
+    });
+  })();
+
   /* every map, and the first day it can come up */
-  CK.TOWNS = [["GUOMAO", 1], ["BUND", 5], ["WUDAOKOU", 6], ["SHIPAI", 10], ["WUJIAO", 13], ["JIEFANG", 16], ["ZHUJIANG", 19]];
+  CK.TOWNS = [["GUOMAO", 1], ["BUND", 5], ["WUDAOKOU", 6], ["SHIPAI", 10], ["HUAQIANG", 12], ["CHUNXI", 14], ["HUBIN", 16], ["JIEFANG", 18], ["XUEYUAN", 20], ["WUJIAO", 22], ["ZHONGLOU", 24], ["WUYI", 26], ["ZHUJIANG", 28]];
 
   /* the line a bus drives: through its points from one edge of the picture to the other, with the corners rounded off. `at` gives
      the place and the direction so many pixels along it, `on` how far along each of its points lies */

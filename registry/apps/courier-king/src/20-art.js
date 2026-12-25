@@ -149,6 +149,8 @@ var ART = {}, STREETS = {};
         if (d > 2) continue; used[y * W + x] = 1; var k = (x + y * 5) % 17; put(x, y, d > 0 ? 1 : y % 3 === 0 && k < 5 ? k === 2 ? 2 : 1 : 0);
       }
     });
+    /* a city wall across the picture, notched along its top; the roads go through it */
+    if (M.wall) { rect(0, M.wall - 1, W, 5, 0); rect(0, M.wall, W, 3, 2); for (x = 0; x < W; x += 4) rect(x, M.wall - 2, 2, 2, 2); take(0, M.wall - 3, W, 8); }
     if (M.rail) { for (y = 0; y < H; y++) { rect(M.rail - 4, y, 9, 1, 0); put(M.rail - 3, y, 1); put(M.rail + 3, y, 1); if (y % 4 === 0) rect(M.rail - 2, y, 5, 1, 1); } take(M.rail - 5, 0, 11, H); }
     for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
       var i = y * W + x; if (far[i] > 1) continue; used[i] = 1;
@@ -199,14 +201,17 @@ var ART = {}, STREETS = {};
   /* a boat on the water */
   var BOAT = ["..00..", ".0220.", "022220", "021120", "021120", "022220", "021120", "022220", ".0000."];
 
+  /* 清华园's old white gate */
+  var ARCH = ["......0......", "..000020000..", ".02222222220.", "0000000000000", ".02020202020.", ".02020002020.", ".02020.02020.", ".02020.02020.", ".00000.00000."];
+  /* what each picture shows stands where it stands in life: the side of which street, checked on the map */
   /* 国贸: the bent tower north of 光华路, the tall vase south of it, both east of 东三环 */
   STREETS.guomao = street(CK.GUOMAO, { ground: paving, land: function (t) { t.stamp(LAND.loop, 91, 76); t.stamp(LAND.vase, 93, 108); }, fill: function (t) { trees(t, [[4, 4], [22, 4], [40, 4], [58, 4], [94, 4], [112, 4], [130, 4], [148, 4]]); towers(t, 20); } });
 
   /* 外滩: the clock tower on this bank, the tower with the balls on the other, a boat between */
-  STREETS.bund = street(CK.BUND, { ground: tiles, land: function (t) { t.stamp(LAND.pearl, 149, 22); t.stamp(BOAT, 143, 118); t.stamp(LAND.clock, 109, 99); }, fill: function (t) { trees(t, [[4, 4], [21, 4], [55, 4], [66, 4], [96, 4], [104, 4]]); walls(t); } });
+  STREETS.bund = street(CK.BUND, { ground: tiles, land: function (t) { t.stamp(LAND.pearl, 149, 48); t.stamp(BOAT, 143, 118); t.stamp(LAND.clock, 109, 99); }, fill: function (t) { trees(t, [[4, 4], [21, 4], [55, 4], [66, 4], [96, 4], [104, 4]]); walls(t); } });
 
   /* 五道口: lawns and trees inside the walls, houses outside, and a train over 成府路 */
-  STREETS.wudaokou = street(CK.WUDAOKOU, { ground: tiles, land: function (t) { t.stamp(LAND.train, 87, 78); t.stamp(LAND.train, 87, 36); }, fill: function (t) { trees(t, [[16, 32], [27, 48], [17, 72], [28, 80], [16, 88], [114, 33], [138, 34], [115, 74], [138, 72], [116, 84], [138, 84], [116, 110], [138, 112], [116, 147], [138, 146], [4, 4], [22, 4], [40, 4], [58, 4], [98, 4], [116, 4], [134, 4]]); walls(t); } });
+  STREETS.wudaokou = street(CK.WUDAOKOU, { ground: tiles, land: function (t) { t.stamp(LAND.train, 87, 78); t.stamp(LAND.train, 87, 36); t.stamp(ARCH, 16, 47); }, fill: function (t) { trees(t, [[16, 32], [17, 72], [28, 80], [16, 88], [114, 33], [138, 34], [115, 74], [138, 72], [116, 84], [138, 84], [116, 110], [138, 112], [116, 147], [138, 146], [4, 4], [22, 4], [40, 4], [58, 4], [98, 4], [116, 4], [134, 4]]); walls(t); } });
 
   /* 石牌村: roofs, wall to wall, the gate of the village on the big road, and towers where the computers are sold */
   STREETS.shipai = street(CK.SHIPAI, { ground: tiles, land: function (t) { t.stamp(LAND.gate, 57, 62); [[66, 16, 9, 18], [77, 14, 9, 18], [128, 40, 9, 16], [139, 38, 8, 18], [89, 14, 8, 14]].forEach(function (q) { if (t.free(q[0], q[1], q[2], q[3])) { t.tower(q[0], q[1], q[2], q[3]); t.take(q[0], q[1], q[2], q[3]); } }); }, fill: walls });
@@ -220,15 +225,42 @@ var ART = {}, STREETS = {};
     land: function (t) { var q = t.M.hub; t.stamp(LAND.egg, q[0] - 11, q[1] - 6); t.take(q[0] - 16, q[1] - 16, 32, 32); }, fill: walls
   });
 
+  /* 洪崖洞, roof over roof, beside its stairs from 沧白路 down to the river road */
+  var STILTS = ["......00000......", ".....0222220.....", "...00000000000...", "..020202020202...", ".000000000000000.", "..020202020202...", "00000000000000000", ".0202020202020202", ".0202020202020202", "00000000000000000", "..0..0..0..0..0..", "..0..0..0..0..0.."];
   /* 解放碑: rock in long curved ledges, houses on it, steps cut into the stairs, the monument where the streets meet, and houses on
      stilts over the river */
   STREETS.jiefang = street(CK.JIEFANG, {
     steps: true,
     ground: function (t) { for (var y = 0; y < t.H; y++) for (var x = 0; x < t.W; x++) t.put(x, y, Math.round(y + 4 * Math.sin(x / 13) + 2 * Math.sin(x / 5 + y / 30)) % 6 === 0 ? 0 : 1); },
-    land: function (t) { t.stamp(LAND.stele, 71, 70); t.stamp(BOAT, 141, 120); for (var i = 0; i < 2; i++) { var x = 73 + i * 3, y = 38 + i * 5; if (!t.free(x, y, 14, 4)) continue; t.rect(x, y, 14 - i * 3, 2, 0); t.rect(x + 1, y + 2, 12 - i * 3, 3, 1); } },
+    land: function (t) { t.stamp(LAND.stele, 71, 70); t.stamp(BOAT, 141, 120); t.stamp(STILTS, 32, 44); },
     fill: function (t) { for (var y = 0; y < t.H; y++) for (var x = 0; x < t.W; x++) if ((x + Math.floor(y / 22) * 5) % 26 === 5 && t.free(x, y, 1, 1)) t.put(x, y, 0); }
   });
 
   /* 珠江新城: the long square between the towers, and the tower with the waist across the river */
-  STREETS.zhujiang = street(CK.ZHUJIANG, { ground: paving, land: function (t) { t.stamp(LAND.waist, 68, 140); t.take(52, 31, 52, 58); }, fill: function (t) { [[55, 32], [94, 33], [56, 44], [92, 44], [55, 66], [95, 67], [64, 78], [86, 78], [58, 146], [82, 148]].forEach(function (p) { t.tree(p[0], p[1]); }); towers(t, 18); } });
+  STREETS.zhujiang = street(CK.ZHUJIANG, { ground: paving, land: function (t) { t.stamp(LAND.waist, 68, 140); t.tower(62, 68, 9, 18); t.tower(86, 68, 9, 18); t.take(52, 31, 52, 58); }, fill: function (t) { [[55, 32], [94, 33], [56, 44], [92, 44], [58, 146], [82, 148]].forEach(function (p) { t.tree(p[0], p[1]); }); towers(t, 18); } });
+
+  /* 学院路: gates, walls, lawns and lecture halls on both sides */
+  var HALL = ["0000000000000", "0222222222220", "0202020202020", "0222222222220", "0202022202020", "0222020222220", "0000020000000"];
+  STREETS.xueyuan = street(CK.XUEYUAN, { ground: tiles, land: function (t) {
+    [[17, 33], [54, 40], [92, 47], [54, 72], [17, 72], [16, 105], [50, 104], [96, 104], [54, 157]].forEach(function (p) { if (t.free(p[0], p[1], 13, 7)) t.stamp(HALL, p[0], p[1]); }); t.stamp(LAND.gate, 18, 114);
+  }, fill: function (t) { trees(t, [[58, 50], [30, 48], [130, 48], [92, 34], [34, 78], [47, 82], [16, 115], [30, 106], [138, 104], [93, 118], [30, 156], [48, 146], [16, 156], [106, 156], [138, 155], [126, 104], [140, 144], [34, 120], [68, 80], [4, 4], [30, 4], [56, 4], [92, 4]]); walls(t); } });
+
+  /* 华强北: towers, and the tallest of them, with its two masts, on the corner of 深南中路 */
+  var MASTS = ["..0...0..", "..0...0..", "..0...0..", ".0000000.", ".0222220.", ".0202020.", ".0222220.", ".0202020.", ".0222220.", ".0202020.", ".0222220.", ".0202020.", ".0222220.", "000000000", "022222220", "020202020", "022222220", "000000000"];
+  STREETS.huaqiang = street(CK.HUAQIANG, { ground: paving, land: function (t) { t.stamp(MASTS, 70, 100); }, fill: function (t) { towers(t, 18); } });
+
+  /* 春熙路: tiled roofs, and the old temple that the shopping lanes were built round */
+  var TEMPLE = ["......0......", ".....020.....", "0..0022200..0", "0002222222000", ".00000000000.", "..020202020..", "..020202020..", ".00000000000."];
+  STREETS.chunxi = street(CK.CHUNXI, { ground: tiles, land: function (t) { t.stamp(TEMPLE, 95, 88); [[70, 82, 9, 14], [72, 100, 8, 14]].forEach(function (q) { if (t.free(q[0], q[1], q[2], q[3])) { t.tower(q[0], q[1], q[2], q[3]); t.take(q[0], q[1], q[2], q[3]); } }); }, fill: walls });
+
+  /* 湖滨: the lake with a boat, willows at its edge, and 集贤亭, the pavilion that stands in the water south of 湖滨路 */
+  var KIOSK = ["....0....", "...020...", "..02220..", "000000000", "..0...0..", "..0...0..", ".0000000.", "..0...0.."];
+  STREETS.hubin = street(CK.HUBIN, { ground: tiles, land: function (t) { t.stamp(BOAT, 5, 58); t.stamp(KIOSK, 5, 119); }, fill: function (t) { trees(t, [[33, 34], [32, 50], [38, 80], [38, 96], [26, 124], [4, 4], [22, 4]]); walls(t); } });
+
+  /* 钟楼: the bell tower in the ring, the drum tower across from it, and the wall */
+  var BELL = ["......0......", ".....020.....", "...0022200...", ".00222222200.", "0000000000000", "..020202020..", "0002222222000", "0000000000000", "..020202020..", ".00000000000.", ".02222222220.", ".02220002220.", ".00000000000."];
+  STREETS.zhonglou = street(CK.ZHONGLOU, { ground: tiles, land: function (t) { t.stamp(BELL, 74, 92); t.take(68, 86, 25, 25); t.stamp(TEMPLE, 41, 82); }, fill: walls });
+
+  /* 五一广场: the square's lawn, two very tall towers south of it */
+  STREETS.wuyi = street(CK.WUYI, { ground: tiles, land: function (t) { t.tower(88, 72, 8, 15); t.take(88, 72, 8, 15); t.tower(98, 68, 7, 19); t.take(98, 68, 7, 19); t.stamp(BOAT, 4, 128); }, fill: function (t) { trees(t, [[88, 33], [97, 41], [4, 4], [22, 4]]); walls(t); } });
 })();

@@ -457,7 +457,7 @@ test("both songs parse, every channel of one is as long as the others, and they 
 test("the maps take turns: a new one opens its own day, all come once in a round, and never the same two days running", () => {
   for (const [k, day] of CK.TOWNS) { assert.equal(CK.town(day), k); }
   for (let n = 5; n < 400; n++) assert.notEqual(CK.town(n), CK.town(n - 1), `day ${n}`);
-  for (let n = 20; n < 200; n += CK.TOWNS.length) assert.equal(new Set(CK.TOWNS.map((_, i) => CK.town(n + i))).size, CK.TOWNS.length);
+  for (let n = 29; n < 300; n += CK.TOWNS.length) assert.equal(new Set(CK.TOWNS.map((_, i) => CK.town(n + i))).size, CK.TOWNS.length);
 });
 
 test("HOME has to be held only while a day is under way", () => {
