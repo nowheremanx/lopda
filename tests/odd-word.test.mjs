@@ -183,13 +183,15 @@ test("with you at the table: a clue with your word is refused, your clue and vot
     } else if (/^投给 .+？/.test(app.els.hint.textContent) && act.length) {
       /* the second step: a jab (too long first, refused), then the vote button */
       const row = act[act.length - 1], input = row.children[0], cast = row.children[1];
-      input.value = "这句嘴炮写得实在是太长太长太长了根本放不下啊"; click(cast);
-      assert.match(app.els.hint.textContent, /20 字以内/);
+      input.value = "这句嘴炮写得实在是太长太长太长了根本放不下啊".repeat(2); click(cast);
+      assert.match(app.els.hint.textContent, /32 字以内/);
       input.value = "就是你"; click(cast); voted++;
     } else if (/说说你的看法|你平票了/.test(app.els.hint.textContent) && act.length) {
       /* the discussion: say a view the first time, skip after; a tie: a line for yourself */
       const row = act[act.length - 1];
-      if (!talked || /你平票了/.test(app.els.hint.textContent)) { row.children[0].value = "我觉得有人说得太含糊了"; click(row.children[1]); talked++; }
+      if (!talked || /你平票了/.test(app.els.hint.textContent)) { /* pressed three times: said once (a played game had it twice, and the table voted twice over) */
+        row.children[0].value = "我觉得有人说得太含糊了"; click(row.children[1]);
+        for (let n = 0; n < 12; n++) { await flush(); click(row.children[1]); } talked++; }
       else click(row.children[2]);
     } else if (/你出局了/.test(app.els.hint.textContent) && act.length) {
       const row = act[act.length - 1], input = row.children[0];
@@ -206,6 +208,8 @@ test("with you at the table: a clue with your word is refused, your clue and vot
   if (lastWords) assert.ok(g.log.some((e) => e.k === "last" && e.t === "冤枉啊"));
   const me = g.seats.findIndex((s) => s.human);
   assert.ok(g.log.some((e) => e.k === "desc" && e.s === me && e.t === "我每天都会碰到。"));
+  const mine = g.log.filter((e) => e.s === me && (e.k === "talk" || e.k === "def")).map((e) => e.k + e.r);
+  assert.equal(new Set(mine).size, mine.length, "said once a turn, however often the button is pressed: " + mine);
 });
 
 test("a clue with the word is sent back with the reason; said again, the rule bot speaks and is marked", async () => {
@@ -940,6 +944,21 @@ test("the referee reads your lines: a rule's own words come back, an ok or a fai
   assert.ok(p.saves.game.log.some((e) => e.k === "talk" && e.t === "有人说得太含糊了"), "the referee failing let your view through");
 });
 
+test("HOME is held in the recording too, and let go on the menu", async () => {
+  const p = pad({ ai: smartAi }), app = bootDom(FILE, { pad: p, seed: 4 }), last = () => p.guards[p.guards.length - 1];
+  await run(app, () => false, 5);
+  assert.ok(!last(), "the menu leaves at a tap");
+  pick(app, "demo"); await run(app, () => false, 3);
+  assert.match(last(), /回放还开着/);
+  click(app.els.stop); click(app.els.sheetBtns.children[app.els.sheetBtns.children.length - 1]);
+  assert.equal(last(), null, "back on the menu it is a tap again");
+});
+
+test("the export says which version it was played on", () => {
+  const v = JSON.parse(fs.readFileSync("registry/apps/odd-word/manifest.json", "utf8")).version;
+  assert.ok(fs.readFileSync("registry/apps/odd-word/src/game.js", "utf8").includes('var VERSION = "' + v + '"'));
+});
+
 test("a game on: HOME must be held, the menu button and the back key open a menu over the table, and it ends with a review", async () => {
   const p = pad({ ai: smartAi });
   const app = bootDom(FILE, { pad: p, seed: 4 });
@@ -961,7 +980,7 @@ test("a game on: HOME must be held, the menu button and the back key open a menu
   p.handlers.back.forEach((f) => f());
   assert.equal(app.els.sheet.hidden, true, "and closes it");
   await run(app, () => over(p));
-  assert.equal(p.guards[p.guards.length - 1], null, "over: HOME leaves at a tap again");
+  assert.match(p.guards[p.guards.length - 1], /走了就没了/, "over: held still, there is the review to read");
   const row = app.els.act.children[app.els.act.children.length - 1];
   assert.equal(row.className, "row end");
   assert.deepEqual(row.children.map((b) => b.textContent), ["再来一局", "回顾", "回菜单"]);

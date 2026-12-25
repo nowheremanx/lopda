@@ -54,3 +54,26 @@ test("a broad clue is no evidence: 值班 / 加班, round 1 (a played game, 2026
   const o = M.odds({ n: 6, k: 1, me: 0, marks: { 1: [10], 2: [10], 3: [10], 4: [7], 5: [4] } });
   assert.ok(o.by[5] > 2 * o.by[4], JSON.stringify(o)); assert.equal(M.side(o.me), "civ");
 });
+
+test("two marks a clue: what only your word fits tells a friend, a broad clue tells nothing (闹钟 / 计时器, a played game, 2026-12-25)", () => {
+  /* 小林 (seat 2) after round 2. Seat 1, the undercover: 「时间到了就响」, 「有机械的，有手机的，也有电子的」. Seat 5 said nearly as little.
+     The others spoke of the morning. With one mark all of them had 7 to 10 and the table voted out three of its own. */
+  const marks = { 0: [[10, 2], [8, 3]], 2: [[10, 6], [10, 7]], 3: [[10, 9], [8, 3]], 4: [[9, 4], [7, 1]], 5: [[8, 6]] }, told = { 5: "civ" };
+  const o = M.odds({ n: 6, k: 1, me: 1, marks, told }), by = Object.keys(o.by).map(Number).filter((s) => !(s in told)).sort((a, b) => o.by[b] - o.by[a]);
+  assert.equal(M.side(o.me), "civ");
+  assert.equal(by[0], 0, JSON.stringify(o)); assert.equal(by[1], 4);
+  assert.ok(o.by[0] > 1.8 * o.by[2] && o.by[0] > 1.8 * o.by[3], JSON.stringify(o));
+  /* from the undercover's chair the same clues are not true of 计时器, and only it holds that word */
+  const me = M.odds({ n: 6, k: 1, me: 0, marks: { 1: [[3, 0]], 2: [[5, 1]], 3: [[2, 0]], 4: [[7, 1]], 5: [[2, 0]] } });
+  assert.equal(M.side(me.me), "odd");
+});
+
+test("one stray clue does not turn a seat against itself (充电宝 / 充电器, a played game, 2026-12-25)", () => {
+  /* 小北, one of the table: 「没饭吃的时候，它就是我的救星」 got a 0, its player went out as one of the table, and 小北 took itself for an undercover */
+  const o = M.odds({ n: 6, k: 2, me: 5, marks: { 0: [[10, 6]], 1: [[10, 5]], 2: [[8, 2]], 3: [[0, 0]], 4: [[6, 1]] }, told: { 3: "civ" } });
+  assert.notEqual(M.side(o.me), "odd", JSON.stringify(o));
+});
+
+test("marks read from an answer: two numbers after the word, one, or none", () => {
+  assert.equal(JSON.stringify(M.marksOf({ marks: { 1: ["闹钟", 10, 2], 2: ["钟表", "7", "3"], 3: ["闹铃", 8], 4: 6 } }, [0, 1, 2, 3])), '{"0":[10,2],"1":[7,3],"2":8,"3":6}');
+});
