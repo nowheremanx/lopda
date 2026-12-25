@@ -226,12 +226,34 @@ var COLOUR_IDEAS=[
    stock of harmony, no song's own. A pair is two chords in one bar. */
 var HARMONY={
   major:[
-    [0,2,3,{root:3,q:"m"}], [3,2,1,0], [3,4,2,5], [0,{root:5,acc:1,q:"maj"},3,0], [1,4,0,5], [0,{root:2,q:"7"},5,3],
+    [0,2,3,{root:3,q:"m"}], [3,2,1,0], [3,4,2,5], [0,{root:5,acc:1,q:"maj"},3,0], [0,{root:2,q:"7"},5,3],
     [0,0,3,3], [[0,4],5,[3,4],0], [3,0,1,5], [5,4,3,[3,4]], [0,5,1,{root:4,q:"sus4"}], [1,1,0,0], [3,{root:3,q:"m"},0,5]
   ],
   minor:[
     [0,6,5,6], [0,3,6,2], [5,6,0,0], [0,0,5,5], [3,0,4,0], [0,4,5,3], [0,6,5,{root:4,q:"7"}], [[0,6],5,[3,4],0],
     [5,2,6,0], [0,{root:3,q:"maj"},0,{root:3,q:"maj"}], [3,6,2,5], [0,2,6,3]
+  ]
+};
+
+/* 12.31: the other way to hold a song up (owner, 2026-12-24: "I don't want it to end up as 2 5 1 every time"). One or two
+   colours swayed between, one shape slid up and down, a chord a third away: nothing here resolves, so nothing asks for a
+   cadence. The dice always hand one of these next to a progression that does move. */
+var VAMPS={
+  major:[
+    [{root:0,q:"6/9"},{root:5,acc:1,q:"6/9"}], [{root:0,q:"maj7"},{root:1,q:"add9"}], [{root:0,q:"maj9"},{root:1,acc:1,q:"maj7"}],
+    [{root:0,q:"add9"},{root:4,acc:1,q:"maj7#11"}], [{root:3,q:"maj7#11"},{root:0,q:"6/9"}], [{root:1,q:"m11"},{root:2,q:"m11"}],
+    [{root:4,q:"9sus4"},{root:3,q:"maj9"}], [{root:5,q:"m9"},{root:3,q:"6/9"}], [{root:0,q:"sus2"},{root:0,q:"maj7"},{root:0,q:"6"},{root:0,q:"maj7"}],
+    [{root:0,q:"maj9"},{root:3,q:"13"}]
+  ],
+  minor:[
+    [{root:0,q:"m9"},{root:3,q:"13"}], [{root:0,q:"m11"},{root:6,q:"6/9"}], [{root:0,q:"m9"},{root:5,q:"maj7#11"}],
+    [{root:0,q:"madd9"},{root:0,q:"mmaj7"},{root:0,q:"m7"},{root:0,q:"m6"}], [{root:0,q:"m9"},{root:0,acc:1,q:"maj7"}],
+    [{root:0,q:"m7"},{root:3,q:"m9"}], [{root:5,q:"maj9"},{root:6,q:"6/9"}], [{root:2,q:"maj9"},{root:0,q:"m11"}],
+    [{root:0,q:"m11"},{root:3,q:"m11"}]
+  ],
+  dorian:[
+    [{root:0,q:"m9"},{root:3,q:"13"}], [{root:0,q:"m11"},{root:1,q:"m11"}], [{root:0,q:"m11"},{root:6,q:"6/9"}],
+    [{root:0,q:"m13"},{root:0,q:"m13"},{root:2,q:"maj9"},{root:3,q:"9"}], [{root:6,q:"maj9"},{root:0,q:"m11"}]
   ]
 };
 
@@ -252,8 +274,20 @@ function briefs(rand,n,tri){
   for(i=0;i<n;i++) out.push({rhythm:r[i], line:l[i], colour:c[i]});
   return out;
 }
+/* what a still piece is dealt instead (12.31) */
+var STILL_IDEAS=[
+  "one note a bar, held; it changes only when the harmony has gone round once",
+  "a note that comes in on step 8 or 12 and hangs over the change of chord, then nothing",
+  "two notes far apart, each left to ring, and a whole bar of rest after them",
+  "the same high note over every chord, so the chords change its colour",
+  "a three-note figure once, very slowly, then rests"
+];
+function stillBriefs(rand,n){
+  return deal(rand,STILL_IDEAS,n).map(function(x,i){ return {rhythm:x, line:"flat: no climax and no answer", colour:COLOUR_IDEAS[i%2 ? 3 : 0]}; });
+}
 function harmony(rand){
-  return {major:deal(rand,HARMONY.major,2), minor:deal(rand,HARMONY.minor,2)};
+  function both(k){ return deal(rand,HARMONY[k],1).concat(deal(rand,VAMPS[k],1)); }
+  return {major:both("major"), minor:both("minor"), dorian:deal(rand,VAMPS.dorian,1)};
 }
 
 function pick(rand,list){
@@ -321,5 +355,5 @@ function seeded(n){
   };
 }
 
-window.LopdaStudioStyles={CARDS:CARDS, GROOVES:GROOVES, BASS:BASS, FORMS:FORMS, HARMONY:HARMONY, roll:roll, rollCard:rollCard, briefs:briefs, harmony:harmony, seeded:seeded};
+window.LopdaStudioStyles={CARDS:CARDS, GROOVES:GROOVES, BASS:BASS, FORMS:FORMS, HARMONY:HARMONY, VAMPS:VAMPS, roll:roll, rollCard:rollCard, briefs:briefs, stillBriefs:stillBriefs, harmony:harmony, seeded:seeded};
 })();
