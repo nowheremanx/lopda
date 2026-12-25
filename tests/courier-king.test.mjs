@@ -377,7 +377,7 @@ test("the pause key stops everything; a swipe rides on", () => {
 test("three minutes end on the result, then the room, then the next day", () => {
   const { app, S, slide, run, heard } = start(331, 473, "en"); run(0.2); slide();
   run(181.5); assert.equal(S().phase, "over");
-  assert.ok(heard.sfx.includes("win") || heard.sfx.includes("lose"));
+  const SND = app.ctx.get("SND"); assert.ok([...SND.won, ...SND.lost].includes(heard.songs.at(-1)), "the run ends on two bars of its own");
   const st = app.ctx.get("game").stage, y = (st.y + 205) * st.k;
   run(1); app.pointerRaw("pointerdown", 160, y); app.frame(); app.pointerRaw("pointerup", 160, y); app.frame();
   assert.equal(S().phase, "news", "the first evening opens with the year"); assert.equal(S().day, 2, "the day passes, won or lost"); run(0.6);
@@ -444,14 +444,28 @@ test("the room: a press buys once, what you cannot pay stays on the shelf, and t
 
 test("both songs parse, every channel of one is as long as the others, and they loop after 32 and 24 bars", () => {
   const { app } = start(331, 473), chip = runScript("runtime/chip.js", {}).LopdaChip;
-  for (const [name, bars] of [["song", 32], ["last", 24]]) {
-    const song = app.ctx.get("SND")[name], whole = chip.parse(song); assert.equal(whole.error, undefined, whole.error);
+  const SND = app.ctx.get("SND"), all = [["song", 32, SND.song], ["last", 24, SND.last], ...["won", "lost"].flatMap((k) => SND[k].map((s, i) => [k + i, 2, s]))];
+  for (const [name, bars, song] of all) {
+    const whole = chip.parse(song); assert.equal(whole.error, undefined, whole.error);
     assert.ok(song.p1.length + song.p2.length + song.tri.length + song.noise.length <= 8192);
     for (const ch of ["p1", "p2", "tri", "noise"]) {
       const r = chip.parse({ bpm: 120, [ch]: song[ch] });
       assert.ok(Math.abs(r.song.beats - bars * 4) < 1e-6, `${name} ${ch}: ${r.song.beats / 4} bars`);
     }
+    if (bars === 2) { assert.equal(song.bpm, SND[/0$/.test(name) ? "song" : "last"].bpm); continue; }
+    /* it goes round for ever: the last bar is as busy as any, with no rest longer than an eighth in the bass */
+    const end = (bars - 1) * 4, bass = whole.song.events.filter((e) => e.ch === "tri" && e.t >= end); let at = end;
+    for (const e of bass) { assert.ok(e.t - at < 0.26, `${name}: the bass stops at beat ${at - end}`); at = Math.max(at, e.t + e.d); } assert.ok(bars * 4 - at < 0.26);
   }
+});
+
+test("one song hands over to the next on a bar line, and the run ends on the beat", () => {
+  const { app, S, slide, run } = start(331, 473); app.ctx.get("SAVE").test = { map: "", kind: "", secs: 30 }; app.ctx.get("fresh")(); run(0.2); slide();
+  const BAND = app.ctx.get("BAND"), SND = app.ctx.get("SND"), seen = []; let was = null, t = 0;
+  for (let i = 0; i < 34 * 60; i++) { t = BAND.t; app.frame(); if (BAND.song !== was) { seen.push([was, t]); was = BAND.song; } }
+  assert.equal(S().phase, "over"); assert.equal(seen.length, 3); assert.equal(seen[1][0], SND.song); assert.equal(seen[2][0], SND.last);
+  const off = (sec, len) => { const x = (sec + 1 / 60) / len; return Math.abs(x - Math.round(x)) * len; };
+  assert.ok(off(seen[1][1], 240 / 160) < 0.03, "a bar"); assert.ok(off(seen[2][1], 60 / 172) < 0.03, "a beat");
 });
 
 test("the maps take turns: a new one opens its own day, all come once in a round, and never the same two days running", () => {
