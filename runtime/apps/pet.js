@@ -38,7 +38,7 @@
 "use strict";
 
 var LP=window.LP, $=LP.$, S=LP.S, tr=LP.tr, I18N=LP.I18N;
-var Pet=window.LopdaPet, Art=window.LopdaPetArt, Play=window.LopdaPetPlay, PS=window.LopdaPetState, L=window.LopdaLunar;
+var Pet=window.LopdaPet, Art=window.LopdaPetArt, Play=window.LopdaPetPlay, PS=window.LopdaPetState, L=window.LopdaLunar, Kit=window.LopdaPetSouvKit;
 var Souv=window.LopdaPetSouv;
 
 var HOUR=3600000, DAY=86400000, SCALE=2;
@@ -103,6 +103,9 @@ var P={
   confirmStage:0, panelKey:"",
   saveTimer:0, lastWants:null, bringing:false,
   pickSeq:0, wordWord:"", wordMeaning:null, wordBusy:false, aiJob:null,
+  boxSlot:"wall", shelfMsg:"", boxBack:null, boxFromRoom:false,
+  bookSel:0, bookId:null, sayValue:"", sayMsg:"",
+  foodCacheKey:"", foodCache:null, halfWakeUntil:0, sleepTicks:0,
   weatherOverride:null, ambName:null,
   bgTimer:0, bgRun:false, outResolving:null, homeSig:"",
   restoring:false, restoreTimer:0, missing:{}
@@ -218,6 +221,21 @@ function normalize(save){
   if(!save.marks || typeof save.marks!=="object") save.marks={ant:0,eye:0};
   if(save.name===undefined) save.name=null;
   if(save.shelf===undefined) save.shelf=null;
+  if(!save.shelves || typeof save.shelves!=="object" || Array.isArray(save.shelves)) save.shelves={sill:null,low:null};
+  else {
+    ["sill","low"].forEach(function(k){ var v=save.shelves[k]; save.shelves[k]=(typeof v==="string" && v)?v:null; });
+  }
+  if(save.shelves.sill===save.shelf) save.shelves.sill=null;
+  if(save.shelves.low===save.shelf) save.shelves.low=null;
+  save.taught=Pet.cleanTaught(save.taught);
+  save.notes=Pet.cleanNotes(save.notes);
+  if(typeof save.bookSeen!=="number" || !isFinite(save.bookSeen) || save.bookSeen<0) save.bookSeen=0;
+  save.bookSeen=Math.min(save.notes.length,Math.floor(save.bookSeen));
+  if(!save.likes || typeof save.likes!=="object" || Array.isArray(save.likes)) save.likes={fav:Pet.favDishOf(save.born),known:false};
+  else {
+    var f=validSpecialDish(save.likes.fav) ? save.likes.fav : Pet.favDishOf(save.born);
+    save.likes={fav:f, known:!!save.likes.known};
+  }
   if(save.light===undefined) save.light=true;
   if(save.boxSeen==null) save.boxSeen=0;
   if(!save.today || typeof save.today!=="object") save.today={day:null,shown:null,picked:false,pick:null,used:false,rewarded:false,ai:false,out:null,back:false,snacks:0,pats:0,played:0,burp:false,shelf:false};
@@ -287,14 +305,55 @@ function saveNow(){
   });
 }
 /* A failed plantedAt write can leave a grow item on the shelf with no start; begin now rather than lose it. */
+var SLOTS=["wall","sill","low"];
+function validSpecialDish(id){
+  var list=(Kit && Kit.FOOD_SPECIALS)||[];
+  for(var i=0;i<list.length;i++) if(list[i].id===id) return true;
+  return false;
+}
+function dishKindOf(id){
+  if(id==="snack") return "snack";
+  var list=(Kit && Kit.FOOD_SPECIALS)||[];
+  for(var i=0;i<list.length;i++) if(list[i].id===id) return list[i].kind;
+  return "meal";
+}
+function dishNameKey(id){
+  var list=(Kit && Kit.FOOD_SPECIALS)||[];
+  for(var i=0;i<list.length;i++) if(list[i].id===id) return list[i].nameKey;
+  return id==="snack" ? "pet.food.snack" : "pet.food.meal";
+}
+function slotGet(save,slot){
+  if(!save) return null;
+  if(slot==="sill" || slot==="low") return (save.shelves && save.shelves[slot]) || null;
+  return save.shelf || null;
+}
+function slotSetLocal(save,slot,id){
+  if(!save) return;
+  if(slot==="sill" || slot==="low"){
+    if(!save.shelves || typeof save.shelves!=="object") save.shelves={sill:null,low:null};
+    save.shelves[slot]=id||null;
+  } else save.shelf=id||null;
+}
+function slotOfItem(id){
+  if(!id || !P.save) return null;
+  for(var i=0;i<SLOTS.length;i++) if(slotGet(P.save,SLOTS[i])===id) return SLOTS[i];
+  return null;
+}
+function isOnShelfAny(id){ return slotOfItem(id)!==null; }
+function shelfIdsAll(){
+  var out=[], s=P.save;
+  for(var i=0;i<SLOTS.length;i++){ var v=slotGet(s,SLOTS[i]); if(v && out.indexOf(v)<0) out.push(v); }
+  return out;
+}
 function repairShelf(){
-  var s=P.save;
-  if(!s || !s.shelf) return;
-  var it=findSouv(s.shelf);
-  if(!it || !it.state || !stateHasGrow(it.state) || it.plantedAt!=null) return;
-  it.plantedAt=now();
+  var ids=shelfIdsAll(), touched={};
+  ids.forEach(function(id){
+    var it=findSouv(id);
+    if(!it || !it.state || !stateHasGrow(it.state) || it.plantedAt!=null) return;
+    it.plantedAt=now(); touched[it.id]=it.plantedAt;
+  });
   if(P.nostore || !P.refs) return;
-  P.refs.souv.doc(it.id).update({plantedAt:it.plantedAt}).catch(function(){});
+  Object.keys(touched).forEach(function(id){ P.refs.souv.doc(id).update({plantedAt:touched[id]}).catch(function(){}); });
 }
 function readUsage(){
   if(!S.db) return Promise.resolve(null);
@@ -333,6 +392,8 @@ function loadStorage(){
       if(!name || !line || typeof o.px!=="string" || o.px.length!==256) return;
       var st=(PS && PS.validate) ? PS.validate(o.state,o.px) : null;
       var it={id:doc.id, name:name, line:line, px:o.px, at:+o.at||0, ai:!!o.ai, day:o.day?String(o.day):""};
+      var nt=storedText(o.note); if(nt) it.note=nt;
+      if(o.recipe && Kit && Kit.cleanRecipe) it.recipe=Kit.cleanRecipe(o.recipe);
       var ref=souvEntry(o.ref) ? o.ref : null;
       if(ref) it.ref=ref;
       var wh=souvWhere(o.where);
@@ -412,6 +473,7 @@ function refreshTime(){
   saveSoon();
   checkOuting();
   buildPick();
+  ensureTodayLocalNote();
 }
 
 /* ---------- the day without the screen ---------- */
@@ -587,9 +649,11 @@ function souvEntry(id){
 }
 /* A stored AI where is only shown when it is still a pair of two strings; anything else is ignored. */
 function souvWhere(v){
+  if(typeof v==="string") return v ? v : null;
   if(!v || typeof v!=="object" || Array.isArray(v)) return null;
-  if(typeof v.zh!=="string" || typeof v.en!=="string" || !v.zh || !v.en) return null;
-  return {zh:v.zh, en:v.en};
+  var zh=typeof v.zh==="string"?v.zh:"", en=typeof v.en==="string"?v.en:"";
+  if(!zh && !en) return null;
+  return {zh:zh||en, en:en||zh};
 }
 /* Old built-in documents have no ref: their name, in either language, is matched back to the catalogue. The table
    is built from both language tables, not only the one on screen, so a document written in the other language
@@ -627,7 +691,7 @@ function souvFrom(s){
   }
   if(s.ai){
     if(s.where){
-      var w=s.where[I18N.lang] || s.where.zh || s.where.en || "";
+      var w=typeof s.where==="string" ? s.where : (s.where[I18N.lang] || s.where.zh || s.where.en || "");
       if(w) return tr("pet.from.out",{where:w});
     }
     return tr("pet.from.outAny");
@@ -733,6 +797,8 @@ function makeSouvenir(entry){
     s.ref=entry.id;
   }
   if(entry && entry.state){ s.state=entry.state; s.grownMs=0; }
+  var nt=storedText(entry && entry.note); if(nt) s.note=nt;
+  if(entry && entry.recipe && Kit && Kit.cleanRecipe) s.recipe=Kit.cleanRecipe(entry.recipe);
   return s;
 }
 function pushSouvenir(s){
@@ -776,13 +842,19 @@ function addSouvenir(entry){
   if(s.ref) data.ref=s.ref;
   if(s.where) data.where=s.where;
   if(s.state){ data.state=s.state; data.grownMs=0; }
+  if(s.note) data.note=s.note;
+  if(s.recipe) data.recipe=s.recipe;
+  var diaryText=entry.diary ? String(typeof entry.diary==="string" ? entry.diary : (entry.diary[I18N.lang] || entry.diary.zh || entry.diary.en || "")) : "";
+  function afterSaved(){
+    if(diaryText) recordAiNoteForDay(s.day || dayKey(now()), diaryText, s.id);
+  }
   if(P.nostore || !P.refs){
-    pushSouvenir(s);
+    pushSouvenir(s); afterSaved();
     return Promise.resolve(s);
   }
   return P.refs.souv.doc(s.id).set(data).then(function(){
     if(P.restoring) return null;
-    pushSouvenir(s);
+    pushSouvenir(s); afterSaved();
     return s;
   },function(){
     LP.setStatus("status.unsaved");
@@ -873,7 +945,11 @@ function aiContext(){
     mood:Pet.moodWord(s.hunger,s.joy,zh),
     hour:hourNow(), season:seasonWord(), term:termName(t),
     categories:Pet.aiCategories(P.save.aiUse||{},P.usage||{}),
-    recent:recentNames(), word:word||"", lang:I18N.lang
+    recent:recentNames(), word:word||"", lang:I18N.lang,
+    petName:s.name||defaultPetName(), trait:s.trait||"",
+    shelfName:s.shelf && findSouv(s.shelf) ? souvText(findSouv(s.shelf),"name") : "",
+    taught:(s.taught||[]).slice(Math.max(0,(s.taught||[]).length-3)).map(function(t){ return t.text; }),
+    weather:weatherNow()
   };
 }
 function stripFence(text){
@@ -912,43 +988,57 @@ function startAiJob(td){
   if(!td || td.ai || !aiAvailable()) return null;
   td.ai=true;
   saveNow();
-  var job={day:td.day,done:false,result:null,timer:0,stop:null,resolve:null};
+  var job={day:td.day,done:false,result:null,timer:0,stop:null,resolve:null,tries:0};
   job.promise=new Promise(function(resolve){ job.resolve=resolve; });
   P.aiJob=job;
   var finish=function(result){
     if(job.done) return;
     if(job.timer){ clearTimeout(job.timer); job.timer=0; }
     job.done=true; job.result=result;
-    job.resolve(result);
+    if(job.resolve) job.resolve(result);
     if(isOpen()) render();
   };
-  var fire=function(){
-    if(P.aiJob!==job || job.done || !P.save || !P.save.today || P.save.today.day!==td.day){ finish(null); return; }
+  var askOnce=function(prevText,prevErr){
+    if(job.done || P.restoring || P.aiJob!==job || !P.save || !P.save.today || P.save.today.day!==td.day){ finish(null); return; }
     var prompt;
     try{ prompt=Pet.aiPrompt(aiContext()); }catch(e){ finish(null); return; }
-    P.save.aiUse=copyCounts(P.usage);
-    saveNow();
+    var messages=prompt.messages.slice();
+    if(prevText) messages.push({role:"assistant",content:String(prevText).slice(0,900)},{role:"user",content:Pet.retryHint(I18N.lang,prevErr)});
+    job.tries++;
     var pr;
     try{
       var req={}, k;
       for(k in prompt){ if(Object.prototype.hasOwnProperty.call(prompt,k)) req[k]=prompt[k]; }
-      req.use="pet";
+      req.messages=messages; req.use="pet";
       pr=ai.ask(req);
     }catch(e){ finish(null); return; }
-    job.stop=function(){ try{ if(pr && typeof pr.stop==="function") pr.stop(); }catch(e){} };
-    job.timer=setTimeout(function(){
-      job.timer=0;
-      if(job.stop) job.stop();
-      finish(null);
-    },30000);
+    var stoppedOne=false;
+    job.stop=function(){ if(stoppedOne) return; stoppedOne=true; try{ if(pr && typeof pr.stop==="function") pr.stop(); }catch(e){} };
+    if(!job.timer){
+      job.timer=setTimeout(function(){
+        job.timer=0;
+        if(job.stop) job.stop();
+        finish(null);
+      },30000);
+    }
     Promise.resolve(pr).then(function(text){
       if(job.done) return;
       var v=null;
-      try{ v=Pet.validateSouvenir(stripFence(text)); }catch(e){ v=null; }
-      finish(v ? {name:v.name, line:v.line, px:v.px, ai:true, where:v.where} : null);
+      try{ v=Pet.parseAiGift ? Pet.parseAiGift(text,{lang:I18N.lang==="zh"?"zh":"en"}) : Pet.validateSouvenir(stripFence(text)); }
+      catch(e){ v={err:"exception"}; }
+      if(v && !v.err){
+        finish(v);
+      } else if(job.tries<2 && !job.done){
+        askOnce(text, v && v.err);
+      } else finish(null);
     },function(){ finish(null); });
   };
-  /* a fresh usage read, so the categories are what happened since the last AI call, not boot */
+  var fire=function(){
+    if(P.aiJob!==job || job.done || !P.save || !P.save.today || P.save.today.day!==td.day){ finish(null); return; }
+    P.save.aiUse=copyCounts(P.usage);
+    saveNow();
+    askOnce("", "");
+  };
   readUsage().then(fire, fire);
   return job;
 }
@@ -993,7 +1083,8 @@ function startOuting(hour){
   P.resumeOuting=false;
   if(!td.ai && aiAvailable()){
     if(aiMoodOpen(day)) beginAiSouvenir();
-    else td.outEmpty=true;                                /* the gate said no: no call, no built-in fallback */
+    /* the mood gate said no to the AI line today: it simply stays home without a call and brings whatever the
+       ordinary weekly local roll gives (petsim souvenirLocalChance * souvenirMood), never worse than no AI line */
   }
   saveSoon();
   render();
@@ -1111,11 +1202,6 @@ function decideOuting(hour, day){
           if(P.aiJob===job) P.aiJob=null;
           return {entry:entry};
         });
-      } else {
-        /* the mood roll said no: an empty-handed outing, and the AI credit is saved */
-        td.outEmpty=true;
-        saveSoon();
-        return {entry:null};
       }
     }
     return {entry:null};
@@ -1248,13 +1334,14 @@ function taskAwake(){
 }
 function feedAtBowl(){
   if(P.feeds.length){
-    var kind=P.feeds.shift(), sp=Pet.SPECIES[P.save.species]||Pet.SPECIES.chip;
+    var did=P.feeds.shift(), kind=dishKindOf(did), sp=Pet.SPECIES[P.save.species]||Pet.SPECIES.chip;
     if(kind==="meal" && (+P.save.hunger||0)>=sp.hungerMax){
       /* full: it still got up, shakes its head at the bowl and goes back */
       beep("err"); taskEnter("shake"); return;
     }
     var burp=false;
     P.save=Pet.feed(P.save,kind,now(),dayKey(now()));
+    afterDish(did);
     if(kind==="snack" && P.save.today && P.save.today.burp){ burp=true; P.save.today.burp=false; }
     P.moodClearUntil=now()+8000; P.idle=null;
     beep(burp?"err":"ok");
@@ -1321,8 +1408,8 @@ function finishTaskOnLeave(){
   if(!task){ putToBed(); return; }               /* already in bed at night: the lamp goes off with us */
   if(task.kind==="feed"){
     while(P.feeds.length){
-      var kind=P.feeds.shift(), sp=Pet.SPECIES[P.save.species]||Pet.SPECIES.chip;
-      if(!(kind==="meal" && (+P.save.hunger||0)>=sp.hungerMax)) P.save=Pet.feed(P.save,kind,now(),dayKey(now()));
+      var did=P.feeds.shift(), kind=dishKindOf(did), sp=Pet.SPECIES[P.save.species]||Pet.SPECIES.chip;
+      if(!(kind==="meal" && (+P.save.hunger||0)>=sp.hungerMax)){ P.save=Pet.feed(P.save,kind,now(),dayKey(now())); afterDish(did); }
       if(kind==="snack" && P.save.today && P.save.today.burp) P.save.today.burp=false;
     }
     P.feeds=[];
@@ -1381,15 +1468,17 @@ function patPet(){
     beep("ok"); saveSoon(); render();
   }
 }
-function feed(kind){
+function feed(kind,dishId){
   if(!P.save || isEgg()) return;
+  kind=dishKindOf(kind);
+  dishId=dishId||kind;
   var t=now(), burp=false, sp=Pet.SPECIES[P.save.species]||Pet.SPECIES.chip;
   /* A sleeping pet is not fed: the light is the way up, and its food icon is disabled in bed. If the food
      panel was already open when it fell asleep, close it instead of queuing a meal. */
   if(inBedSleep()){ P.sub=null; renderKeys(); render(); return; }
   /* A second press while it is walking is accepted and waits for the bowl; nothing jumps there. */
   if(P.task){
-    P.feeds.push(kind==="snack"?"snack":"meal");
+    P.feeds.push(dishId);
     P.sub=null;
     renderKeys(); render();
     return;
@@ -1405,6 +1494,7 @@ function feed(kind){
   if(kind==="snack" && P.save.today && P.save.today.burp){ burp=true; P.save.today.burp=false; }
   P.sub=null; P.action=burp?"burp":"eat"; P.actionUntil=t+(burp?1200:2000);
   P.moodClearUntil=t+8000; P.idle=null;       /* a meal lifts the low mood at once */
+  afterDish(dishId);
   beep(burp?"err":"ok");
   saveSoon(); renderKeys(); render();
 }
@@ -1549,6 +1639,7 @@ function hatchNow(silent){
     if(isOpen() && LP.chip && LP.chip.music){ LP.chip.music({action:"play",song:JINGLE,loop:false}); P.jingle=true; }
   }
   saveNow();
+  pushNote("day",tr("pet.note.firstDay"));
   if(!silent && !P.save.name) openNaming();
   else { renderKeys(); render(); }
   buildPick();
@@ -1556,8 +1647,10 @@ function hatchNow(silent){
 }
 function restartPet(){
   var old=P.save, shelf=(old && old.shelf && findSouv(old.shelf)) ? old.shelf : null;
+  var extraShelves=old && old.shelves ? {sill:findSouv(old.shelves.sill)?old.shelves.sill:null, low:findSouv(old.shelves.low)?old.shelves.low:null} : null;
   P.save=freshSave();
-  P.save.shelf=shelf;                        /* the souvenirs and the one on the shelf are kept */
+  P.save.shelf=shelf;
+  P.save.shelves=extraShelves || {sill:null,low:null};                        /* the souvenirs and the one on the shelf are kept */
   P.save.boxSeen=P.souv.length;              /* the box is kept and already seen */
   P.eggMs=0; P.sub=null; P.confirmStage=0; P.action=null; P.outing=null; P.game=null;
   P.hatching=null; P.naming=null; P.boxAsk=null; P.wasAsleep=null;
@@ -1596,11 +1689,11 @@ function boxPages(){
 function openBoxItem(){
   var pages=boxPages(), pg=pages[P.boxPage], s=pg && pg.items[P.boxSel];
   if(!s) return;
-  P.boxItem=s.id; P.boxAsk=null; P.panelKey="";
+  P.boxItem=s.id; P.boxAsk=null; P.boxSlot=slotOfItem(s.id)||"wall"; P.shelfMsg=""; P.boxBack=null; P.boxFromRoom=false; P.panelKey="";
   beep("tap"); renderKeys(); render();
 }
 function openBox(){
-  P.sub="box"; P.boxPage=0; P.boxSel=0; P.boxItem=null; P.boxAsk=null;
+  P.sub="box"; P.boxPage=0; P.boxSel=0; P.boxItem=null; P.boxAsk=null; P.boxBack=null; P.boxFromRoom=false; P.shelfMsg=""; P.boxSlot="wall";
   if(P.save){ P.save.boxSeen=P.souv.length; saveNow(); }
   homeMaybeRender();
   renderKeys(); beep("tap"); render();
@@ -1770,61 +1863,221 @@ function shelfPut(s,then){
   if(!s || !s.state || !stateHasGrow(s.state)){ if(then) then(true); return; }
   updateSouv(s,{plantedAt:now(),grownMs:+s.grownMs||0},then);
 }
-function setShelf(id){
+/* Put item nextId on `slot` (or take null down from it) at once: placing on a shelf can be undone with one press,
+   so it never asks a yes/no question. Only the items that actually leave every spot bank their grow time. */
+function setShelfSlot(slot,nextId,then){
   var s=P.save;
-  if(!s) return;
-  var old=s.shelf||null, next=id||null;
-  if(old===next){ P.boxAsk=null; P.panelKey=""; renderKeys(); render(); return; }
+  if(!s){ if(then) then(false); return; }
+  slot=slot||"wall"; nextId=nextId||null;
+  var oldIds=shelfIdsAll(), beforeIn={};
+  oldIds.forEach(function(id){ beforeIn[id]=true; });
+  /* take nextId off any other slot it sits on */
+  for(var i=0;i<SLOTS.length;i++) if(slotGet(s,SLOTS[i])===nextId) slotSetLocal(s,SLOTS[i],null);
+  slotSetLocal(s,slot,nextId);
+  var newIds=shelfIdsAll(), inNew={};
+  newIds.forEach(function(id){ inNew[id]=true; });
+  var leavers=[], joiners=[];
+  oldIds.forEach(function(id){ if(!inNew[id]) leavers.push(id); });
+  newIds.forEach(function(id){ if(!beforeIn[id]) joiners.push(id); });
   function finish(){
-    var cur=P.save;                    /* a care action may have cloned the save while the souvenir was written */
-    if(!cur) return;
-    cur.shelf=next;
+    var cur=P.save;
+    if(!cur){ if(then) then(false); return; }
     shelfGainJoy();
-    if(next){ P.action="happy"; P.actionUntil=now()+2500; P.idle=null; }
+    if(nextId){ P.action="happy"; P.actionUntil=now()+2500; P.idle=null; }
     P.boxAsk=null; P.panelKey="";
-    beep("ok"); saveSoon(); renderKeys(); render();
+    beep("ok"); saveNow(); renderKeys(); render(); homeMaybeRender();
+    if(then) then(true);
   }
-  function putNew(){
-    shelfPut(next?findSouv(next):null,function(ok){
-      if(!ok){ P.boxAsk=null; P.panelKey=""; beep("err"); renderKeys(); render(); return; }
-      finish();
-    });
-  }
-  if(old){
-    shelfTake(findSouv(old),function(ok){
-      if(!ok){ P.boxAsk=null; P.panelKey=""; beep("err"); renderKeys(); render(); return; }
-      putNew();
-    });
-  } else {
-    putNew();
-  }
+  var chain=Promise.resolve();
+  leavers.forEach(function(id){
+    chain=chain.then(function(){ return new Promise(function(res){ shelfTake(findSouv(id),function(ok){ res(ok); }); }); });
+  });
+  joiners.forEach(function(id){
+    chain=chain.then(function(){ return new Promise(function(res){ shelfPut(findSouv(id),function(ok){ res(ok); }); }); });
+  });
+  chain.then(function(){ finish(); },function(){ finish(); });
 }
-function askShelfAction(){
+function setShelf(id){
+  setShelfSlot("wall",id||null);
+}
+function toggleShelfOnSlot(){
   var s=findSouv(P.boxItem);
   if(!s || !P.save) return;
-  P.boxAsk={id:s.id, take:P.save.shelf===s.id};
-  P.panelKey=""; beep("tap"); renderKeys(); render();
+  var slot=P.boxSlot||"wall", next;
+  if(slotGet(P.save,slot)===s.id){
+    next=null; P.shelfMsg=tr("pet.shelf.takeDone");
+  } else {
+    var curSlot=slotOfItem(s.id);
+    next=s.id;
+    P.shelfMsg=curSlot && curSlot!==slot ? tr("pet.shelf.movedDone") : tr("pet.shelf.putDone");
+  }
+  setShelfSlot(slot,next);
 }
-function answerShelf(yes){
-  var ask=P.boxAsk;
-  if(!ask) return;
-  if(!yes){ P.boxAsk=null; P.panelKey=""; beep("tap"); renderKeys(); render(); return; }
-  setShelf(ask.take?null:ask.id);
+function askShelfAction(){ toggleShelfOnSlot(); }
+function answerShelf(yes){ if(yes) toggleShelfOnSlot(); else { P.boxAsk=null; P.panelKey=""; render(); } }
+function pickFood(idx){
+  var items=foodItems(), it=items[idx];
+  if(!it) return;
+  feed(it.kind,it.id);
 }
-function pickFood(kind){ feed(kind==="snack"?"snack":"meal"); }
+
+/* ---------- 小本本 (the pet's notebook), its taught memories and the little stove ---------- */
+function notesArray(){
+  return (P.save && P.save.notes) ? P.save.notes : [];
+}
+function pushNote(kind,text,itemId){
+  if(!P.save || P.restoring) return null;
+  if(!P.save.notes || !Array.isArray(P.save.notes)) P.save.notes=[];
+  var day=dayKey(now());
+  var clean=Pet.cleanNotes([{day:day,kind:kind,text:text}]);
+  if(!clean.length) return null;
+  var e=clean[0];
+  e.id=LP.uid(); e.day=day; e.kind=kind;
+  if(itemId) e.itemId=itemId;
+  P.save.notes.push(e);
+  while(P.save.notes.length>60) P.save.notes.shift();
+  saveSoon(); homeMaybeRender();
+  return e;
+}
+function recordAiNoteForDay(day,text,itemId){
+  if(!P.save || !day) return;
+  if(!P.save.notes || !Array.isArray(P.save.notes)) P.save.notes=[];
+  for(var i=0;i<P.save.notes.length;i++){
+    var n=P.save.notes[i];
+    if(n.kind==="ai" && n.day===day){ if(itemId && !n.itemId){ n.itemId=itemId; saveSoon(); } return; }
+  }
+  pushNote("ai",text,itemId);
+}
+function ensureTodayLocalNote(){
+  if(!P.save || P.save.stage==="egg" || P.save.travel || P.nostore || P.restoring) return;
+  var today=dayKey(now()), list=notesArray();
+  for(var i=0;i<list.length;i++) if(list[i].day===today) return;
+  var w=weatherNow(), key="pet.note.day."+w;
+  var text=tr(key);
+  if(text===key) text=tr("pet.note.day.sun");
+  pushNote("day",text);
+}
+function unreadBookCount(){
+  if(!P.save) return 0;
+  return Math.max(0,notesArray().length-(+P.save.bookSeen||0));
+}
+function bookDisplay(){
+  /* newest day first; within one day, the entry written last sits on top */
+  return notesArray().slice().reverse().sort(function(a,b){ return a.day<b.day ? 1 : (a.day>b.day ? -1 : 0); });
+}
+function findBookNote(id){
+  var list=notesArray();
+  for(var i=0;i<list.length;i++) if(list[i].id===id) return list[i];
+  return null;
+}
+function openBook(){
+  P.sub="book"; P.bookSel=0; P.bookId=null; P.boxBack=null;
+  if(P.save){
+    ensureTodayLocalNote();
+    P.save.bookSeen=notesArray().length;
+    saveNow();
+  }
+  renderKeys(); beep("tap"); render();
+}
+function openBookItem(){
+  var list=bookDisplay(), n=list[P.bookSel];
+  if(!n) return;
+  P.bookId=n.id; P.panelKey="";
+  beep("tap"); renderKeys(); render();
+}
+function bookLinkedNote(){
+  return P.bookId ? findBookNote(P.bookId) : null;
+}
+function openLinkedFromNote(){
+  var n=bookLinkedNote();
+  if(!n || !n.itemId || !findSouv(n.itemId)){ beep("err"); return; }
+  openSouvCardFrom(n.itemId,"book");
+}
+function openSouvCardFrom(id,from){
+  var s=findSouv(id);
+  if(!s) return;
+  P.sub="box"; P.boxItem=id; P.boxAsk=null;
+  P.boxSlot=slotOfItem(id)||"wall"; P.shelfMsg="";
+  P.boxBack=from||null; P.boxFromRoom=from==="room";
+  beep("tap"); renderKeys(); render();
+}
+function forgetLastTaught(){
+  if(!P.save || !P.save.taught || !P.save.taught.length){ beep("err"); return; }
+  P.save.taught=P.save.taught.slice(0,P.save.taught.length-1);
+  saveSoon(); P.panelKey=""; beep("tap"); renderKeys(); render();
+}
+function openSay(){
+  P.sub="say"; P.sayValue=""; P.sayMsg="";
+  renderKeys(); beep("tap"); render();
+}
+function cleanWhisperText(v){
+  var s=String(v==null?"":v).replace(/\s+/g," ").trim();
+  var clean=Pet.cleanTaught([{text:s,day:dayKey(now())}]);
+  return clean.length ? clean[0].text : "";
+}
+function saveTaughtFromInput(){
+  if(!P.save) return;
+  var inp=$("pet-say-input");
+  var raw=inp ? inp.value : P.sayValue;
+  var t=cleanWhisperText(raw);
+  if(!t){ P.sayMsg=tr("pet.say.hint"); P.sayValue=""; P.panelKey=""; beep("err"); renderKeys(); render(); return; }
+  if(!Array.isArray(P.save.taught)) P.save.taught=[];
+  var cleaned=Pet.cleanTaught(P.save.taught.concat([{text:t,day:dayKey(now())}]));
+  /* if it was already at 12 distinct other items, cleanTaught drops the oldest; tell which happened */
+  P.save.taught=cleaned;
+  P.sayValue=""; P.sayMsg=tr("pet.say.saved");
+  pushNote("taught",tr("pet.note.taught",{text:t}));
+  P.action="happy"; P.actionUntil=now()+1500;
+  beep("ok"); saveSoon(); renderKeys(); render();
+}
+function foodItems(){
+  if(!P.save) return [];
+  var key=dayKey(now())+"|"+weatherNow();
+  if(P.foodCacheKey!==key || !P.foodCache){
+    P.foodCache=Pet.dailyFoods(P.save.born,dayKey(now()),seasonOf(now()),weatherNow(),{midAutumn:isMidAutumn(now())});
+    P.foodCacheKey=key;
+  }
+  return P.foodCache;
+}
+function afterDish(dishId){
+  if(!P.save || !dishId || dishId==="meal" || dishId==="snack") return;
+  if(!P.save.likes) P.save.likes={fav:Pet.favDishOf(P.save.born),known:false};
+  if(P.save.likes.fav===dishId){
+    P.heartUntil=now()+4000;
+    if(!P.save.likes.known){
+      P.save.likes.known=true;
+      pushNote("food",tr("pet.note.favFound",{name:tr(dishNameKey(dishId))}));
+    }
+  }
+}
+
 /* dir -1 is up / left and +1 is down / right: the food list is vertical, so both pairs move it, the icon row is
    horizontal but a thumb on the cross may use either pair */
 function nav(dir,btn){
-  if(P.sub==="food"){ P.foodSel=Math.max(0,Math.min(1,P.foodSel+dir)); beep("move"); render(); return; }
+  if(P.sub==="food"){
+    var nf=foodItems().length||2;
+    P.foodSel=Math.max(0,Math.min(nf-1,P.foodSel+dir)); beep("move"); render(); return;
+  }
   if(P.sub==="games"){
     var list=(Play && Play.GAMES)||[];
     if(!list.length) return;
     P.gameSel=(P.gameSel+dir+list.length)%list.length;
     beep("move"); render(); return;
   }
-  if(P.sub==="game") return;
+  if(P.sub==="game" || P.sub==="say" || P.sub==="name" || P.sub==="word" || P.sub==="go") return;
+  if(P.sub==="book"){
+    if(P.bookId) return;
+    var bn=bookDisplay().length;
+    if(!bn) return;
+    P.bookSel=Math.max(0,Math.min(bn-1,P.bookSel+dir));
+    beep("move"); render(); return;
+  }
   if(P.sub==="box"){
-    if(P.boxItem) return;                    /* one card: B goes back to the grid */
+    if(P.boxItem){
+      var cur=SLOTS.indexOf(P.boxSlot); if(cur<0) cur=0;
+      P.boxSlot=SLOTS[(cur+(dir>0?1:-1)+SLOTS.length)%SLOTS.length];
+      P.shelfMsg=""; beep("move"); renderKeys(); render(); return;
+    }
     var pages=boxPages();
     if(!pages.length) return;
     P.boxPage=Math.max(0,Math.min(pages.length-1,P.boxPage));
@@ -1871,7 +2124,7 @@ function pressA(){
   if(P.holdFired){ P.holdFired=false; return; }
   if(!P.save) return;
   if(isEgg()) return;
-  if(P.sub==="food"){ pickFood(P.foodSel?"snack":"meal"); return; }
+  if(P.sub==="food"){ pickFood(P.foodSel); return; }
   if(P.sub==="games"){
     var list=(Play && Play.GAMES)||[], g=list[P.gameSel];
     if(g) startGame(g.id);
@@ -1879,17 +2132,22 @@ function pressA(){
   }
   if(P.sub==="game"){
     if(!P.game) return;
-    if(gameDone()){ exitGame(); return; }              /* any key returns to the room, never a new round */
+    if(gameDone()){ exitGame(); return; }
     if(!P.game.started){ startRound(); return; }
     P.gamePress.a=true;
     return;
   }
   if(P.sub==="menu"){ chooseMenuItem(P.menuSel); return; }
   if(P.sub==="look"){ confirmNext(); return; }
+  if(P.sub==="book"){
+    if(P.bookId) openLinkedFromNote();
+    else openBookItem();
+    return;
+  }
+  if(P.sub==="say"){ saveTaughtFromInput(); return; }
   if(P.sub==="box"){
-    if(P.boxAsk) answerShelf(true);
-    else if(!P.boxItem) openBoxItem();
-    else askShelfAction();
+    if(!P.boxItem) openBoxItem();
+    else toggleShelfOnSlot();
     return;
   }
   if(P.sub==="name"){ nameNext(); return; }
@@ -1906,10 +2164,15 @@ function back(){
     if(P.naming && P.naming.confirm) nameEdit();
     return;
   }
-  if(P.sub==="box" && P.boxAsk){ answerShelf(false); return; }
-  if(P.sub==="box" && P.boxItem){ P.boxItem=null; P.boxAsk=null; P.panelKey=""; beep("tap"); renderKeys(); render(); return; }
+  if(P.sub==="box" && P.boxItem){
+    if(P.boxBack==="book"){ P.sub="book"; P.boxItem=null; P.boxBack=null; P.panelKey=""; beep("tap"); renderKeys(); render(); return; }
+    if(P.boxFromRoom){ P.sub=null; P.boxItem=null; P.boxFromRoom=false; P.panelKey=""; beep("tap"); renderKeys(); render(); return; }
+    P.boxItem=null; P.boxAsk=null; P.shelfMsg=""; P.panelKey=""; beep("tap"); renderKeys(); render(); return;
+  }
+  if(P.sub==="book" && P.bookId){ P.bookId=null; P.panelKey=""; beep("tap"); renderKeys(); render(); return; }
   if(P.sub){
-    P.sub=null; P.confirmStage=0; P.boxAsk=null;
+    if(P.sub==="say"){ var inp=$("pet-say-input"); if(inp && inp.blur) inp.blur(); P.sayValue=""; P.sayMsg=""; }
+    P.sub=null; P.confirmStage=0; P.boxAsk=null; P.boxBack=null; P.boxFromRoom=false; P.bookId=null;
     P.wordWord=""; P.wordMeaning=null; P.wordBusy=false;
     beep("tap"); renderKeys(); render();
   }
@@ -1917,8 +2180,10 @@ function back(){
 /* START opens the small menu over the room: how it is, and its keepsakes. Nothing takes you anywhere. */
 function menuItems(){
   return [
+    {id:"book", enabled:true},
     {id:"look", enabled:true},
-    {id:"box", enabled:true}
+    {id:"box", enabled:true},
+    {id:"say", enabled:true}
   ];
 }
 function openMenu(){
@@ -1929,8 +2194,10 @@ function openMenu(){
 function chooseMenuItem(i){
   var item=menuItems()[i];
   if(!item || !item.enabled){ beep("err"); return; }
-  if(item.id==="look") openLook();
-  else openBox();
+  if(item.id==="book") openBook();
+  else if(item.id==="look") openLook();
+  else if(item.id==="box") openBox();
+  else if(item.id==="say") openSay();
 }
 
 /* ---------- the day's pick: the word card, opened in the room ---------- */
@@ -2066,7 +2333,8 @@ function petGrid(save,pack,t,asleepNow){
   var face="idle1";
   if(a==="eat") face=P.frame?"eat2":"eat1";
   else if(a==="happy" || a==="burp") face="happy";
-  else if(a==="sleep" || asleepNow) face="sleep";
+  else if(a==="sleep") face="sleep";
+  else if(asleepNow) face=(P.halfWakeUntil>t ? "blink" : "sleep");
   else if(a==="wait") face="wait";
   else if(a==="blink") face="blink";
   else if(a==="angry" || a==="sulk") face=a;
@@ -2319,8 +2587,28 @@ function renderRoom(){
   var scene=roomScene();
   P.lastScene=scene;
   Art.drawRoom(buf,ROOM_W,ROOM_H,scene);
+  drawExtraShelves();
   if(P.washUntil>now()) drawSweep();
   paintRoomBuffer();
+}
+/* The other two display spots on the room: an item on the windowsill and one on the bookshelf's first shelf.
+   Both use petstate's current frame for that item, so a growing seed or a weather piece placed here lives too. */
+function drawExtraShelves(){
+  var save=P.save;
+  if(!save || save.stage==="egg" || save.travel || (P.outing && P.outing.phase==="out")) return;
+  var sill=slotGet(save,"sill"), low=slotGet(save,"low"), i, it, v;
+  if(sill){
+    it=findSouv(sill); v=it && souvenirView(it,true);
+    if(v) Art.blit(buf,ROOM_W,ROOM_H,gridFromPx(v.px),14,30);
+  }
+  if(low){
+    it=findSouv(low); v=it && souvenirView(it,true);
+    if(v){
+      /* a small wooden board under the item on the bookshelf side */
+      for(i=0;i<20;i++){ if(117+i<ROOM_W){ buf[50*ROOM_W+117+i]=1; buf[51*ROOM_W+117+i]=0; } }
+      Art.blit(buf,ROOM_W,ROOM_H,gridFromPx(v.px),118,34);
+    }
+  }
 }
 /* a play pack paints the same 162 x 120 buffer as the room; the pack's own poses come through Art.pose */
 function renderGame(){
@@ -2399,35 +2687,61 @@ function boxes(n){
   return wrap;
 }
 function panelKey(){
-  /* the naming panel's field must survive every other change: rebuilding it mid-typing closes the phone's keyboard */
   if(P.sub==="name") return ["name",P.naming&&P.naming.confirm?1:0,I18N.lang].join("|");
   var s=P.save||{}, st=gameState();
-  return [P.sub,P.foodSel,P.boxPage,P.boxAsk?P.boxAsk.id+P.boxAsk.take:"" ,P.menuSel,P.confirmStage,I18N.lang,P.souv.length,P.boxSel,P.boxItem||"",activePick()?activePick().kind:"",
+  var shelvesKey=s.shelves?String(s.shelves.sill||"")+"/"+String(s.shelves.low||""):"";
+  return [P.sub,P.foodSel,P.boxPage,P.menuSel,P.confirmStage,I18N.lang,P.souv.length,P.boxSel,P.boxItem||"",activePick()?activePick().kind:"",
     P.go?P.go.name:"",
     P.naming?(P.naming.confirm?1:0):-1,
     P.gameSel,P.game?P.game.id:"",st?st.score:-1,st&&st.done?1:0,P.game&&P.game.applied?1:0,P.game&&P.game.started?1:0,P.game&&P.game.newBest?1:0,
     P.wordWord,P.wordMeaning,P.wordBusy,
+    P.boxSlot,P.shelfMsg,P.boxBack,P.bookSel,P.bookId||"",P.sayMsg,
+    s.shelf||"",shelvesKey,s.taught?s.taught.length:0,s.notes?s.notes.length:0,s.likes?s.likes.known?1:0:0,
+    P.foodCacheKey,
     s.stage,s.name,s.hunger,s.joy,s.opened,s.born,s.close,s.travel,s.light].join("|");
 }
+var MENU_ICON_GRIDS={
+  book:["................",".kkkkkkkkkkkk...",".kppppppppppk...",".kpkkkkkkkppk...",".kppppppppppk...",".kpkkkkkkpppk...",".kppppppppppk...",".kpkkkkkkkppk...",".kppppppppppk...",".kpkkkkpppppk...",".kppppppppppk...","..kkkkkkkkkkkk..","................","................","................","................"],
+  look:["................","......kk........","....kkkkkkkk....","..kkmmmmmmmmkk..","..kmmmmmmmmmmk..",".kmkmmmmmmkmk...",".kmmmmmmmmmmmmk.",".kmmmmkmmkmmmmk.","..kmmmmmmmmmmk..","..kmmmmmmmmmmk..","...kkkkkkkkkk...","................","................","................","................","................"],
+  box:["................","....kkkkkkkk....","...kppppppppk...","..kkddddddddkk..",".kkkkkkkkkkkkkk.",".kmmmmmddmmmmmk.",".kmmmmmddmmmmmk.",".kddddddddddddk.",".kmmmmmddmmmmmk.",".kmmmmmddmmmmmk.","..kkkkkkkkkkkk..","................","................","................","................","................"],
+  say:["................","..kkkkkkkkkkkk..",".kppppppppppppk.",".kpkkkkkkkkpppk.",".kppppppppppppk.",".kpkkkkkkpppppk.",".kppppppppppppk.","..kkkkkkkkkkkk..","....kpkkkk......",".....k..........","................","................","................","................","................","................"]
+};
+function smallIconCanvas(grid,cls){
+  var cv=el("canvas",cls||"pet-mcv"); cv.width=16; cv.height=16; cv.setAttribute("aria-hidden","true");
+  paintGrid(cv,grid,undefined,3);
+  return cv;
+}
 function buildMenu(panel){
+  panel.className="pet-panel pet-menupanel";
   panel.appendChild(el("p","pet-ptitle",tr("pet.menu.title")));
   var items=menuItems();
   items.forEach(function(it,i){
     var b=el("button","pet-menu"+(i===P.menuSel?" on":"")+(it.enabled?"":" dim"));
     b.type="button";
-    b.appendChild(el("span","",it.label || tr("pet.menu."+it.id)));
-    b.disabled=!it.enabled;
+    b.setAttribute("data-sub",it.id);
     b.setAttribute("aria-disabled",it.enabled?"false":"true");
+    b.appendChild(smallIconCanvas(MENU_ICON_GRIDS[it.id]||MENU_ICON_GRIDS.box));
+    b.appendChild(el("span","pet-mlabel",it.label || tr("pet.menu."+it.id)));
+    if(it.id==="book" && unreadBookCount()>0) b.appendChild(el("i","pet-dot"));
     b.onclick=function(){ if(!it.enabled) return; P.menuSel=i; chooseMenuItem(i); };
     panel.appendChild(b);
   });
+  panel.appendChild(el("p","pet-phint",P.save && aiAvailable() ? tr("pet.menu.aiOn") : tr("pet.menu.hint2")));
 }
 function buildFood(panel){
+  panel.className="pet-panel pet-foodpanel";
   panel.appendChild(el("p","pet-ptitle",tr("pet.food.title")));
-  [["meal",tr("pet.food.meal")],["snack",tr("pet.food.snack")]].forEach(function(o,i){
-    var b=el("button","pet-choice"+(P.foodSel===i?" on":""),o[1]);
+  var items=foodItems();
+  P.foodSel=Math.max(0,Math.min(items.length-1,P.foodSel));
+  items.forEach(function(it,i){
+    var b=el("button","pet-choice pet-foodrow"+(P.foodSel===i?" on":""));
     b.type="button";
-    b.onclick=function(){ P.foodSel=i; pickFood(o[0]); };
+    b.setAttribute("data-dish",it.id);
+    var fav=P.save && P.save.likes && P.save.likes.known && P.save.likes.fav===it.id;
+    b.appendChild(smallIconCanvas((Kit && Kit.FOOD_ICONS && Kit.FOOD_ICONS[it.icon])||MENU_ICON_GRIDS.box,"pet-foodcv"));
+    b.appendChild(el("span","pet-flabel",tr(it.nameKey)));
+    if(fav) b.appendChild(el("i","pet-dot"));
+    b.onclick=function(){ P.foodSel=i; pickFood(i); };
     panel.appendChild(b);
   });
   panel.appendChild(el("p","pet-phint",tr("pet.food.hint")));
@@ -2492,16 +2806,31 @@ function buildGameOver(panel){
 }
 function buildLook(panel){
   var s=P.save||{}, age=Math.max(0,Math.floor((now()-(+s.born||now()))/DAY));
-  /* design.md 8 keeps no meal counter, so this display-only weight counts care actions as meals:
-     a base plus 10 g for each, less 5 g for every day it has lived (never below 100 g). */
-  var weight=Math.max(100,900+(+s.close||0)*10-age*5);
-  var name=el("p","pet-pname",s.name || defaultPetName());
-  panel.appendChild(name);
-  panel.appendChild(el("p","pet-ptitle",tr("pet.look.title")));
-  var a=el("p","pet-prow"); a.appendChild(el("span","",tr("pet.look.age"))); a.appendChild(el("b","",tr("pet.look.agedays",{n:age}))); panel.appendChild(a);
-  var w=el("p","pet-prow"); w.appendChild(el("span","",tr("pet.look.weight"))); w.appendChild(el("b","",tr("pet.look.gram",{n:weight}))); panel.appendChild(w);
-  var h=el("p","pet-prow"); h.appendChild(el("span","",tr("pet.look.hunger"))); h.appendChild(boxes(+s.hunger||0)); panel.appendChild(h);
-  var j=el("p","pet-prow"); j.appendChild(el("span","",tr("pet.look.joy"))); j.appendChild(boxes(+s.joy||0)); panel.appendChild(j);
+  panel.className="pet-panel pet-look";
+  var pack=packOf(s), marks=markNames(s,pack);
+  var head=el("div","pet-lookhead");
+  var pcv=el("canvas","pet-lookface"); pcv.width=32; pcv.height=32; pcv.setAttribute("aria-hidden","true");
+  paintGrid(pcv,petFrame(pack,s.stage||"baby",marks,"front","idle1"),undefined,3);
+  head.appendChild(pcv);
+  var ht=el("div","pet-lookhtext");
+  ht.appendChild(el("p","pet-pname",s.name || defaultPetName()));
+  var trait=(s.trait && tr("pet.look.trait."+s.trait)!=="pet.look.trait."+s.trait) ? tr("pet.look.trait."+s.trait) : tr("pet.look.trait.curious");
+  ht.appendChild(el("p","pet-looksub",tr("pet.look.trait")+" · "+trait));
+  head.appendChild(ht);
+  panel.appendChild(head);
+  function row(label,value,isNode){
+    var a=el("p","pet-prow"); a.appendChild(el("span","",label));
+    if(isNode) a.appendChild(value); else a.appendChild(el("b","",value));
+    panel.appendChild(a); return a;
+  }
+  row(tr("pet.look.age"),tr("pet.look.agedays",{n:age}));
+  var favTxt=(s.likes && s.likes.known && s.likes.fav) ? tr(dishNameKey(s.likes.fav)) : tr("pet.look.favUnknown");
+  row(tr("pet.look.fav"),favTxt);
+  row(tr("pet.look.hunger"),boxes(+s.hunger||0),true);
+  row(tr("pet.look.joy"),boxes(+s.joy||0),true);
+  var lastT=(s.taught && s.taught.length) ? s.taught[s.taught.length-1].text : "";
+  var mem=el("p","pet-lookmem",tr("pet.look.mem")+"："+(lastT ? fitText(lastT,20) : tr("pet.look.memEmpty")));
+  panel.appendChild(mem);
   panel.appendChild(el("p","pet-phint",tr("pet.look.hint")));
   var c=el("div","pet-confirm"); c.id="pet-confirm"; panel.appendChild(c);
 }
@@ -2522,15 +2851,16 @@ function buildGo(panel){
   row.appendChild(yes); row.appendChild(no); panel.appendChild(row);
 }
 function buildBox(panel){
-  panel.appendChild(el("p","pet-ptitle",tr("pet.box.title")));
-  if(!P.souv.length){ panel.appendChild(el("p","pet-pempty",tr("pet.box.empty"))); return; }
+  if(!P.souv.length){ panel.appendChild(el("p","pet-ptitle",tr("pet.box.title"))); panel.appendChild(el("p","pet-pempty",tr("pet.box.empty"))); return; }
   if(P.boxItem){
     var one=findSouv(P.boxItem);
     if(!one){ P.boxItem=null; }
     else {
+      panel.className="pet-panel pet-boxcard";
+      panel.textContent="";
       var card=el("div","pet-souv");
       var cv=el("canvas","pet-souvcv"); cv.width=16; cv.height=16; cv.setAttribute("aria-hidden","true");
-      var oneView=souvenirView(one,P.save && P.save.shelf===one.id);
+      var oneView=souvenirView(one,isOnShelfAny(one.id));
       paintSouvenir(cv,oneView ? oneView.px : one.px);
       card.appendChild(cv);
       var body=el("div","pet-souvtext");
@@ -2539,23 +2869,32 @@ function buildBox(panel){
       body.appendChild(el("p","pet-souvdate",LP.fmt(one.at)));
       var from=souvFrom(one);
       if(from) body.appendChild(el("p","pet-souvfrom",from));
-      /* the shelf is where a state plays out (a seed only grows there), so say so once on the card */
-      if(one.state) body.appendChild(el("p","pet-souvfrom",tr(stateHasGrow(one.state)?"pet.souv.grows":"pet.souv.changes")));
-      if(P.save && P.save.shelf===one.id) body.appendChild(el("p","pet-souvtag",tr("pet.shelf.on")));
+      if(one.state) body.appendChild(el("p","pet-souvstate",tr(stateHasGrow(one.state)?"pet.souv.grows":"pet.souv.changes")));
+      if(isOnShelfAny(one.id)) body.appendChild(el("p","pet-souvtag",tr("pet.shelf.on")));
       card.appendChild(body);
       panel.appendChild(card);
-      if(P.boxAsk && P.boxAsk.id===one.id){
-        var ask=el("div","pet-ask");
-        ask.appendChild(el("p","pet-askq",tr(P.boxAsk.take?"pet.shelf.take":"pet.shelf.put")));
-        var row=el("div","pet-askrow");
-        var yes=el("button","btn",tr("pet.shelf.yes")); yes.type="button"; yes.onclick=function(){ answerShelf(true); };
-        var no=el("button","btn ghost",tr("pet.shelf.no")); no.type="button"; no.onclick=function(){ answerShelf(false); };
-        row.appendChild(yes); row.appendChild(no); ask.appendChild(row);
-        panel.appendChild(ask);
+      var noteTxt=souvText(one,"note");
+      if(noteTxt){
+        var np=el("p","pet-souvnote",noteTxt); panel.appendChild(np);
       }
+      var slotRow=el("div","pet-slotrow");
+      SLOTS.forEach(function(sl){
+        var b=el("button","pet-slotbtn"+(P.boxSlot===sl?" on":"")+(slotGet(P.save,sl)?" filled":""),tr("pet.slot."+sl));
+        b.type="button"; b.setAttribute("data-slot",sl);
+        b.setAttribute("aria-pressed",P.boxSlot===sl?"true":"false");
+        b.onclick=function(){ P.boxSlot=sl; P.shelfMsg=""; P.panelKey=""; renderKeys(); render(); };
+        slotRow.appendChild(b);
+      });
+      var cb=el("button","pet-slotbtn pet-slotcard",tr("pet.shelf.card"));
+      cb.type="button"; cb.id="pet-card-btn"; cb.setAttribute("data-act","card");
+      cb.onclick=function(e){ if(e && e.stopPropagation) e.stopPropagation(); exportSouvCard(); };
+      slotRow.appendChild(cb);
+      panel.appendChild(slotRow);
+      panel.appendChild(el("p","pet-phint",P.shelfMsg || tr("pet.shelf.tip")));
       return;
     }
   }
+  panel.appendChild(el("p","pet-ptitle",tr("pet.box.title")));
   var pages=boxPages();
   if(!pages.length){ panel.appendChild(el("p","pet-pempty",tr("pet.box.empty"))); return; }
   P.boxPage=Math.max(0,Math.min(pages.length-1,P.boxPage));
@@ -2567,10 +2906,9 @@ function buildBox(panel){
     b.type="button";
     b.setAttribute("aria-label",souvText(s,"name")+" · "+LP.fmt(s.at));
     var cv=el("canvas",""); cv.width=16; cv.height=16; cv.setAttribute("aria-hidden","true");
-    var tileView=souvenirView(s,P.save && P.save.shelf===s.id);
+    var tileView=souvenirView(s,isOnShelfAny(s.id));
     paintSouvenir(cv,tileView ? tileView.px : s.px);
     b.appendChild(cv);
-    /* a souvenir with an item state gets a 2 x 2 mark in its corner, so the box shows which ones change */
     if(s.state) b.appendChild(el("span","pet-tile-mark"));
     b.onclick=function(){ P.boxSel=i; openBoxItem(); };
     grid.appendChild(b);
@@ -2580,6 +2918,144 @@ function buildBox(panel){
   foot.appendChild(el("span","",tr("pet.box.month",{y:pg.key.slice(0,4),m:+pg.key.slice(5,7)})));
   foot.appendChild(el("span","",tr("pet.box.page",{i:P.boxPage+1,n:pages.length})));
   panel.appendChild(foot);
+}
+function buildBook(panel){
+  panel.className="pet-panel pet-bookpanel";
+  panel.appendChild(el("p","pet-ptitle",tr("pet.book.title")));
+  var list=bookDisplay();
+  if(!list.length){
+    panel.appendChild(el("p","pet-pempty",tr("pet.book.empty")));
+    panel.appendChild(el("p","pet-phint",tr("pet.book.hint")));
+    return;
+  }
+  if(P.bookId){
+    var n=findBookNote(P.bookId);
+    if(!n){ P.bookId=null; }
+    else {
+      var head=el("p","pet-bookmeta",(n.day?n.day.slice(5).replace("-","/"):"")+" · "+tr("pet.note.kind."+n.kind));
+      panel.appendChild(head);
+      panel.appendChild(el("p","pet-bookfull",n.text));
+      if(n.itemId && findSouv(n.itemId)){
+        var rb=el("button","btn pet-bookitembtn",tr("pet.book.item"));
+        rb.type="button"; rb.id="pet-book-item"; rb.onclick=function(){ openLinkedFromNote(); };
+        panel.appendChild(rb);
+      }
+      return;
+    }
+  }
+  P.bookSel=Math.max(0,Math.min(list.length-1,P.bookSel));
+  var start=Math.max(0,Math.min(P.bookSel-1,list.length-4));
+  if(start<0) start=0;
+  var box=el("div","pet-booklist");
+  for(var i=start;i<Math.min(list.length,start+4);i++){
+    (function(e,idx){
+      var r=el("button","pet-bookrow"+(idx===P.bookSel?" on":""));
+      r.type="button"; r.setAttribute("data-note",e.id);
+      r.appendChild(el("span","pet-bookdate",e.day ? e.day.slice(5).replace("-","/") : ""));
+      r.appendChild(el("span","pet-booktxt",fitText(e.text,20)));
+      r.onclick=function(){ P.bookSel=idx; openBookItem(); };
+      box.appendChild(r);
+    })(list[i],i);
+  }
+  panel.appendChild(box);
+  panel.appendChild(el("p","pet-phint",tr("pet.book.hint")));
+}
+function buildSay(panel){
+  panel.className="pet-panel pet-saypanel";
+  panel.appendChild(el("p","pet-ptitle",tr("pet.say.title")));
+  var inp=el("input","pet-nameinput pet-sayinput");
+  inp.id="pet-say-input"; inp.type="text"; inp.maxLength=40;
+  inp.setAttribute("autocomplete","off"); inp.setAttribute("enterkeyhint","done");
+  inp.setAttribute("placeholder",tr("pet.say.ph"));
+  inp.setAttribute("aria-label",tr("pet.say.title"));
+  inp.value=P.sayValue||"";
+  inp.addEventListener("input",function(){ P.sayValue=inp.value; });
+  inp.addEventListener("keydown",function(e){
+    if(e.key==="Enter"){ e.preventDefault(); e.stopPropagation(); saveTaughtFromInput(); }
+  });
+  panel.appendChild(inp);
+  var b=el("button","btn pet-saybtn",tr("pet.say.save"));
+  b.type="button"; b.id="pet-say-save"; b.onclick=function(){ saveTaughtFromInput(); };
+  panel.appendChild(b);
+  panel.appendChild(el("p","pet-phint",P.sayMsg || tr("pet.say.hint")));
+}
+/* Export one souvenir and its note as a four-tone keepsake card PNG through the runtime's download sheet.
+   Pixel art is drawn with exact integer fillRects in the four tones (never drawImage after putImageData). */
+function paintToneRect(cv,x,y,w,h,hex){
+  var c=cv.getContext("2d");
+  c.fillStyle=hex; c.fillRect(x,y,w,h);
+}
+function paintPixelGrid(cv,gridOrPx,x,y,scale,isPx){
+  var tones=["#1f2a14","#4a5a32","#7d8a58","#a3ad7e"], map={"k":0,"d":1,"m":2,"p":3,".":3}, r, c, t, line;
+  for(r=0;r<16;r++){
+    line=isPx ? String(gridOrPx).substr(r*16,16) : String(gridOrPx[r]||"");
+    for(c=0;c<16;c++){
+      var ch=line.charAt(c);
+      t=isPx ? (+ch>=0 && +ch<=3 ? +ch : 3) : (map[ch]!==undefined ? map[ch] : 3);
+      paintToneRect(cv,x+c*scale,y+r*scale,scale,scale,tones[t]);
+    }
+  }
+}
+function wrapLines(ctx2,text,maxW,maxLines){
+  var chars=Array.from(String(text||"")), lines=[], cur="", i;
+  for(i=0;i<chars.length;i++){
+    var test=cur+chars[i];
+    if(cur && ctx2.measureText(test).width>maxW){
+      lines.push(cur); cur=chars[i];
+      if(lines.length>=maxLines-1){ break; }
+    } else cur=test;
+  }
+  if(cur) lines.push(cur);
+  return lines.slice(0,maxLines);
+}
+function exportSouvCard(){
+  var s=findSouv(P.boxItem);
+  if(!s || P.cardBusy) return;
+  P.cardBusy=true;
+  P.shelfMsg=tr("pet.shelf.cardBusy"); P.panelKey=""; render();
+  try{
+    var cv=document.createElement("canvas");
+    cv.width=360; cv.height=520;
+    paintToneRect(cv,0,0,360,520,"#a3ad7e");
+    paintToneRect(cv,10,10,340,500,"#1f2a14");
+    paintToneRect(cv,14,14,332,492,"#a3ad7e");
+    paintToneRect(cv,20,20,320,480,"#4a5a32");
+    paintToneRect(cv,22,22,316,476,"#a3ad7e");
+    var view=souvenirView(s,isOnShelfAny(s.id));
+    paintPixelGrid(cv,view?view.px:s.px,100,44,10,true);
+    paintToneRect(cv,96,40,168,3,"#1f2a14"); paintToneRect(cv,96,205,168,3,"#1f2a14");
+    paintToneRect(cv,96,43,3,162,"#1f2a14"); paintToneRect(cv,261,43,3,162,"#1f2a14");
+    var c2=cv.getContext("2d");
+    c2.textAlign="center"; c2.fillStyle="#1f2a14";
+    c2.font='600 25px "DotGothic16", sans-serif';
+    c2.fillText(fitText(souvText(s,"name"),12),180,256);
+    c2.font='17px "DotGothic16", sans-serif';
+    var lns=wrapLines(c2,souvText(s,"line"),290,2), i;
+    for(i=0;i<lns.length;i++) c2.fillText(lns[i],180,288+i*24);
+    var note=souvText(s,"note"), pack=packOf(P.save), marks=P.save?markNames(P.save,pack):{ant:0,eye:0};
+    if(note){
+      paintPixelGrid(cv,petFrame(pack,P.save?P.save.stage:"adult",marks,"front","idle1"),30,350,2,false);
+      c2.textAlign="left"; c2.font='16px "DotGothic16", sans-serif'; c2.fillStyle="#4a5a32";
+      var nl=wrapLines(c2,note,226,3);
+      for(i=0;i<nl.length;i++) c2.fillText(nl[i],112,368+i*24);
+    }
+    c2.textAlign="center"; c2.fillStyle="#4a5a32"; c2.font='15px "DotGothic16", sans-serif';
+    c2.fillText(souvDay(s),180,464);
+    var from=souvFrom(s);
+    if(from) c2.fillText(fitText(from,22),180,488);
+    var done=function(){
+      P.cardBusy=false; P.shelfMsg=tr("pet.shelf.cardDone"); P.panelKey="";
+      beep("ok"); render();
+    }, fail=function(e){
+      P.cardBusy=false;
+      if(e && e.code==="declined"){ P.shelfMsg=""; }
+      else { P.shelfMsg=LP.saveErr(e); beep("err"); }
+      P.panelKey=""; render();
+    };
+    Promise.resolve(LP.saveCanvas(cv,"lopda-pet-card-"+souvDay(s)+".png")).then(done,fail);
+  }catch(e){
+    P.cardBusy=false; P.shelfMsg=LP.saveErr(e); P.panelKey=""; beep("err"); render();
+  }
 }
 function buildName(panel){
   var confirming=!!(P.naming && P.naming.confirm);
@@ -2621,13 +3097,28 @@ function buildName(panel){
     panel.appendChild(crow);
   }
 }
+function layoutPanel(panel){
+  var stage=$("pet-stage"), room=stage && stage.querySelector(".pet-room");
+  if(!stage || !room) return;
+  room.classList.add("has-panel");
+  var extra=Math.max(0,Math.min(112,Math.floor((stage.clientHeight - ROOM_CSS_H)/2)));
+  var wantTop=extra ? (-extra)+"px" : "";
+  if(panel.style.top!==wantTop){ panel.style.top=wantTop; panel.style.bottom=wantTop; }
+}
+function unlayoutPanel(){
+  var stage=$("pet-stage"), room=stage && stage.querySelector(".pet-room");
+  var panel=$("pet-panel");
+  if(room) room.classList.remove("has-panel");
+  if(panel && panel.style.top){ panel.style.top=""; panel.style.bottom=""; }
+}
 function renderPanel(){
   var panel=$("pet-panel");
   if(!panel) return;
-  if(!P.sub){ panel.hidden=true; P.panelKey=""; return; }
+  if(!P.sub){ panel.hidden=true; P.panelKey=""; unlayoutPanel(); return; }
   var startCard=P.sub==="game" && P.game && !P.game.started;
-  if(P.sub==="game" && !startCard && !gameDone()){ panel.hidden=true; P.panelKey=""; return; }
+  if(P.sub==="game" && !startCard && !gameDone()){ panel.hidden=true; P.panelKey=""; unlayoutPanel(); return; }
   panel.hidden=false;
+  layoutPanel(panel);
   var key=panelKey();
   if(key===P.panelKey) return;
   P.panelKey=key;
@@ -2641,12 +3132,12 @@ function renderPanel(){
   else if(P.sub==="menu") buildMenu(panel);
   else if(P.sub==="look") buildLook(panel);
   else if(P.sub==="box") buildBox(panel);
+  else if(P.sub==="book") buildBook(panel);
+  else if(P.sub==="say") buildSay(panel);
   else if(P.sub==="name") buildName(panel);
   else if(P.sub==="word") buildWord(panel);
   else if(P.sub==="go") buildGo(panel);
   if(P.sub==="look" && P.confirmStage){
-    /* a finger and A walk the same two steps: tapping 重新开始 arms the question exactly as A does, so the next A
-       answers it (confirmNext reads the stage), and 取消 steps back to the first button */
     LP.resetConfirm("pet-confirm","pet-confirm-btn",tr("pet.look.restart"),restartPet,undefined,function(armed){
       P.confirmStage=armed ? 2 : 1;
     });
@@ -2671,7 +3162,7 @@ function render(){
     /* the room is empty in two cases, and each says why: away on a trip (A calls it home) or out for the day's
        walk (nothing to do but wait; it walks back in on its own) */
     var trv=!!(P.save && P.save.travel), out=!trv && !!(P.outing && P.outing.phase==="out");
-    away.hidden=!(trv || out) || P.sub==="game";
+    away.hidden=!(trv || out) || !!P.sub;
     if(trv) away.textContent=tr("pet.away")+" · "+tr("pet.away.hint");
     else if(out) away.textContent=tr("pet.out")+" · "+tr("pet.out.hint");
   }
@@ -2691,10 +3182,16 @@ function aKeyLabel(){
   if(P.sub==="menu") return "pet.sk.open";
   if(P.sub==="look") return "pet.sk.hold";
   if(P.sub==="box"){
-    if(P.boxAsk) return "pet.shelf.yes";
     if(!P.boxItem) return "pet.sk.open";
-    return P.save && P.save.shelf===P.boxItem ? "pet.sk.take" : "pet.sk.put";
+    var onIt=findSouv(P.boxItem);
+    return onIt && slotGet(P.save,P.boxSlot||"wall")===onIt.id ? "pet.sk.take" : "pet.sk.put";
   }
+  if(P.sub==="book"){
+    if(!P.bookId) return "pet.book.open";
+    var bn=bookLinkedNote();
+    return bn && bn.itemId && findSouv(bn.itemId) ? "pet.book.item" : "";
+  }
+  if(P.sub==="say") return "pet.say.save";
   if(P.sub==="name") return P.naming && P.naming.confirm ? "pet.name.yes" : "pet.name.ok";
   if(P.sub==="word") return "pet.sk.lookup";
   if(P.sub==="go") return "pet.go.yes";
@@ -2732,8 +3229,9 @@ function renderKeys(){
   if(P.sub==="box" && P.boxAsk) blabel=tr("pet.shelf.no");
   else if(P.sub==="name") blabel=tr("pet.name.edit");
   else if(P.sub==="go") blabel=tr("pet.go.no");
+  var selKey=selectKey();
   LP.softkeys(wrap,{
-    select:null,                           /* reserved for switching rooms when more species come (visits) */
+    select:selKey ? {label:selKey.label, fn:pressSelect} : null,
     start:{label:egg ? "" : tr("pet.sk.menu"),disabled:!!P.sub || egg,fn:openMenu},
     b:{label:blabel,fn:back},
     a:{label:label?tr(label):"",disabled:egg,fn:function(){
@@ -2759,6 +3257,17 @@ function startHold(){
   },HOLD_MS);
 }
 function clearHold(){ if(P.hold){ clearTimeout(P.hold); P.hold=0; } }
+
+function selectKey(){
+  if(P.sub==="look" && P.save && (P.save.taught||[]).length) return {label:tr("pet.look.forget"),fn:forgetLastTaught};
+  if(P.sub==="box" && P.boxItem) return {label:tr("pet.shelf.card"),fn:exportSouvCard};
+  return null;
+}
+function pressSelect(){
+  var k=selectKey();
+  if(!k || P.cardBusy) return false;
+  k.fn(); return true;
+}
 
 /* ---------- timers ---------- */
 /* Idle variety: a blink, a look to one side, or a short sit, seeded from the pet so a session has its own rhythm.
@@ -2808,6 +3317,16 @@ function tick(){
   if(P.action) P.idle=null;
   if(P.idle && t>=P.idle.until) P.idle=null;
   idleRoll(t);
+  /* 生命感的小扰动: after lying asleep on screen for a while it may half-open its eyes for a second without ever
+     getting up, lighting the lamp, flashing or making a sound. Screen-visible ticks only. */
+  if(inBedSleep() && !P.sub && !P.task){
+    P.sleepTicks++;
+    if(P.halfWakeUntil && t>=P.halfWakeUntil) P.halfWakeUntil=0;
+    if(P.sleepTicks>50 && P.sleepTicks%43===0 && !P.halfWakeUntil){
+      if(!P.idleRng) P.idleRng=Pet.rng(((+P.save.born||1)^0x6d2b79f5)>>>0);
+      if(P.idleRng()<0.28) P.halfWakeUntil=t+1500;
+    }
+  } else { P.sleepTicks=0; P.halfWakeUntil=0; }
   if(P.heartUntil && t>=P.heartUntil) P.heartUntil=0;
   if(P.washUntil && t>=P.washUntil) P.washUntil=0;
   if(P.outing){ stepOuting(); }
@@ -2865,6 +3384,8 @@ function enter(){
   refreshTime();
   P.wasAsleep=inBedSleep();
   maybeNamePrompt();
+  if(P.save && P.save.stage!=="egg" && !P.save.travel && !P.outing && !inBedSleep() && !P.task && !P.sub)
+    P.idle={kind:P.save.trait==="sleepy"?"blink":"lookR",until:now()+1400};
   renderKeys();
   buildIcons();
   render();
@@ -2881,7 +3402,7 @@ function leave(){
   P.holdFired=false;
   P.sub=null; P.confirmStage=0; P.game=null; P.outing=null;
   P.go=null; P.roomAt=null;
-  P.naming=null; P.boxAsk=null; P.wasAsleep=null;
+  P.naming=null; P.boxAsk=null; P.wasAsleep=null; P.boxBack=null; P.boxFromRoom=false; P.bookId=null; P.halfWakeUntil=0;
   finishTaskOnLeave();
   P.gameHeld={left:false,right:false,a:false};
   P.gamePress={left:false,right:false,a:false};
@@ -2945,6 +3466,7 @@ function iconState(){
   if(s.travel) return "away";
   if(inBedSleep()) return "sleep";
   if(Pet.wants(s)) return "need";
+  if(P.souv.length > (+s.boxSeen||0)) return "parcel";
   return "face";
 }
 /* The pack's grids are k/d/m/p; the home screen's icon function wants 0-3 and dots. */
@@ -3027,13 +3549,23 @@ function tapPickCard(e){
 /* A short tap (issue #375): the word card turns over as before; the pet, drawn in front of everything, is patted (asleep in
    bed only the long press wakes it); a thing in the room asks 去看看？ as the long press does (asking is the confirmation, so
    a tap takes no one anywhere). The empty floor and the egg stay still. */
+var SHELF_HIT_BOXES={wall:[90,28,23,20], sill:[12,28,20,20], low:[116,32,20,20]};
 function shortTap(e){
   if(tapPickCard(e)) return;
   var pt=roomPoint(e);
   if(!pt || !P.save || P.save.stage==="egg") return;
+  if(!P.sub && !P.save.travel && !P.outing){
+    for(var i=0;i<SLOTS.length;i++){
+      var sid=slotGet(P.save,SLOTS[i]);
+      if(sid && inRoomBox(pt.x,pt.y,SHELF_HIT_BOXES[SLOTS[i]]) && findSouv(sid)){ openSouvCardFrom(sid,"room"); return; }
+    }
+  }
   var at=null;
   try{ at=P.lastScene && Art.resolve ? Art.resolve(P.lastScene,roomNow()) : null; }catch(err){ at=null; }
   if(at && inRoomBox(pt.x,pt.y,at.pet)){ if(!inBedSleep()) patPet(); return; }
+  if(!inBedSleep() && !P.task && inRoomBox(pt.x,pt.y,[10,14,42,32])){
+    P.idle={kind:"lookL",until:now()+2000}; beep("tick"); render(); return;
+  }
   if(goAllowed()){
     var target=roomTarget(pt.x,pt.y);
     if(target) askGo(target);
@@ -3229,8 +3761,8 @@ LP.padRoute("pet",function(b,down){
   if(b==="up" || b==="left" || b==="down" || b==="right"){ nav(b==="up" || b==="left"?-1:1,b); return true; }
   if(b==="b"){ back(); return true; }
   if(b==="start"){ openMenu(); return true; }
-  /* SELECT stays empty: reserved for switching rooms when more species come (visits) */
-  if(b==="select"){ return true; }
+  /* SELECT is the current card's extra key (export card, or forget the last whisper on 状态) */
+  if(b==="select"){ if(down) pressSelect(); return true; }
   return true;
 });
 
@@ -3368,10 +3900,13 @@ if(/[?&]debug\b/.test(location.search)){
       return s ? JSON.parse(JSON.stringify(s)) : null;
     },
     souvShelf:function(id){ setShelf(id||null); return P.save ? P.save.shelf : null; },
+    souvShelfAt:function(id,slot){ setShelfSlot(slot||"wall",id||null); return slotGet(P.save,slot||"wall"); },
+    foods:function(){ return foodItems().map(function(x){ return x.id; }); },
+    notes:function(){ return JSON.parse(JSON.stringify(notesArray())); },
     souvState:function(id){
       var s=findSouv(id);
       if(!s) return null;
-      var v=souvenirView(s,P.save && P.save.shelf===s.id);
+      var v=souvenirView(s,isOnShelfAny(s.id));
       return v ? JSON.parse(JSON.stringify(v)) : null;
     },
     /* Move one souvenir's shelf age without waiting days; e2e and the owner's debug screen use this. */
@@ -3379,7 +3914,7 @@ if(/[?&]debug\b/.test(location.search)){
       var s=findSouv(id);
       if(!s) return null;
       var ms=Math.round((+hours||0)*HOUR);
-      if(s.plantedAt!=null && P.save && P.save.shelf===s.id) s.plantedAt-=ms;
+      if(s.plantedAt!=null && isOnShelfAny(s.id)) s.plantedAt-=ms;
       else s.grownMs=Math.max(0,(+s.grownMs||0)+ms);
       if(P.refs && !P.nostore) P.refs.souv.doc(s.id).update({grownMs:+s.grownMs||0,plantedAt:s.plantedAt!=null?s.plantedAt:null}).catch(function(){});
       render();

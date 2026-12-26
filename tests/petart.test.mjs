@@ -228,9 +228,9 @@ test("poses: the standard vocabulary, the side view and the mirror", () => {
   assert.equal(A.mirror(null), null);
 });
 
-test("homeIcons: five 16 x 16 states, all different, a round chip with an antenna", () => {
+test("homeIcons: six 16 x 16 states, all different, a round chip with an antenna", () => {
   const keys = Object.keys(P.homeIcons).sort();
-  assert.deepEqual(keys, ["away", "egg", "face", "need", "sleep"]);
+  assert.deepEqual(keys, ["away", "egg", "face", "need", "parcel", "sleep"]);
   for (const key of keys) {
     assertGrid("homeIcons " + key, P.homeIcons[key], 16, 16);
     assert.ok(A.frameInk(P.homeIcons[key]) >= 20, `homeIcons ${key} has ink`);
@@ -240,7 +240,7 @@ test("homeIcons: five 16 x 16 states, all different, a round chip with an antenn
   assert.notDeepEqual(P.homeIcons.sleep, P.homeIcons.face, "sleeping closes the eyes");
   assert.notDeepEqual(P.homeIcons.away, P.homeIcons.face, "away is not the everyday face");
   /* the face and sleep icons carry the antenna above the body: ink in the top rows */
-  for (const key of ["face", "sleep", "need", "away"]) {
+  for (const key of ["face", "sleep", "need", "away", "parcel"]) {
     const top = P.homeIcons[key].slice(0, 5).join("");
     assert.match(top, /k/, `${key} has its antenna above the body`);
   }

@@ -12,6 +12,8 @@ and its virtual filesystem, with `terminal-progress.md` as its project ledger (M
 `pet-room.md`, the pet's scene objects, spots and slots; `pet-souvenir-state.md`, the souvenir state hook
 and its grow / match layers, with cycle deferred; `pet-souvenirs-100.md`, the souvenir catalogue, picking
 and origin lines;
+`pet-ai-upgrade.md`, the pet's AI recipe gifts with item state and first-person notes, recipe kit,
+  the notebook / taught memories / little stove and multi-spot display (1.23.0);
 `metronome.md`, the Beat Grid metronome app (built as `registry/apps/metronome`);
 `ear-drills.md`, 金耳朵 / Gold Ear, ear training: chords, intervals and scale degrees after a cadence (built as `registry/apps/ear-drills`);
 `chord-book.md`, the guitar chord dictionary (version 1 built as `registry/apps/chord-book`; later versions: progressions with Tape4 export, naming an arpeggio by ear, tab phrases);

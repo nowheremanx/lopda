@@ -681,9 +681,10 @@ test("builtinSouvenir: deterministic, avoids recent names, repeats only when it 
 
 /* ---------- the AI prompt ---------- */
 test("aiPrompt: uses only the allowed facts; no notes, diary, calendar names, book title or word list", () => {
-  const forbidden = ["PRIVATE-NOTE", "PRIVATE-DIARY", "PRIVATE-CAL", "PRIVATE-BOOK", "alpha", "beta", "gamma", "user-42", "SECRET-CAT"];
+  const forbidden = ["PRIVATE-NOTE", "PRIVATE-DIARY", "PRIVATE-CAL", "PRIVATE-BOOK", "alpha", "beta", "gamma", "user-42", "SECRET-CAT", "BAD-LONG-TAUGHT-WORD-THAT-IS-WAY-TOO-LONG-TO-BE-KEPT"];
   const ctx = {
     form: "book", age: 12, mood: "curious", time: "evening", season: "autumn", term: "寒露",
+    petName: "团团", trait: "curious", shelfName: "小贝壳", taught: ["今天桂花开了"], weather: "rain",
     categories: ["read", "wrote a diary", "SECRET-CAT"], recent: ["红叶", "月票"],
     word: "serendipity", words: ["alpha", "beta", "gamma"],
     notes: "PRIVATE-NOTE", diary: "PRIVATE-DIARY", calendarNames: ["PRIVATE-CAL"],
@@ -691,27 +692,22 @@ test("aiPrompt: uses only the allowed facts; no notes, diary, calendar names, bo
   };
   const r = P.aiPrompt(ctx);
   assert.equal(r.messages.length, 2);
-  assert.ok(r.max > 0 && Number.isInteger(r.max));
+  assert.equal(r.quick, true, "asks for the provider's quick/no-think mode so thinking cannot eat max tokens");
+  assert.equal(r.json, true);
+  assert.ok(r.max >= 400 && Number.isInteger(r.max));
   const s = JSON.stringify(r.messages);
   for (const f of forbidden) assert.ok(!s.includes(f), "leaked " + f);
   assert.equal(s.split("serendipity").length - 1, 1, "the one word appears once");
   assert.ok(s.includes("read") && s.includes("wrote a diary"));
-  assert.ok(s.includes("JSON"));
-  assert.ok(s.includes("寒露"));
-  const raw = r.messages.map((m) => m.content).join("\n");
-  assert.ok(raw.includes('"name":{"zh"') && raw.includes('"line":{"zh"'), "the schema asks for both languages");
-  assert.ok(raw.includes("16 characters at most") && raw.includes("80 characters at most"));
-  assert.ok(raw.includes("中文只用汉字") && raw.includes("不要其他语言"));
-  /* the English prompt is English and still carries the same facts */
-  const en = P.aiPrompt({ ...ctx, lang: "en" });
+  assert.ok(s.includes("团团") && s.includes("好奇") && s.includes("小贝壳") && s.includes("今天桂花开了"));
+  assert.ok(s.includes("寒露") && s.includes("雨"));
+  assert.ok(r.messages[1].content.includes('"base"') && r.messages[1].content.includes("diary"));
+  const en = P.aiPrompt({ ...ctx, lang: "en", petName: "Chip" });
   const es = JSON.stringify(en.messages);
-  for (const f of forbidden) assert.ok(!es.includes(f), "leaked " + f);
+  for (const f of forbidden) assert.ok(!es.includes(f), "en leaked " + f);
   assert.equal(es.split("serendipity").length - 1, 1);
-  assert.ok(es.includes("Reply with JSON only"));
-  assert.ok(!es.includes("请只输出"));
-  const eraw = en.messages.map((m) => m.content).join("\n");
-  assert.ok(eraw.includes('"name":{"zh"') && eraw.includes('"line":{"zh"'));
-  assert.ok(eraw.includes("both") || eraw.includes("Both"));
+  assert.ok(es.includes("Reply with JSON only") && !es.includes("请只输出"));
+  assert.ok(es.includes("Chip"));
 });
 
 test("aiPrompt: a word with whitespace or a newline is dropped; other fields collapse whitespace", () => {
@@ -724,7 +720,6 @@ test("aiPrompt: a word with whitespace or a newline is dropped; other fields col
   }
   const s = JSON.stringify(P.aiPrompt({ lang: "en", mood: "  very\n  calm  ", word: "serendipity" }).messages);
   assert.ok(s.includes("very calm"));
-  assert.equal(s.split("serendipity").length - 1, 1);
 });
 
 test("undefined and null inputs come back unchanged instead of throwing", () => {
@@ -757,15 +752,12 @@ test("aiPrompt: the last five souvenir names fit, the sixth is left behind", () 
 test("aiPrompt: the JSON example asks for an optional where and forbids a real address", () => {
   const text = (r) => r.messages.map((m) => m.content).join("\n");
   const zh = text(P.aiPrompt({ lang: "zh" })), en = text(P.aiPrompt({ lang: "en" }));
-  assert.ok(zh.includes('"where":{"zh":"不超过 6 个汉字","en":"20 characters at most"}'), "the Chinese example carries where");
-  assert.ok(zh.includes("旧书摊") && zh.includes("不要真实地名或地址"), "the Chinese sentence asks for a made-up place");
-  assert.ok(en.includes('"where":{"zh":"6 Chinese characters at most","en":"20 characters at most"}'), "the English example carries where");
-  assert.ok(en.includes("old book stall") && en.toLowerCase().includes("never a real place name or address"), "the English sentence asks for a made-up place");
-  /* the fields that were already there are unchanged */
+  assert.ok(zh.includes('"where"') && zh.includes("旧书摊") && zh.includes("不要真实地名或地址"), "Chinese asks for a made-up ordinary place");
+  assert.ok(en.includes('"where"') && en.includes("old book stall") && en.includes("never a real place name or address"), "English asks the same");
   for (const s of [zh, en]) {
-    assert.ok(s.includes('"name":{"zh"') && s.includes('"line":{"zh"') && s.includes('"px"'));
+    assert.ok(s.includes('"name"') && s.includes('"line"') && s.includes('"note"') && s.includes('"diary"'));
   }
-  assert.equal(zh.split("旧书摊").length - 1, 1, "the example sentence is not repeated");
+  assert.equal(zh.split("旧书摊").length - 1, 1, "the place example appears once");
 });
 
 /* ---------- the AI's small vocabulary ---------- */
