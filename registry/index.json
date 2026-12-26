@@ -1714,10 +1714,10 @@
         "03330.....03330.",
         ".000.......000.."
       ],
-      "version": "0.15.0-beta",
+      "version": "0.16.0-beta",
       "released": "2026-12-24",
       "updated": "2026-12-26",
-      "description": "从 2017 骑到 2026：一根拇指，三分钟午高峰，在国贸、外滩、华强北、春熙路抢单，扣完抽成和房租，攒钱回老家盖房。",
+      "description": "从 2017 骑到 2026：一根拇指，两分钟午高峰，在国贸、外滩、华强北、春熙路抢单，扣完抽成和房租，攒钱回老家盖房。",
       "i18n": {
         "en": {
           "name": "Courier",
@@ -1904,12 +1904,12 @@
         },
         {
           "id": "secs",
-          "zh": "一局只跑 N 秒，180 是照常",
-          "en": "A run lasts N seconds; 180: as usual",
+          "zh": "一局只跑 N 秒，120 是照常",
+          "en": "A run lasts N seconds; 120: as usual",
           "arg": {
             "type": "int",
             "min": 5,
-            "max": 180
+            "max": 120
           },
           "ops": [
             {
@@ -1921,8 +1921,8 @@
         }
       ],
       "path": "apps/courier-king/index.html",
-      "sha256": "373c9ee59b106d04fd948e0d62fe9186730e83308d55efcbda90fadb1d2ad06f",
-      "bytes": 217780
+      "sha256": "5f1585bede8ee98fbcf1f4fbd3ef022841c70960557fd51502ddab1c00be0089",
+      "bytes": 219157
     },
     {
       "spec": "lopda/1",

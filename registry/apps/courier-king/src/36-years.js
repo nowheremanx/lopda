@@ -21,7 +21,7 @@ var NOTES = {
 };
 /* the lines of the evening's bill */
 var BILL = {
-  pay: T0("送了 {n} 单", "{n} orders"), ladder: T0("冲单奖，满 {n} 单", "Bonus for {n}"), tips: T0("顾客打赏", "Tips"), prize: T0("单王奖", "King's prize"), fans: T0("粉丝打赏", "Fans"),
+  pay: T0("送了 {n} 单", "{n} orders"), twice: T0("最后 30 秒双倍", "Last 30 s, double"), ladder: T0("冲单奖，满 {n} 单", "Bonus for {n}"), tips: T0("顾客打赏", "Tips"), prize: T0("单王奖", "King's prize"), fans: T0("粉丝打赏", "Fans"),
   cut: T0("平台抽成 6%", "The app's 6%"), late: T0("迟到、投诉 {n} 次", "Late, angry: {n}"), doctor: T0("医药费", "Doctor"), bike: T0("租车、换电", "Bike, batteries"), own: T0("换电", "Batteries"), insure: T0("保险", "Insurance"), room: T0("房租", "Room"),
   total: T0("今天落袋", "Yours today"), minus: T0("今天倒贴", "Out of pocket")
 };
