@@ -113,7 +113,8 @@ test("Ollama: one that is too big says so and stays a line; the rest go on", { s
   await p.click(row); await says("set-ai-oll-say", /找到 3/);
   for (const m of ["gemma4", "llama3.2:3b"]) await p.click(`[data-model="${m}"]`);
   await p.click("#set-ai-oll-go");
-  await says("set-ai-oll-note", /想让它们同桌/);
+  await p.locator('[data-model="llama3.2:3b"] small', { hasText: "通了" }).waitFor();
+  assert.doesNotMatch(await p.innerText("#set-ai-ollama"), /狼人杀/, "the system's settings speak for no app");
   assert.match(await p.innerText('[data-model="gemma4"] small'), /内存装不下 gemma4/);
   assert.match(await p.innerText('[data-model="llama3.2:3b"] small'), /通了/);
 });
