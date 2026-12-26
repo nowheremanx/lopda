@@ -1921,8 +1921,8 @@
         }
       ],
       "path": "apps/courier-king/index.html",
-      "sha256": "8fe8b42adefab87e111d48d40dbcf220e09c92c02a3bfc18d1016b3f695de987",
-      "bytes": 214758
+      "sha256": "6824a0b6bccfb74e5c39a7c48059283322307ae9bd0382dc5a2f420670a120a1",
+      "bytes": 214765
     },
     {
       "spec": "lopda/1",
