@@ -46,7 +46,7 @@ async function holdKey(page, selector, ms) {
   await page.mouse.up();
 }
 
-/* the input is a real <input>: fill it, then Enter, as a phone keyboard would */
+/* the input is a real <textarea>: fill it, then Enter, as a phone keyboard would */
 async function submit(p, line) {
   await p.fill("#term-input", line);
   await p.press("#term-input", "Enter");
@@ -73,7 +73,7 @@ async function openTerm(t, opts = {}) {
   return { p, errors, key };
 }
 
-test("terminal: 331 x 359, one scroll region, header/input/Done in view, and the welcome", { skip, timeout: 60000 }, async (t) => {
+test("terminal: 331 x 359, one scroll region, header/input/Run in view, and the welcome", { skip, timeout: 60000 }, async (t) => {
   const { p: page, errors } = await openTerm(t);
   const welcome = await page.evaluate(() => {
     const out = document.getElementById("term-out");
@@ -116,7 +116,7 @@ test("terminal: 331 x 359, one scroll region, header/input/Done in view, and the
   assert.ok(small.page.sh <= small.page.ch + 1, "the page has no vertical scroll");
   assert.ok(small.inputIn, "the 44 px input row sits inside the view");
   assert.ok(small.barIn, "the header sits inside the view");
-  assert.equal(await page.locator("#term-done").isVisible(), true, "Done is always reachable");
+  assert.equal(await page.locator("#term-run").isVisible(), true, "Run is always reachable");
   assert.equal(await page.locator("#term-stop").count(), 1, "the Stop control exists in the input row");
   assert.equal(await page.locator("#term-input").isVisible(), true);
   assert.equal(await page.locator("#term-title").isVisible(), true);
@@ -284,14 +284,15 @@ test("terminal: the chin pad runs A (submit), B (clear the line) and START (help
   assert.deepEqual(errors, []);
 });
 
-test("terminal: Done gives the keyboard back and HOME still works", { skip, timeout: 60000 }, async (t) => {
+test("terminal: Run runs the line and HOME still works", { skip, timeout: 60000 }, async (t) => {
   const { p: page, errors } = await openTerm(t);
   assert.equal(await page.locator("#gamepad").isVisible(), true, "Terminal keeps the chin pad");
   await page.click("#term-input");
   assert.equal(await page.evaluate(() => document.activeElement.id), "term-input");
-  assert.equal(await page.locator("#term-done").isVisible(), true);
-  await page.click("#term-done");
-  assert.notEqual(await page.evaluate(() => document.activeElement.id), "term-input", "the input gives up the focus");
+  await page.fill("#term-input", "echo from-run");
+  await page.click("#term-run");
+  await page.waitForFunction(() => [...document.querySelectorAll("#term-out .term-line")].some((l) => l.textContent === "from-run"), null, { timeout: 8000 });
+  assert.equal(await page.inputValue("#term-input"), "");
   assert.equal(await page.locator("#home-key").isVisible(), true, "the HOME key is reachable again");
   /* M4: HOME is hold-to-leave on the terminal */
   await holdKey(page, "#home-key", 800);
@@ -332,7 +333,7 @@ test("terminal: zh/en follow LP.setLang in the title and the input placeholder",
 
   /* the Chinese screen words, including the three command summaries help prints */
   assert.equal(await page.locator("#term-title").textContent(), "终端");
-  assert.equal(await page.locator("#term-done").textContent(), "完成");
+  assert.equal(await page.locator("#term-run").textContent(), "运行");
   assert.equal(await page.locator("#term-stop").textContent(), "停止", "Stop is hidden when idle, but it is translated");
   await submit(page, "help");
   await page.waitForFunction(() => document.getElementById("term-out").textContent.includes("显示这份命令列表"), null, { timeout: 8000 });
@@ -348,7 +349,7 @@ test("terminal: zh/en follow LP.setLang in the title and the input placeholder",
   assert.deepEqual(errors, []);
 });
 
-test("terminal: the software keyboard keeps the header and input on the LCD and gives HOME back through Done", { skip, timeout: 60000 }, async (t) => {
+test("terminal: the software keyboard keeps the header and input on the LCD and gives HOME back through Run", { skip, timeout: 60000 }, async (t) => {
   /* the smallest screen: 331 x 359 with the chin pad */
   const { p: page, errors } = await openTerm(t, { viewport: { width: 375, height: 587 } });
   await page.click("#term-input");
@@ -380,9 +381,9 @@ test("terminal: the software keyboard keeps the header and input on the LCD and 
     assert.ok(small.page.sh <= small.page.ch + 1, "no vertical page scroll with the keyboard up");
     assert.equal(await page.locator("#home-key").isVisible(), false, "the .kb rule puts HOME behind the keyboard");
 
-    await page.click("#term-done");
+    await page.click("#term-run");
     await page.waitForFunction(() => !document.documentElement.classList.contains("kb"), null, { timeout: 8000 });
-    assert.equal(await page.locator("#home-key").isVisible(), true, "Done drops the keyboard and brings HOME back");
+    assert.equal(await page.locator("#home-key").isVisible(), true, "Run with nothing typed drops the keyboard and brings HOME back");
   } finally {
     await page.evaluate(() => {
       document.documentElement.classList.remove("kb");
@@ -392,12 +393,12 @@ test("terminal: the software keyboard keeps the header and input on the LCD and 
   assert.deepEqual(errors, []);
 });
 
-test("terminal: Stop and Done are 44 x 44 CSS px targets", { skip, timeout: 60000 }, async (t) => {
+test("terminal: Stop and Run are 44 x 44 CSS px targets", { skip, timeout: 60000 }, async (t) => {
   const { p: page, errors } = await openTerm(t);
-  assert.equal(await page.locator("#term-done").isVisible(), true);
-  const done = await page.locator("#term-done").boundingBox();
-  assert.ok(done, "Done has a box");
-  assert.ok(done.width >= 43.5 && done.height >= 43.5, `Done is at least 44 x 44: ${done.width} x ${done.height}`);
+  assert.equal(await page.locator("#term-run").isVisible(), true);
+  const done = await page.locator("#term-run").boundingBox();
+  assert.ok(done, "Run has a box");
+  assert.ok(done.width >= 43.5 && done.height >= 43.5, `Run is at least 44 x 44: ${done.width} x ${done.height}`);
 
   /* Stop is hidden while idle by design; this measures the control, it does not enter a busy state */
   try {
@@ -408,6 +409,41 @@ test("terminal: Stop and Done are 44 x 44 CSS px targets", { skip, timeout: 6000
   } finally {
     await page.evaluate(() => { const s = document.getElementById("term-stop"); s.hidden = true; s.disabled = true; }).catch(() => {});
   }
+  assert.deepEqual(errors, []);
+});
+
+test("terminal: pasted lines stay lines, wait for Run, and run one after another", { skip, timeout: 60000 }, async (t) => {
+  const { p: page, errors } = await openTerm(t, { viewport: { width: 375, height: 587 } });
+  const paste = (text) => page.evaluate((x) => { const i = document.getElementById("term-input"); i.focus(); document.execCommand("insertText", false, x); }, text);
+  const rows = () => page.evaluate(() => [...document.querySelectorAll("#term-out .term-line")].map((l) => l.textContent));
+  const before = (await rows()).length;
+  await paste("echo one\nnosuch\n\n# a note\nfor i in a b\ndo\n  echo $i\ndone\necho last\n");
+  const box = await page.evaluate(() => { const i = document.getElementById("term-input").getBoundingClientRect(), v = document.getElementById("v-terminal").getBoundingClientRect(); return { h: i.height, in: i.bottom <= v.bottom + 1 && i.top > v.top, sh: document.getElementById("v-terminal").scrollHeight - document.getElementById("v-terminal").clientHeight }; });
+  assert.ok(box.h > 80 && box.in && box.sh <= 1, "the input grows inside the view: " + JSON.stringify(box));
+  assert.equal((await rows()).length, before, "nothing runs before Run is pressed");
+  await page.click("#term-run");
+  await page.waitForFunction(() => { const l = document.querySelectorAll("#term-out .term-line"); return l.length && l[l.length - 1].textContent === "last"; }, null, { timeout: 8000 });
+  const got = (await rows()).slice(before).filter((x) => !/nosuch: |: nosuch|not found|找不到/.test(x));
+  assert.deepEqual(got, ["$ echo one", "one", "$ nosuch", "$ # a note", "$ for i in a b", "> do", ">   echo $i", "> done", "a", "b", "$ echo last", "last"]);
+  assert.equal(await page.evaluate(() => document.getElementById("term-input").getBoundingClientRect().height), 44, "the input is one row again");
+  /* Up brings back one command, not the whole paste; Shift + Enter types a new line */
+  await page.press("#term-input", "ArrowUp");
+  assert.equal(await page.inputValue("#term-input"), "echo last");
+  await page.fill("#term-input", "echo x");
+  await page.press("#term-input", "Shift+Enter");
+  assert.equal(await page.inputValue("#term-input"), "echo x\n");
+  assert.deepEqual(errors, []);
+});
+
+test("terminal: Stop ends the pasted lines too", { skip, timeout: 60000 }, async (t) => {
+  const { p: page, errors } = await openTerm(t);
+  await page.fill("#term-input", "sleep 20\necho must-not-run");
+  await page.click("#term-run");
+  await page.waitForSelector("#term-stop:not([hidden])", { timeout: 8000 });
+  assert.equal(await page.locator("#term-run").isVisible(), false, "Stop stands where Run was");
+  await page.click("#term-stop");
+  await page.waitForSelector("#term-run:not([hidden])", { timeout: 8000 });
+  assert.ok(!(await out(page)).includes("must-not-run"));
   assert.deepEqual(errors, []);
 });
 

@@ -14,12 +14,13 @@
  *   If       = {type:"if", sep, clauses:[{cond:Script, body:Script}], other:Script|null, at}
  *
  * `key` names the message for localization (term.syntax.<key>); message stays the English text.
+ * `more:true` on an error says the tokens ended inside a block or after a `|`, `&&` or `||`.
  *
  * Grammar (terminal-progress.md 13.1):
  *   list     := sep* and_or (sep+ and_or)* sep*      sep is ";" or "\n" (a newline, files only)
  *   and_or   := command (("&&" | "||") command)*
  *   command  := pipeline | for | if
- *   pipeline := call ("|" call)*
+ *   pipeline := call ("|" "\n"* call)*
  *   call     := ASSIGN+ | WORD (WORD | (">" | ">>") WORD)*
  *   for      := "for" NAME "in" WORD* sep+ "do" list "done"
  *   if       := "if" list "then" list ("elif" list "then" list)* ("else" list)? "fi"
@@ -140,6 +141,7 @@ function parse(tokens){
       if(call.assigns) bad("an assignment stands alone", t.at, "assigncmd");
       var pipeAt=t.at;
       i++;
+      skipNl();
       if(i>=n) bad("empty command", pipeAt, "empty");
       if(hasParts && keywordAt(list[i])) bad("a for or if cannot be piped", list[i].at, "compound");
       call=parseCall();
@@ -279,7 +281,11 @@ function parse(tokens){
     if(!ast.items.length) bad("empty command", 0, "empty");
     return {ok:true, ast:ast};
   }catch(e){
-    if(e instanceof Fail) return {ok:false, error:e.error};
+    if(e instanceof Fail){
+      /* the text ran out inside a block or after `|`, `&&` or `||`: another line could still finish it */
+      if(i>=n && n && /^(fordo|fordone|ifthen|iffi|empty)$/.test(e.error.key || "")) e.error.more=true;
+      return {ok:false, error:e.error};
+    }
     throw e;
   }
 }

@@ -59,11 +59,12 @@ var T={
   built:false, engine:null, registry:null, session:null, fs:null,
   busy:false, token:0, composing:false, nostoreShown:false,
   lines:[], bytes:0, queue:[], partial:"", dom:[], raf:0,
-  hist:[], hpos:-1, draft:"", comp:null, compSeq:0
+  pending:[], hist:[], hpos:-1, draft:"", comp:null, compSeq:0
 };
 
 function el(id){ return document.getElementById(id); }
 function coarse(){ return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches); }
+function keyboardUp(){ return document.documentElement.classList.contains("kb"); }
 function make(tag,id,cls){ var n=document.createElement(tag); if(id) n.id=id; if(cls) n.className=cls; return n; }
 
 /* ---------- the DOM: built once, from this file, with textContent only ---------- */
@@ -85,8 +86,9 @@ function buildAll(view){
   form.setAttribute("autocomplete","off");
   var prompt=make("span","term-prompt","term-prompt");
   prompt.textContent="$";
-  var input=make("input","term-input","term-input");
-  input.type="text";
+  /* a textarea, so that pasted lines stay lines; it is one row high until there are more */
+  var input=make("textarea","term-input","term-input");
+  input.rows=1;
   input.setAttribute("autocapitalize","off");
   input.setAttribute("autocorrect","off");
   input.setAttribute("autocomplete","off");
@@ -94,15 +96,15 @@ function buildAll(view){
   input.setAttribute("enterkeyhint","send");
   var stop=make("button","term-stop","term-key term-stop");
   stop.type="button"; stop.hidden=true; stop.disabled=true;
-  var done=make("button","term-done","term-key term-done");
-  done.type="button";
-  form.appendChild(prompt); form.appendChild(input); form.appendChild(stop); form.appendChild(done);
+  var go=make("button","term-run","term-key term-run");
+  go.type="button";
+  form.appendChild(prompt); form.appendChild(input); form.appendChild(stop); form.appendChild(go);
 
   view.appendChild(bar); view.appendChild(out); view.appendChild(form);
 }
 
 function bind(){
-  var form=el("term-form"), input=el("term-input"), stop=el("term-stop"), done=el("term-done");
+  var form=el("term-form"), input=el("term-input"), stop=el("term-stop"), go=el("term-run"), out=el("term-out");
   if(form) form.addEventListener("submit",function(e){
     e.preventDefault();
     if(T.composing) return;
@@ -114,12 +116,27 @@ function bind(){
       /* editing a recalled line makes it the new draft: Up from here saves what is on screen */
       if(T.hpos!==-1){ T.hpos=-1; T.draft=input.value; }
       resetComp();
+      fit();
+    });
+    /* a phone keyboard whose return key sends no keydown we can read (Android's 229) still runs the line */
+    input.addEventListener("beforeinput",function(e){
+      if(T.newline || T.composing || (e.inputType!=="insertLineBreak" && e.inputType!=="insertParagraph")) return;
+      e.preventDefault();
+      submitLine();
     });
     input.addEventListener("compositionstart",function(){ T.composing=true; });
     input.addEventListener("compositionend",function(){ T.composing=false; });
   }
   if(stop) stop.addEventListener("click",function(){ abortRun("user"); });
-  if(done) done.addEventListener("click",function(){ if(input) input.blur(); });
+  /* with nothing typed, Run only puts the phone's keyboard away, which brings HOME back; so does a tap on the output */
+  if(go) go.addEventListener("click",function(){
+    if(input && !/\S/.test(input.value) && keyboardUp()) input.blur(); else submitLine();
+  });
+  if(out) out.addEventListener("click",function(){
+    var sel=window.getSelection && window.getSelection();
+    if(input && keyboardUp() && !(sel && String(sel))) input.blur();
+  });
+  window.addEventListener("resize",fit);
 }
 
 function build(){
@@ -137,7 +154,7 @@ function build(){
 function applyLang(){
   if(!T.built) return;
   var title=el("term-title"), version=el("term-version"), out=el("term-out");
-  var input=el("term-input"), stop=el("term-stop"), done=el("term-done"), state=el("term-state"), prompt=el("term-prompt");
+  var input=el("term-input"), stop=el("term-stop"), go=el("term-run"), state=el("term-state"), prompt=el("term-prompt");
   if(title) title.textContent=tr("term.title");
   if(version) version.textContent="v"+LP.RUNTIME_VERSION;
   if(out) out.setAttribute("aria-label",tr("term.title"));
@@ -146,12 +163,35 @@ function applyLang(){
     input.setAttribute("aria-label",tr("term.input.label"));
   }
   if(stop) stop.textContent=tr("term.stop");
-  if(done){
-    done.textContent=tr("term.input.done");
-    done.setAttribute("aria-label",tr("term.input.done"));
+  if(go){
+    go.textContent=tr("term.input.run");
+    go.setAttribute("aria-label",tr("term.input.run"));
   }
   if(prompt) prompt.textContent="$";
   if(state) state.textContent=T.busy ? tr("term.busy") : "";
+}
+
+/* ---------- the input: one row, or as many as it holds, up to five or two fifths of the screen ---------- */
+function setInput(v){
+  var input=el("term-input");
+  if(!input) return;
+  input.value=v;
+  fit();
+}
+function fit(){
+  var input=el("term-input"), view=el(VIEW), out=el("term-out");
+  if(!input || !view || view.hidden) return;
+  var stick=out && out.scrollHeight-out.scrollTop-out.clientHeight<=24;
+  input.style.height="";
+  input.style.overflowY="";
+  if(input.value){
+    var rows=Math.max(1,Math.min(5,Math.floor((view.clientHeight*0.4-24)/20))), max=rows*20+24;
+    input.style.height="auto";
+    var h=input.scrollHeight;
+    input.style.height=Math.max(44,Math.min(h,max))+"px";
+    if(h>max) input.style.overflowY="auto";
+  }
+  if(stick) out.scrollTop=out.scrollHeight;
 }
 
 /* ---------- the output model, and the DOM rows that follow it ---------- */
@@ -278,15 +318,16 @@ function writer(token){
   };
 }
 
-/* ---------- running one line ---------- */
+/* ---------- running a line, or several one after another ---------- */
 function remember(line){
   T.hist.push(line);
   if(T.hist.length>HIST_MAX) T.hist.shift();
 }
 function setBusy(on){
   T.busy=!!on;
-  var stop=el("term-stop"), state=el("term-state"), out=el("term-out");
+  var stop=el("term-stop"), go=el("term-run"), state=el("term-state"), out=el("term-out");
   if(stop){ stop.hidden=!on; stop.disabled=!on; }
+  if(go){ go.hidden=!!on; go.disabled=!!on; }
   if(state) state.textContent=on ? tr("term.busy") : "";
   if(out) out.setAttribute("aria-busy",on ? "true" : "false");
 }
@@ -294,10 +335,14 @@ function finishRun(){
   if(T.partial){ addModel(T.partial); T.partial=""; }
   flushNow();
   setBusy(false);
+  /* the rest of the pasted lines; a command that fails does not stop them, Stop does */
+  if(T.pending.length) runLine(T.pending.shift(),{script:true});
 }
-function runLine(line){
+/* `how` goes to the engine: {script:true} for a command cut out of several lines */
+function runLine(line,how){
   if(T.busy) return;
   if(!T.engine){
+    T.pending=[];
     feedText(tr("term.err.failed",{name:"terminal", message:"engine"})+"\n");
     flushNow();
     return;
@@ -305,18 +350,20 @@ function runLine(line){
   var text=String(line==null ? "" : line);
   var trimmed=text.replace(/^\s+|\s+$/g,"");
   if(trimmed) remember(trimmed);
-  pushLine("$ "+text);
+  var rows=text.split("\n"), i;
+  for(i=0;i<rows.length;i++) pushLine((i ? "> " : "$ ")+rows[i]);
   setBusy(true);
   var token=++T.token;
   var io={out:writer(token), err:writer(token), clear:clearOut};
   var pending;
-  try{ pending=T.engine.run(text,io); }
+  try{ pending=T.engine.run(text,io,how); }
   catch(e){
     feedText(String(e && e.message || e)+"\n");
     pending=Promise.resolve({code:1,aborted:false});
   }
-  Promise.resolve(pending).then(function(){
+  Promise.resolve(pending).then(function(r){
     if(token!==T.token) return;
+    if(r && r.aborted) T.pending=[];
     finishRun();
   },function(e){
     if(token!==T.token) return;
@@ -329,14 +376,22 @@ function submitLine(){
   resetComp();
   var input=el("term-input");
   if(!input) return;
-  var line=input.value;
-  input.value="";
+  var line=input.value, many=[];
+  if(line.indexOf("\n")>=0 && T.engine){
+    many=T.engine.split(line);
+    if(!many.length) line="";
+  }
+  setInput("");
   T.hpos=-1; T.draft="";
   /* a Bluetooth keyboard on a phone must keep the prompt: only the software keyboard's blur is wanted */
   if(coarse() && document.documentElement.classList.contains("kb")) input.blur(); else input.focus();
-  runLine(line);
+  if(many.length){
+    T.pending=many.slice(1);
+    runLine(many[0],{script:true});
+  }else runLine(line);
 }
 function abortRun(why){
+  T.pending=[];
   if(!T.busy || !T.engine) return;
   try{ T.engine.abort(why || "user"); }catch(e){}
 }
@@ -357,7 +412,7 @@ function histPrev(){
     T.hpos--;
   }else return;
   var input=el("term-input");
-  if(input) input.value=T.hist[T.hpos];
+  if(input) setInput(T.hist[T.hpos]);
   caretEnd();
 }
 function histNext(){
@@ -367,10 +422,10 @@ function histNext(){
   if(!input) return;
   if(T.hpos<T.hist.length-1){
     T.hpos++;
-    input.value=T.hist[T.hpos];
+    setInput(T.hist[T.hpos]);
   }else{
     T.hpos=-1;
-    input.value=T.draft;
+    setInput(T.draft);
     T.draft="";
   }
   caretEnd();
@@ -447,7 +502,7 @@ function pathCandidates(word){
 function applyComp(input, comp, candidate){
   var value=comp.base+candidate+comp.suffix;
   var caret=comp.base.length+candidate.length;
-  input.value=value;
+  setInput(value);
   try{ input.setSelectionRange(caret,caret); }catch(e){}
   comp.expected=value;
   comp.caret=caret;
@@ -468,6 +523,7 @@ function completeInput(){
   if(pos>value.length) pos=value.length;
   /* an empty or whitespace-only prompt has no word to complete */
   if(!/\S/.test(value)) return;
+  if(value.indexOf("\n")>=0) return;   /* pasted lines are not completed */
   var comp=T.comp;
   /* repeated Tab on the line the last completion left cycles a real list; a single item falls
      through so a unique directory can be entered and then listed by the next Tab */
@@ -499,11 +555,19 @@ function completeInput(){
 }
 
 /* ---------- the keyboard inside the input ---------- */
+function atEdge(up){
+  var input=el("term-input"), v=input.value;
+  return (up ? v.slice(0,input.selectionStart) : v.slice(input.selectionEnd)).indexOf("\n")<0;
+}
 function onKey(e){
   if(e.isComposing || e.keyCode===229) return;
   if(e.key==="Tab"){ e.preventDefault(); completeInput(); return; }
   resetComp();
-  if(e.key==="Enter"){ e.preventDefault(); submitLine(); return; }
+  /* Shift + Enter starts another line, as it does in a chat */
+  T.newline=e.key==="Enter" && e.shiftKey;
+  if(e.key==="Enter"){ if(!T.newline){ e.preventDefault(); submitLine(); } return; }
+  /* inside several lines the arrows move between them first; history is past the first and the last */
+  if((e.key==="ArrowUp" || e.key==="ArrowDown") && T.hpos===-1 && !atEdge(e.key==="ArrowUp")) return;
   if(e.key==="ArrowUp"){ e.preventDefault(); histPrev(); return; }
   if(e.key==="ArrowDown"){ e.preventDefault(); histNext(); return; }
   if(T.busy && (e.key==="Escape" || (e.ctrlKey && (e.key==="c" || e.key==="C")))){
@@ -527,7 +591,7 @@ function pad(b,down){
   }
   if(b==="b"){
     if(T.busy) abortRun("pad");
-    else if(input){ input.value=""; T.hpos=-1; T.draft=""; resetComp(); }
+    else if(input){ setInput(""); T.hpos=-1; T.draft=""; resetComp(); }
     return true;
   }
   if(b==="start"){
@@ -605,8 +669,8 @@ function enter(){
   T.session.lang=(LP.I18N&&LP.I18N.lang)||"en";
   delete T.session.savesEdit;
   if(T.fs && typeof T.fs.resetTmp==="function") T.fs.resetTmp();
-  var input=el("term-input");
-  if(input) input.value="";
+  T.pending=[];
+  setInput("");
   T.hpos=-1; T.draft=""; T.composing=false;
   resetComp();
   applyLang();
@@ -617,6 +681,7 @@ function enter(){
 }
 function leave(){
   T.token++;
+  T.pending=[];
   T.composing=false;
   resetComp();
   if(T.engine){ try{ T.engine.abort("leave"); }catch(e){} }
