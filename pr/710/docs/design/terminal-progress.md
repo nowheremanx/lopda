@@ -705,7 +705,7 @@ LopdaTermEngine.create({registry, session, fs, sys, tr}) ->
 // Chunk = {kind:"text", text} | {kind:"lines", lines} | {kind:"json", value}
 
 // M1 DOM ids (frozen for the independent e2e): #v-terminal, #term-bar, #term-title,
-// #term-version, #term-out, #term-form, #term-input, #term-prompt, #term-stop, #term-done,
+// #term-version, #term-out, #term-form, #term-input, #term-prompt, #term-stop, #term-run,
 // #term-state. #term-out is the only scrolling region.
 ```
 
@@ -1584,3 +1584,12 @@ is a value, not an option.
   `tests/cheats.test.mjs`, the lexer, parser and check-app cases.
 - Scripts come from `/tmp` (built a line at a time with `echo ... >> /tmp/x.sh`) or from a note
   (`source /notes/<id>.md`; a Markdown `# title` line is a comment).
+
+## 14. The Run key and several lines at once (1.22.18, decisions.md section 145)
+
+- `#term-run` replaces `#term-done`: it is the return key. Stop stands in its place while a command runs. With nothing typed, Run
+  (or a tap on the scrollback) puts the phone's keyboard away, which was Done's only job.
+- The input is a `<textarea>` that grows from one row to five. A paste keeps its lines and runs nothing until Run or Enter.
+- `engine.split(text)` cuts the lines into whole commands; `engine.run(text, io, {script:true})` reads one the way `source` reads a
+  file. The parser marks an error `more:true` when the tokens ended inside a block or after `|`, `&&` or `||`.
+- A failing command does not stop the ones after it; Stop does. History keeps one entry a command.

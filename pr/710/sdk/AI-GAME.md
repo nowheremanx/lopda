@@ -100,7 +100,7 @@ character who remembers the whole game, are in that document too.
 - **Be generous when reading, strict when scoring.** The template takes `"1"` for `1` and cuts `9` down to `1`.
 - **Say it in English**, and name the language to answer in. Small models follow English instructions best.
 - **Mind the context length.** Ollama gives 4k tokens on a computer with less than 24 GB of video memory and drops the oldest part of a longer
-  prompt without a word. This game stays well under that; lines made on the handheld's Ollama page (runtime 1.22.18) ask for the
+  prompt without a word. This game stays well under that; lines made on the handheld's Ollama page (runtime 1.22.19) ask for the
   room they need. The app harness and Custom lines do not: for long games raise it (`OLLAMA_CONTEXT_LENGTH=16384 ollama serve`, or the slider in its settings).
 - **The first answer is slow**: the model is loaded from the disk. The handheld waits up to five minutes for it.
 - On an address near you the handheld itself asks for JSON and for no long thinking; your app has nothing to do.
