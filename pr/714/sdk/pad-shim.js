@@ -40,6 +40,8 @@
  *                           {pad:1, op:"help", has}   (has: true while the app listens to PAD.on("help"))
  *                           {pad:1, op:"back", has}   (has: true while the app listens to PAD.on("back"), runtime 1.9.0+)
  *                           {pad:1, op:"guard", text}   (text: a string while the app guards its progress, else null)
+ *                           {pad:1, op:"menu", items:[{id, text, on}]}   (PAD.menu: the app's own rows in the ⋯ menu, runtime 1.22.20+)
+ *                           {pad:1, op:"menukey"}   (Escape, which the app did not take: open the ⋯ menu)
  * Messages runtime -> app:  {pad:1, op:"loaded", i, v}  or  {pad:1, op:"loaded", i, error}
  *                           {pad:1, op:"infoed", i, v}  or  {pad:1, op:"infoed", i, error}
  *                           {pad:1, op:"filed", i, v}  or  {pad:1, op:"filed", i, error}
@@ -60,6 +62,7 @@
  *                           {pad:1, op:"release-all"}
  *                           {pad:1, op:"help"}   (the player chose 说明 / Help in the runtime's menu, runtime 1.8.0 and later)
  *                           {pad:1, op:"back"}   (the player tapped the runtime's ◂ while the app listens, runtime 1.9.0 and later)
+ *                           {pad:1, op:"menu", id, on}   (the player picked a row of PAD.menu; on: a switch's new state, runtime 1.22.20 and later)
  */
 function lopdaPadShim(opts) {
   var seq = 0, waiting = {}, infoing = {}, filing = {}, sensing = {}, noting = {}, saying = {}, snapping = {}, dicting = {};
@@ -111,7 +114,7 @@ function lopdaPadShim(opts) {
   var SOUNDS = ["tap", "tick", "move", "ok", "err", "hit", "miss", "coin", "win", "lose"];
   var KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
     x: "a", X: "a", z: "b", Z: "b", Enter: "start", Shift: "select" };
-  var held = {}, on = { press: [], release: [], tilt: [], shake: [], sound: [], link: [], help: [], back: [] };
+  var held = {}, on = { press: [], release: [], tilt: [], shake: [], sound: [], link: [], help: [], back: [], menu: [] };
   var listening = function () { return on.press.length + on.release.length > 0; };
   var emit = function (type, arg) {
     on[type].slice().forEach(function (f) {
@@ -513,6 +516,19 @@ function lopdaPadShim(opts) {
     guard: function (text) {
       post({ op: "guard", text: typeof text === "string" ? text.slice(0, 60) : null });
     },
+    /* menu(items) (runtime 1.22.20+, SPEC.md 6.13): the app's own rows in the runtime's ⋯ menu, for what need not stand on
+       its screen all the time. {id, text} is an action, {id, text, on: true | false} a switch; at most four, short words.
+       {id: "sound", on} is the shared sound switch: the runtime draws it as a speaker beside the ⋯, the same in every app.
+       What the player picks comes to PAD.on("menu", fn) as {id, on}. Each call replaces the rows before; menu([]) takes
+       them away. The runtime checks the list (lopdaMenuItems below). */
+    menu: function (items) {
+      post({ op: "menu", items: !Array.isArray(items) ? [] : items.slice(0, 12).map(function (it) {
+        it = it && typeof it === "object" ? it : {};
+        var o = { id: str(it.id), text: str(it.text) };
+        if (typeof it.on === "boolean") o.on = it.on;
+        return o;
+      }) });
+    },
     isDown: function (b) { return !!held[b]; },
     /* -> Promise<"saved" | "cancelled">. data: a data: URL (images) or a string (text). */
     exportFile: function (o) {
@@ -614,9 +630,17 @@ function lopdaPadShim(opts) {
     else if (d.op === "release-all") releaseAll();
     else if (d.op === "help") { releaseAll(); emit("help"); }
     else if (d.op === "back") { releaseAll(); emit("back"); }
+    else if (d.op === "menu" && typeof d.id === "string") {
+      var mi = { id: d.id };
+      if (typeof d.on === "boolean") mi.on = d.on;
+      releaseAll(); emit("menu", Object.freeze(mi));
+    }
   });
   var typing = function (t) { return t && (t.nodeName === "INPUT" || t.nodeName === "TEXTAREA" || t.isContentEditable); };
   addEventListener("keydown", function (e) {
+    /* Escape opens the runtime's ⋯ menu, unless the app takes the key itself (preventDefault): asked once every listener has run */
+    if (e.key === "Escape" && !e.repeat && !e.isComposing && !typing(e.target))
+      setTimeout(function () { if (!e.defaultPrevented) post({ op: "menukey" }); });
     var b = KEYS[e.key]; if (!b || !listening() || typing(e.target)) return;
     e.preventDefault(); if (!e.repeat) setButton(b, true);
   });
@@ -675,6 +699,28 @@ function lopdaPadShim(opts) {
       });
     }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
   } catch (err) { /* older engines: skip the scrubber */ }
+}
+
+/* PAD.menu's list as the runtime and the dev harness take it (SPEC.md 6.13). The words come from an app, so nothing in them
+   is trusted: an id is up to 24 of a-z, 0-9, - and _, a text is one line of at most 16 characters without control or
+   direction marks, a second row with the same id is dropped, and so is everything after the fourth.
+   -> {sound: true | false | null, items: [{id, text, on: true | false | null}]}; the text of "settings" may be left out
+   (the runtime has its own word for it, as for "sound"). */
+var LOPDA_MENU_MAX = 4;
+function lopdaMenuItems(list) {
+  var out = { sound: null, items: [] }, seen = {};
+  (Array.isArray(list) ? list : []).forEach(function (it) {
+    if (!it || typeof it !== "object" || typeof it.id !== "string" || !/^[A-Za-z0-9_-]{1,24}$/.test(it.id)) return;
+    var key = "#" + it.id, on = typeof it.on === "boolean" ? it.on : null;
+    if (seen[key]) return;
+    if (it.id === "sound") { if (on !== null) { seen[key] = 1; out.sound = on; } return; }
+    var text = typeof it.text === "string" ? it.text.slice(0, 200).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ")
+      .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, "").trim() : "";
+    text = Array.from(text).slice(0, 16).join("").trim();
+    if ((!text && it.id !== "settings") || out.items.length >= LOPDA_MENU_MAX) return;
+    seen[key] = 1; out.items.push({ id: it.id, text: text, on: on });
+  });
+  return out;
 }
 
 /* The CSP every app runs under. Kept here so the runtime and the dev harness agree. */

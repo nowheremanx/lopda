@@ -641,10 +641,11 @@ function runApp(a){
   $("run-title").textContent=a.local ? appName(a) : appName(a)+" · v"+(a.version||"?");
   closeRunMenu();
   S.runHelp=false; $("run-help").hidden=true;   /* 说明 waits for the new app's PAD.on("help") */
+  S.runMenu=lopdaMenuItems(null); drawRunSound();   /* and its own rows for its PAD.menu */
   /* ◂ closes at once until the new app asks otherwise. A script of the player's own (undefined: it has not said) gets a line about
      its progress under HOME's hint, since few of them know PAD.guard; its ◂ stays a tap: back to the code and in again is how one is written */
   S.runBack=false; S.runGuard=a.local ? undefined : null;
-  /* local scripts are removed in the scripts app and have no link, an example (openExample) is not installed: no 分享 or 卸载, and no ⋯ unless they offer 说明 */
+  /* local scripts are removed in the scripts app and have no link, an example (openExample) is not installed: no 分享 or 卸载, and no ⋯ unless they offer 说明 or rows of their own */
   $("run-share").hidden=$("run-del-wrap").hidden=$("run-more").hidden=!!(a.local || a.example);
   if(!a.local) LP.resetConfirm("run-del-wrap","run-del",tr("run.remove"),removeRunning,tr("run.remove.confirm",{name:appName(a)}));
   $("run-err").hidden=true; $("run-err-fix").hidden=true; S.runErrShown=false;
@@ -684,34 +685,146 @@ LP.leaveGuard=function(key){
   if(key==="back" && S.runBack) return null;   /* the app's own back: it asks its own question, if any */
   return S.runGuard;
 };
-/* ⋯: the running app's own menu, 分享 (the same link as the store's) and 卸载 (still a second tap to confirm).
-   Touch only; the chin pad stays the app's. It closes on a second ⋯, on a tap anywhere else, and when the app takes the focus. */
+/* ⋯: the running app's own menu: the rows the app asked for (PAD.menu, SPEC.md 6.13), 说明, and under a line the runtime's
+   分享 (the same link as the store's) and 卸载 (still a second tap to confirm). It closes on a second ⋯, on a tap anywhere
+   else, and when the app takes the focus. A touch opens it, and so do Escape and a controller's menu key (LP.menuKey,
+   decisions.md section 149): then the arrows walk over it, A picks and B closes, and the app gets no key meanwhile. */
+var menuOn=false;   /* open: also true with only the speaker key to walk to, when there is no ⋯ to open */
+LP.menuOpen=function(){ return menuOn; };
+LP.runOpen=function(){ return !!S.running && !$("v-run").hidden; };
 function closeRunMenu(){
-  if($("run-menu").hidden) return;
+  if(!menuOn) return;
+  menuOn=false;
   $("run-menu").hidden=true; $("run-more").setAttribute("aria-expanded","false");
+  $("run-menu").classList.remove("keys"); $("run-sound").classList.remove("keys");
   if(S.running && !S.running.local) LP.resetConfirm("run-del-wrap","run-del",tr("run.remove"),removeRunning,tr("run.remove.confirm",{name:appName(S.running)}));
 }
 function removeRunning(){ if(S.running){ var n=appName(S.running); deleteApp(S.running.id); show("home"); toast(tr("run.removed",{name:n})); } }
+function openRunMenu(){
+  if(menuOn) return;
+  LP.releaseButtons();   /* a key held in the app is let go: from here on they walk over the menu */
+  menuOn=true;
+  if($("run-more").hidden) return;
+  drawRunItems();
+  $("run-line").hidden=!!$("run-share").hidden || ($("run-help").hidden && !S.runMenu.items.length);
+  $("run-menu").style.maxHeight=Math.max(120,$("run-frame").clientHeight-6)+"px";
+  $("run-menu").hidden=false; $("run-menu").scrollTop=0; $("run-more").setAttribute("aria-expanded","true");
+}
 $("run-more").onclick=function(){
-  if(!$("run-menu").hidden){ closeRunMenu(); return; }
-  sfx("tap");
-  $("run-menu").hidden=false; $("run-more").setAttribute("aria-expanded","true");
+  if(menuOn){ closeRunMenu(); return; }
+  sfx("tap"); openRunMenu();
 };
+function focusApp(){ try{ $("run-frame").focus(); }catch(e){} }
+function toApp(msg,focus){
+  var f=$("run-frame"); if(!f.contentWindow) return;
+  msg.pad=1; f.contentWindow.postMessage(msg,"*");
+  if(focus) focusApp();
+}
+/* The app's rows. They are built when the menu opens; while it is open the app may change a row's words or its state, but no
+   row comes, goes or moves, so nothing slides under a finger on its way down (卸载 least of all). */
+function menuText(it){ return LP.noEmoji(it.text) || (it.id==="settings" ? tr("run.settings") : ""); }
+function drawRunItems(){
+  var box=$("run-items"); box.textContent="";
+  S.runMenu.items.forEach(function(it){
+    if(!menuText(it)) return;
+    var b=document.createElement("button"); b.type="button"; b.className="btn ghost"; b.setAttribute("data-id",it.id);
+    b.appendChild(document.createElement("span"));
+    b.onclick=function(){ pickRunItem(it.id); };
+    box.appendChild(b); paintRunItem(b,it);
+  });
+  box.hidden=!box.children.length;
+}
+function paintRunItem(b,it){
+  b.firstChild.textContent=menuText(it);
+  if(b.children[1]) b.removeChild(b.children[1]);
+  if(it.on===null){ b.removeAttribute("aria-pressed"); return; }
+  b.setAttribute("aria-pressed",String(it.on));
+  var s=document.createElement("b"); s.textContent=tr(it.on ? "run.on" : "run.off"); b.appendChild(s);
+}
+function runItem(id){ return S.runMenu.items.filter(function(it){ return it.id===id; })[0]; }
+/* An action closes the menu and gives the app the focus; a switch stays, and shows its new state at once: the app is told,
+   and corrects it with its next PAD.menu if it would not have it. */
+function pickRunItem(id){
+  var it=runItem(id); if(!it) return;
+  sfx("tap");
+  if(it.on===null){ closeRunMenu(); toApp({op:"menu",id:id},true); return; }
+  it.on=!it.on; syncRunItems(); toApp({op:"menu",id:id,on:it.on});
+}
+function syncRunItems(){
+  Array.prototype.forEach.call($("run-items").children,function(b){
+    var it=runItem(b.getAttribute("data-id"));
+    b.disabled=!it; if(it) paintRunItem(b,it);
+  });
+}
+function drawRunSound(){
+  var on=S.runMenu.sound, b=$("run-sound");
+  b.hidden=on===null; b.setAttribute("aria-pressed",String(!!on));
+}
+$("run-sound").onclick=function(){
+  if(S.runMenu.sound===null) return;
+  S.runMenu.sound=!S.runMenu.sound; drawRunSound();
+  toApp({op:"menu",id:"sound",on:S.runMenu.sound},!menuOn);
+  sfx("tap");
+};
+function setRunMenu(list){
+  S.runMenu=lopdaMenuItems(list); drawRunSound(); showRunMore();
+  if(menuOn) syncRunItems();
+}
+/* a script or an example has no 分享 and 卸载: its ⋯ is there only for what it offers itself */
+function showRunMore(){
+  if(S.running && (S.running.local || S.running.example)){
+    $("run-more").hidden=!S.runHelp && !S.runMenu.items.length;
+    if($("run-more").hidden && !$("run-menu").hidden) closeRunMenu();
+  }
+}
 /* 说明 / Help (runtime 1.8.0, SPEC.md 6.9, decisions.md section 81): shown only while the app listens to PAD.on("help");
    the runtime draws nothing itself, it asks the app to open its own help screen, in the app's own look. */
 function setRunHelp(has){
   S.runHelp=!!has; $("run-help").hidden=!S.runHelp;
-  if(S.running && (S.running.local || S.running.example)) $("run-more").hidden=!S.runHelp;
+  showRunMore();
   if(!S.runHelp) closeRunMenu();
 }
 $("run-help").onclick=function(){
   closeRunMenu();
-  var f=$("run-frame");
-  if(S.runHelp && f.contentWindow){ f.contentWindow.postMessage({pad:1,op:"help"},"*"); try{ f.focus(); }catch(e){} }
+  if(S.runHelp) toApp({op:"help"},true);
 };
 $("run-share").onclick=function(){ var a=S.running; closeRunMenu(); if(a && !a.local) shareLink(a); };
-document.addEventListener("pointerdown",function(e){ if(!$("run-menu").hidden && !$("run-menu").contains(e.target) && e.target!==$("run-more")) closeRunMenu(); },true);
+document.addEventListener("pointerdown",function(e){ if(menuOn && !$("run-menu").contains(e.target) && !$("run-more").contains(e.target) && !$("run-sound").contains(e.target)) closeRunMenu(); },true);
 window.addEventListener("blur",closeRunMenu);
+/* the menu by keys: the speaker first (it sits above the rows), then every row that shows */
+function menuStops(){
+  return [$("run-sound")].concat(Array.prototype.slice.call($("run-menu").querySelectorAll("button")))
+    .filter(function(b){ return !b.disabled && b.offsetParent!==null; });
+}
+function menuFocus(b){
+  $("run-menu").classList.add("keys"); $("run-sound").classList.add("keys");
+  if(!b) return;
+  try{ b.focus({preventScroll:true}); }catch(e){ b.focus(); }
+  if(b.scrollIntoView && $("run-menu").contains(b)) b.scrollIntoView({block:"nearest"});
+}
+/* Escape, and a controller's ⋯ key (gamepad.js): opens the menu on its first row, closes it again */
+LP.menuKey=function(){
+  if(!LP.runOpen() || ask || LP.snap.isOpen() || !$("link").hidden) return;
+  if(menuOn){ sfx("tap"); closeRunMenu(); focusApp(); return; }
+  if($("run-more").hidden && $("run-sound").hidden) return;
+  sfx("tap"); openRunMenu();
+  var l=menuStops(); menuFocus(l[0]===$("run-sound") && l[1] ? l[1] : l[0]);
+};
+function menuButton(b,down){
+  if(!down) return;
+  if(b==="b" || b==="select"){ LP.menuKey(); return; }
+  var l=menuStops(), at=l.indexOf(document.activeElement);
+  if(at<0){ menuFocus(l[0]===$("run-sound") && l[1] ? l[1] : l[0]); return; }
+  if(b==="up" || b==="down"){ sfx("move"); menuFocus(l[(at+(b==="up" ? l.length-1 : 1))%l.length]); return; }
+  if(b!=="a" && b!=="start") return;
+  l[at].click();
+  /* 卸载 asks again in place of its key: stand on 取消, the last one there */
+  if(menuOn && menuStops().indexOf(document.activeElement)<0) menuFocus($("run-del-wrap").lastChild);
+}
+document.addEventListener("keydown",function(e){
+  if(e.key!=="Escape" || e.repeat || e.defaultPrevented || e.isComposing || /INPUT|TEXTAREA|SELECT/.test(e.target.nodeName) || !LP.runOpen()) return;
+  e.preventDefault(); LP.menuKey();
+});
 $("run-err-close").onclick=function(){ $("run-err").hidden=true; S.runErrShown=false; };
 /* 让 AI 修 on the error box: only for the player's own scripts, and only for an error the program threw (decisions.md section 128) */
 $("run-err-fix").onclick=function(){ var a=S.running; if(a && a.local && LP.scripts) LP.scripts.fix(a.scriptId); };
@@ -991,6 +1104,10 @@ window.addEventListener("message",function(e){
     show(S.running && S.running.back || "home");
   } else if(d.op==="help"){
     setRunHelp(d.has===true);
+  } else if(d.op==="menu"){
+    setRunMenu(d.items);
+  } else if(d.op==="menukey"){
+    LP.menuKey();
   } else if(d.op==="back"){
     S.runBack=d.has===true;
   } else if(d.op==="guard"){
@@ -1671,6 +1788,7 @@ LP.padRoute("file",function(b,down){
 });
 LP.padRoute("run",function(b,down){
   var f=$("run-frame");
+  if(menuOn){ menuButton(b,down); return true; }
   if(S.running && (S.running.buttons || S.running.keys) && f.contentWindow) f.contentWindow.postMessage({pad:1,op:"button",b:b,down:down},"*");
   return true;
 });

@@ -326,7 +326,7 @@ document.addEventListener("visibilitychange",function(){
 });
 
 /* ---------- sound: tiny chip sounds through Web Audio (the named sounds themselves are in chip.js) ---------- */
-var RUNTIME_VERSION="1.22.19+0268a70";   /* keep in step with VERSION in sw.js */
+var RUNTIME_VERSION="1.22.20+874a1c1";   /* keep in step with VERSION in sw.js */
 /* One volume, five steps, 0 is off (decisions.md section 10). It sets the master gain and nothing else does.
    Under the master: `ui` for the runtime's own clicks and the built-ins' prompts, held at a fraction so they stay as
    quiet as they always were (step 2 gives them 0.11, their level before 0.12.0), and `app` for apps, music and the
@@ -846,7 +846,7 @@ $("gamepad").addEventListener("touchend",function(e){ if(e.cancelable) e.prevent
 })();
 document.addEventListener("keydown",function(e){
   var b=PADKEYS[e.key], homeTip=b==="a" && !$("v-home").hidden && $("home-add-tip");
-  if(!b || (!padOn() && !homeTip) || /INPUT|TEXTAREA/.test(e.target.nodeName)) return;
+  if(!b || (!padOn() && !homeTip && !(LP.menuOpen && LP.menuOpen())) || /INPUT|TEXTAREA/.test(e.target.nodeName)) return;
   e.preventDefault(); if(!e.repeat) setButton(b,true,"key");
 });
 document.addEventListener("keyup",function(e){ var b=PADKEYS[e.key]; if(b) setButton(b,false,"key"); });

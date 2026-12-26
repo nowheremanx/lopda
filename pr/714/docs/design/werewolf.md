@@ -805,11 +805,11 @@ Run over the 167 speeches of the witches and werewolves in fifteen real games, i
 The lines page has a tick for every AI line instead of one list (one line for all, or every line in turn): the ticked ones take the seats in turn, kept in `lines` {on: [ids]}. Until the player ticks
 one, the default line alone plays, since another may cost money. At a table of several models each line of talk names its model where the cards are open anyway (watching, after the game, a replay). decisions.md section 147.
 
-## One player's page, and marks (0.10.10)
+## One player's page, and marks (0.10.11)
 
 A tap on a face, in the row at the top or in the talk, opens that player's page: every event about them the screen may show, by day and night. Which events those are is the referee's word,
 `WWRef.table(w, me).record(i)` (places in `w.events`), next to `hears` and held to the same test: deal the cards a seat cannot see another way, and every page must stay the same. `src/game.js` only words them. With every
 card open their night moves and thoughts are in it too. The page lies over the bar, the talk and the foot, under the row of faces, which stays live to go from one player to the next; the game waits as under the rules (0.10.9).
 
 Marks are the player's own guesses, `G.marks` {seat: "wolf" | "good" | "odd" | "seer" | "witch" | "hunter" | "idiot" | "villager"}, saved with the game. Nothing in `src/agents.js` or `src/replay.js` reads them: a test plays one
-game with and one without and compares every prompt. decisions.md section 149.
+game with and one without and compares every prompt. decisions.md section 150.
