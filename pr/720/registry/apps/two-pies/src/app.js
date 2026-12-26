@@ -175,15 +175,14 @@
   /* "12/21-27"; over the end of a month "12/28-1/3", or "12/28-3" where the title leaves no room for it */
   function span(m, t) {
     var a = md(M.str(m)), b = md(M.str(m + 6)), s = a + "-" + b.split("/")[1];
-    return parseInt(a, 10) !== parseInt(b, 10) && X.width(t + a + "-" + b) <= dots() - 62 ? a + "-" + b : s;
+    return parseInt(a, 10) !== parseInt(b, 10) && X.width(t + a + "-" + b) <= dots() - 60 ? a + "-" + b : s;
   }
   function weekHead(then) {
     var m = mon(), ago = Math.round((week0() - m) / 7), first = m <= M.oldest(S, now()), t = ago > 1 ? "" : ago ? W.week1 : W.week0;
     function by(d) { return function () { if (d < 0 ? first : !ago) { sfx("err"); return; } sfx("move"); go(m + d); then(); }; }
-    var h = el("header", "wk", [key([T("←")], by(-7), "sq" + (first ? " off" : ""), W.prev),
-      el("span", "wt", [t ? T(t) : null, T(span(m, t), { tone: ago < 2 ? 1 : 0 })]),
-      key([T("→")], by(7), "sq" + (ago ? "" : " off"), W.nxt)]);
-    return h;
+    /* both keys side by side at the right, as on a calendar: an arrow alone at the left edge reads as "back" */
+    return el("header", "wk", [el("span", "wt", [t ? T(t) : null, T(span(m, t), { tone: ago < 2 ? 1 : 0 })]),
+      el("span", "step", [key([T("←", { tone: first ? 2 : 0 })], by(-7), "sq" + (first ? " off" : ""), W.prev), key([T("→", { tone: ago ? 0 : 2 })], by(7), "sq" + (ago ? "" : " off"), W.nxt)])]);
   }
   function thisWeek() { at = null; home(); }
   function home() {
@@ -377,7 +376,7 @@
   }
   function live() {
     var top = stage.querySelector(".over") || stage, a = top.querySelectorAll("button,input"), out = [];
-    for (var i = 0; i < a.length; i++) if (a[i].offsetParent !== null && !(toast && a[i].parentNode.tagName === "HEADER")) out.push(a[i]);   /* the line lies over the head */
+    for (var i = 0; i < a.length; i++) if (a[i].offsetParent !== null && !(toast && a[i].parentNode.className === "step")) out.push(a[i]);   /* the line lies over the head */
     return out;
   }
   function keyFocus(on) {
