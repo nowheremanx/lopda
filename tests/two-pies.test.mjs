@@ -183,13 +183,13 @@ test("two-pies: both languages have every line, in letters the packed font holds
     const check = (s, room, what) => { assert.ok(X.has(s), `${lang} ${what}: a letter is missing in "${s}"`); assert.ok(X.width(s) <= room, `${lang} ${what}: "${s}" is ${X.width(s)} of ${room}`); };
     assert.equal(areas.filter(Boolean).length, M.PRESETS.length);
     for (const a of areas) check(a, 50, "area");
-    check(w.noted(own, w.size[3], false), 151, "noted");
+    check(w.noted(own, w.size[3]) + w.change, 151, "noted"); check(w.dropped(own, w.size[3]) + w.undo, 151, "dropped"); check(w.full, 151, "full");
     for (const d of [w.today, w.yday, w.bday, ...w.days].filter(Boolean)) { check(w.ask(long, d + " 12/26"), 133, "ask"); check(w.which + " " + d + " 12/26", 133, "which"); }
     for (const d of w.dow) check(d, 17, "dow");
     check(w.want + w.change, 64, "the left pie's key"); check(w.week0 + "12/28-3", 103, "the head"); check(w.week1 + "12/28-3", 103, "the head");
     check(w.carry(long), 157, "carry"); check(w.even, 157, "even"); check(w.none, 157, "none"); check(w.few(3), 157, "few");
     if (lang === "zh") check(w.lean("工作", "身体", true), 157, "lean"); else check(w.lean("Work", "Family", true), 157, "lean");
-    for (const k of ["noteKey", "list", "back", "done", "write", "undo", "del", "cancel", "add", "got", "gotThen"]) check(w[k], 70, k);
+    for (const k of ["noteKey", "list", "back", "done", "undo", "del", "cancel", "add", "got", "gotThen"]) check(w[k], 70, k);
     for (const k of ["next", "splitDone", "own", "hPlanKey"]) check(w[k], 140, k);
     for (const s of [1, 2, 3]) check(w.size[s] + w.sizeHint[s], 165 - 8 - 12 - 27 - 14, "size " + s);
     const flat = (v) => (typeof v === "string" ? [v] : typeof v === "function" ? [v(own, w.days[5], true), v(own, 3, false)] : v && typeof v === "object" ? Object.values(v).flatMap(flat) : []);

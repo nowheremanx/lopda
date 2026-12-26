@@ -125,15 +125,19 @@ test("two-pies: set up, then a note in two taps, words, undo", { skip, timeout: 
   await a.tap("身体"); await a.tap("一块");
   let s = await a.save();
   assert.deepEqual(s.notes, [{ i: 1, d: "2026-12-23", a: "body", s: 2 }]);
-  assert.match(await a.text(), /记下了：身体 一块/);
-  await a.tap("写一句");
+  /* done: the page's own keys never went away, and the line on top asks for nothing */
+  assert.match(await a.text(), /记下：身体 一块/);
+  assert.equal(await a.f.evaluate(() => [...document.querySelectorAll("footer button")].map((b) => b.getAttribute("aria-label")).join()), "+ 记一笔,按天看");
+  await a.shot("noted");
+  await a.tap("记下：身体 一块"); assert.equal(await a.page(), "edit"); await a.tap("写一句");
   await a.f.fill("input", "骑车  去河边"); await a.p.keyboard.press("Enter"); await sleep(80);
-  assert.equal(await a.page(), "home");
+  assert.equal(await a.page(), "edit"); await a.tap("好了");
+  assert.equal(await a.page(), "home", "back where it was noted");
   assert.equal((await a.save()).notes[0].w, "骑车 去河边");
   /* yesterday, then taken back */
   await a.tap("工作"); assert.match(await a.text(), /工作，今天 12\/23/); await a.tap("昨天"); assert.match(await a.text(), /工作，昨天 12\/22/); await a.tap("一大块");
   assert.deepEqual((await a.save()).notes[1], { i: 2, d: "2026-12-22", a: "work", s: 3 });
-  await a.tap("撤销");
+  await a.tap("记下：工作"); await a.tap("删掉"); assert.equal(await a.page(), "home");
   assert.equal((await a.save()).notes.length, 1);
   /* closing the sheet notes nothing */
   await a.tap("工作"); await a.tap("返回");
@@ -188,7 +192,7 @@ test("two-pies: any day can be noted: from the week, from By day, in an older we
   assert.equal(await a.page(), "list");
   assert.deepEqual((await a.save()).notes[1], { i: 2, d: "2026-12-23", a: "body", s: 1 });
   await a.shot("by-day");
-  await a.tap("写一句"); await a.f.fill("input", "拉伸"); await a.p.keyboard.press("Enter"); await sleep(80);
+  await a.tap("记下：身体"); await a.tap("写一句"); await a.f.fill("input", "拉伸"); await a.p.keyboard.press("Enter"); await sleep(80); await a.tap("好了");
   assert.equal(await a.page(), "list"); assert.equal((await a.save()).notes[1].w, "拉伸");
   /* the key for noting on the home asks which part first */
   await a.tap("返回"); await a.tap("+ 记一笔"); await a.tap("家人"); await a.tap("一大块");
@@ -200,7 +204,7 @@ test("two-pies: any day can be noted: from the week, from By day, in an older we
   await a.tap("后一周");
   /* a day of last week from this one: the page follows the note */
   await a.tap("朋友"); await a.tap("周六 12/19"); await a.tap("周日 12/20"); await a.tap("一块");
-  assert.equal(await a.page(), "home old"); assert.match(await a.text(), /记下了：朋友 一块/);
+  assert.equal(await a.page(), "home old"); assert.match(await a.text(), /记下：朋友 一块/);
   /* a day that has not come yet is not in the strip; in an older week every day is */
   assert.equal((await a.save()).notes.length, 5);
 });
@@ -215,7 +219,7 @@ test("two-pies: a note can be moved, resized, deleted and brought back; a new wi
   await a.tap("爱好, 一大块"); await a.tap("删掉");
   assert.equal(await a.page(), "list");
   assert.equal((await a.save()).notes.length, n - 1);
-  await a.tap("撤销");
+  await a.tap("删掉：爱好");
   assert.equal((await a.save()).notes.length, n);
   await a.tap("返回"); await a.tap("想要"); await a.tap("爱好"); await a.tap("接着切"); await a.tap("切好了");
   const s = await a.save();
@@ -287,8 +291,8 @@ test("two-pies: a save that cannot be read or is newer is left alone", { skip, t
 });
 
 const L = {
-  zh: { next: "接着切", split: "切好了", prev: "前一周", now: "后一周", add: "+ 记一笔", list: "按天看", note: "家人, 一小块", body: "身体", size: "一块", undo: "撤销" },
-  en: { next: "Now cut", split: "Done", prev: "The week before", now: "The week after", add: "+ Note", list: "By day", note: "Family, sliver", body: "Body", size: "slice", undo: "Undo" }
+  zh: { next: "接着切", split: "切好了", prev: "前一周", now: "后一周", add: "+ 记一笔", list: "按天看", note: "家人, 一小块", body: "身体", size: "一块", undo: "记下：身体 一块", del: "删掉" },
+  en: { next: "Now cut", split: "Done", prev: "The week before", now: "The week after", add: "+ Note", list: "By day", note: "Family, sliver", body: "Body", size: "slice", undo: "+ Body, slice", del: "Delete" }
 };
 for (const lang of ["zh", "en"]) for (const [w, h] of [[331, 359], [331, 473], [346, 650], [386, 738]])
   test(`two-pies (${lang} ${w}x${h}): every page fits`, { skip, timeout: 60000 }, async (t) => {
@@ -303,7 +307,7 @@ for (const lang of ["zh", "en"]) for (const [w, h] of [[331, 359], [331, 473], [
     if (h > 400) assert.equal(await a.f.evaluate(() => { const m = document.querySelector("main"); return m.scrollHeight - m.clientHeight <= 1; }), true, "the home fits without scrolling");
     await a.tap(k.body); await a.fits("sheet"); await a.shot(tag + "4sheet");
     await a.tap(k.size); await a.fits("noted"); await a.shot(tag + "5noted");
-    await a.tap(k.undo);
+    await a.tap(k.undo); await a.fits("the note, from the line"); await a.tap(k.del); await a.fits("deleted");
     await a.tap(k.add); await a.fits("which part"); await a.shot(tag + "9which"); await a.key("z");
     await a.tap(k.prev); await a.fits("last week"); await a.shot(tag + "6week"); await a.tap(k.now);
     await a.tap(k.list); await a.fits("list"); await a.shot(tag + "7list");

@@ -271,11 +271,11 @@
     }
     o = overlay([el("div", "shead", [title, x()]),
       sizes(0, function (s) {
-        if (JSON.stringify(S).length > ROOM) { sfx("err"); close(); say(W.full, []); return; }
-        var m = M.monday(d), was = M.week(S, m), n = M.add(S, d, id, s), is = M.week(S, m);
+        if (JSON.stringify(S).length > ROOM) { sfx("err"); close(); say(W.full); return; }
+        var n = M.add(S, d, id, s);
         save(); sfx("ok");
-        go(m);                                          /* a note for another week shows where it went */
-        after(); noted(n, !was.few && M.apart(is) < M.apart(was) - 0.005, after);
+        go(M.monday(d));                                          /* a note for another week shows where it went */
+        after(); noted(n, after);
       }), strip(d, function (k) { d = k; tell(); })], close);
   }
   function setOn(b, on) { b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); X.invert(b, on || b === cur); }
@@ -285,29 +285,19 @@
     });
     return el("div", "sizes", bs);
   }
-  /* after a change: a line where the home's sentence is (a bar over the foot on another page), and two keys, words and
-     undo, in place of the foot's own. Nothing is covered, so the next note can follow at once; it goes with the next page,
-     or by itself */
-  function say(t, keys) {
+  /* after a change: one line over the head for a few seconds. A note is finished the moment its size is tapped: the line asks
+     for nothing, covers nothing that is needed next, and goes by itself. The whole line is one key for a change of mind */
+  function say(t, word, fn) {
     hideToast();
-    var line = stage.querySelector(".p-home .say"), foot = stage.querySelector("footer"), bar = el("div", "bar", [T(t, { max: dots() - 14, inv: true, mid: true })]), alt = keys.length ? el("footer", "", keys) : null, kids = line ? [].slice.call(line.children) : [];
+    var bar = key([T(t)].concat(word ? [el("span", "end", [T(word)])] : []), function () { if (fn) { hideToast(); fn(); } }, "bar", t + (word ? ", " + word : ""));
+    X.invert(bar, true);
     bar.setAttribute("role", "status");
-    if (line) { kids.forEach(function (k) { line.removeChild(k); }); line.appendChild(bar); } else stage.insertBefore(bar, foot);
-    if (alt) { foot.hidden = true; stage.appendChild(alt); }
-    toast = { keys: keys, off: function () {
-      if (bar.parentNode) bar.parentNode.removeChild(bar);
-      kids.forEach(function (k) { line.appendChild(k); });
-      if (alt && alt.parentNode) alt.parentNode.removeChild(alt);
-      foot.hidden = false;
-    } };
-    toastT = setTimeout(function () { var had = keys.indexOf(cur) >= 0; hideToast(); if (had && kb) keyFocus(true); }, 12000);
-    if (kb) keyFocus(true);
+    stage.appendChild(bar);
+    toast = { off: function () { if (bar.parentNode) bar.parentNode.removeChild(bar); } };
+    toastT = setTimeout(function () { var had = cur === bar; hideToast(); if (had && kb) keyFocus(true); }, 6000);
   }
   function hideToast() { clearTimeout(toastT); var t = toast; toast = null; if (t) t.off(); }
-  function noted(n, closer, then) {
-    say(W.noted(area(n.a), W.size[n.s], closer), [key(W.write, function () { sfx("tap"); words(n, then); }),
-      key(W.undo, function () { M.drop(S, n.i); save(); sfx("miss"); then(); })]);
-  }
+  function noted(n, then) { say(W.noted(area(n.a), W.size[n.s]), W.change, function () { sfx("tap"); edit(n, then); }); }
   function field(max, v) {
     var i = el("input");
     i.type = "text"; i.maxLength = max; i.value = v || ""; i.autocomplete = "off"; i.setAttribute("autocapitalize", "off"); i.setAttribute("enterkeyhint", "done");
@@ -337,7 +327,7 @@
         var pips = el("span", "pips");
         for (var k = 0; k < M.WEIGHT[x.s]; k++) pips.appendChild(el("i", "f"));
         main.appendChild(key([el("span", "nm", [T(area(x.a))]), pips, el("span", "wd", [x.w ? fitText(x.w, dots() - 100) : null]), el("span", "end", [T("→", { tone: 1 })])],
-          function () { sfx("tap"); edit(x); }, "note", area(x.a) + ", " + W.size[x.s] + (x.w ? ", " + x.w : "")));
+          function () { sfx("tap"); edit(x, list); }, "note", area(x.a) + ", " + W.size[x.s] + (x.w ? ", " + x.w : "")));
       });
     })(d);
     show("list", [weekHead(list), main, foot([key(W.back, function () { sfx("tap"); home(); })])], home);
@@ -348,10 +338,11 @@
     while (s && X.width(s + "…") > max) s = s.slice(0, -1);
     return T(s + "…");
   }
-  function edit(n) {
+  /* then: the page it was opened from, home or list */
+  function edit(n, then) {
     var chips, title = el("span", "", []);
-    /* the list opens at the week the note is in now */
-    function back() { go(M.monday(M.num(n.d))); list(); }
+    /* that page opens at the week the note is in now */
+    function back() { go(M.monday(M.num(n.d))); then(); }
     function tell() { title.textContent = ""; title.appendChild(T(dayOf(M.num(n.d)), { tone: 1 })); }
     var ids = M.ids(M.planAt(S, M.num(n.d)));
     if (ids.indexOf(n.a) < 0) ids = ids.concat(n.a);
@@ -362,10 +353,10 @@
     show("edit", [el("header", "", [T(W.editTitle), title]), el("main", "", [el("div", "grid", chips),
       sizes(n.s, function (s, bs) { n.s = s; save(); sfx("move"); bs.forEach(function (b, i) { setOn(b, i + 1 === s); }); }),
       strip(M.num(n.d), function (d) { n.d = M.str(d); save(); tell(); }),
-      key([n.w ? fitText(n.w, dots() - 20) : T(W.wordNone, { tone: 1 })], function () { sfx("tap"); words(n, function () { edit(n); }); }, "wide", n.w || W.wordNone)]),
+      key([n.w ? fitText(n.w, dots() - 20) : T(W.wordNone, { tone: 1 })], function () { sfx("tap"); words(n, function () { edit(n, then); }); }, "wide", n.w || W.wordNone)]),
       foot([key(W.del, function () {
         M.drop(S, n.i); save(); sfx("miss"); back();
-        say(W.dropped(area(n.a), W.size[n.s]), [key(W.undo, function () { S.notes.push(n); save(); sfx("ok"); back(); })]);
+        say(W.dropped(area(n.a), W.size[n.s]), W.undo, function () { S.notes.push(n); save(); sfx("ok"); back(); });
       }), key(W.done, function () { sfx("tap"); back(); }, "on")])], home, back);
   }
 
@@ -380,13 +371,13 @@
      browser may refuse focus() without a touch or a key in this very page. */
   var kb = false, cur = null;
   function point(b) {
-    if (cur && cur !== b) { cur.classList.remove("cur"); if (cur.classList.contains("key") && !cur.classList.contains("on")) X.invert(cur, false); }
+    if (cur && cur !== b) { cur.classList.remove("cur"); if (cur.classList.contains("key") && !cur.classList.contains("on")) X.invert(cur, cur.classList.contains("bar")); }
     cur = b;
     if (b) { b.classList.add("cur"); if (b.classList.contains("key")) X.invert(b, true); b.scrollIntoView({ block: "nearest" }); }
   }
   function live() {
     var top = stage.querySelector(".over") || stage, a = top.querySelectorAll("button,input"), out = [];
-    for (var i = 0; i < a.length; i++) if (a[i].offsetParent !== null ) out.push(a[i]);
+    for (var i = 0; i < a.length; i++) if (a[i].offsetParent !== null && !(toast && a[i].parentNode.tagName === "HEADER")) out.push(a[i]);   /* the line lies over the head */
     return out;
   }
   function keyFocus(on) {
@@ -394,7 +385,6 @@
     var a = live(), w = null;
     if (!a.length) return;
     a.forEach(function (b) { if (!w && b.classList.contains("on") && b.parentNode.className.indexOf("seg") < 0) w = b; });
-    if (toast && on) w = toast.keys[0] || w;
     w = stage.querySelector(".over .size") || stage.querySelector(".over .which .key") || w || stage.querySelector("main .key.row");
     point(w && page !== "pick" ? w : a[0]);
   }
