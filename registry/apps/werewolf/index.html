@@ -7,7 +7,7 @@
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#a3ad7e;color:#1f2a14;font-family:monospace}
 body{display:flex;flex-direction:column}
-#menu,#rulesPage,#linesPage,#seatsPage,#table{flex:1;min-height:0;display:flex;flex-direction:column}
+#menu,#linesPage,#seatsPage,#table{flex:1;min-height:0;display:flex;flex-direction:column}
 #menu{position:relative}
 #menu canvas.lotitle{position:absolute;left:0;top:0;width:100%;height:100%;display:block;image-rendering:pixelated;touch-action:none}
 [hidden]{display:none!important}
@@ -17,6 +17,8 @@ h3{font-size:13px;color:#4a5a32;text-align:center;margin:8px 0 4px;border-top:2p
 .scroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 12px 10px}
 button{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:16px;color:#1f2a14;background:#a3ad7e;border:2px solid #1f2a14;min-height:44px;margin:6px 0;padding:4px 8px;touch-action:manipulation;cursor:pointer;border-radius:0}
 button.primary{background:#1f2a14;color:#a3ad7e}
+/* over the page it was opened from, which stays as it is underneath */
+#rulesPage{position:absolute;left:0;top:0;right:0;bottom:0;z-index:5;background:#a3ad7e;display:flex;flex-direction:column}
 #rulesP{white-space:pre-line}
 /* the page before a game: two rows to choose from, alike in weight, and one key that starts it */
 .pickH{font-size:15px;line-height:20px;margin:8px 0 4px;color:#4a5a32}
@@ -124,7 +126,7 @@ label.pick select{display:block;width:100%;height:44px;box-sizing:border-box;fon
 </section>
 <section id="rulesPage" hidden>
   <div class="bar"><span class="t" id="rulesH"></span><button id="rulesBack" type="button"></button></div>
-  <div class="scroll"><p class="line" id="rulesP"></p></div>
+  <div class="scroll" id="rulesBox"><p class="line" id="rulesP"></p></div>
 </section>
 <section id="table" hidden>
   <div class="bar" id="bar"><span class="t" id="tag"></span><button id="thinkBtn" type="button"></button><button id="soundBtn" type="button"></button><button id="run" type="button" class="primary"></button><button id="menuBtn" type="button"></button></div>
@@ -518,7 +520,7 @@ LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicA
  * 2026-12-24). Each error is kept with the time, the app's version, whether it was masked and the last few things that
  * happened before it: which kind of event on which element, never what was typed. The export carries them. Loaded first.
  */
-var WWT=(function(){"use strict";var VERSION="0.10.7",KEEP=8,MAX=10,recent=[],errors=[],hear=null;function now(){return Date.now();}
+var WWT=(function(){"use strict";var VERSION="0.10.8",KEEP=8,MAX=10,recent=[],errors=[],hear=null;function now(){return Date.now();}
 function note(what){var l=recent[recent.length-1];if(l&&l.w===what){l.t=now();l.n=(l.n||1)+1;return;}
 recent.push({w:what,t:now()});if(recent.length>KEEP)recent.shift();}
 function error(kind,msg,stack){var t=now(),text=String(msg||"").slice(0,200);var e={t:new Date(t).toISOString(),v:VERSION,kind:kind,msg:text,masked:/^Script error\.?$/.test(text),before:recent.map(function(r){return r.w+(r.n?" x"+r.n:"")+" -"+(t-r.t)+"ms";})};if(stack)e.stack=String(stack).split("\n").slice(0,4).join("\n").slice(0,400);if(errors.length<MAX){errors.push(e);if(hear)hear(e);}
@@ -1260,7 +1262,7 @@ return{pack:pack,read:read,at:at,shown:shown,KINDS:KINDS};})();
  * step and every answer (PAD.save "game"), so HOME or a locked phone only pauses it. Costs: docs/design/werewolf.md.
  */
 (function(){"use strict";var LANG=PAD.lang==="en"?"en":"zh",T=WW_TEXT[LANG],L=WWAI.LIM[LANG];var TONES=[[0x1f,0x2a,0x14],[0x4a,0x5a,0x32],[0x7d,0x8a,0x58],[0xa3,0xad,0x7e]];var NAMES={zh:["阿青","老周","小满","大川","米粒","石头","阿树","小雪","老马","七七","大鹏","豆豆","春生","木兰","铁柱","冬瓜","可乐","花卷","团子","阿福"],en:["Ash","Bo","Cleo","Dov","Eli","Fen","Gus","Hana","Ivo","Jun","Kit","Lux","Moe","Nia","Otto"]};var SEATS=6,LEVEL=0,G=null,saved=null,running=false,live=null,lines=[],pick="",showThink=true,thinking={},aiState="none";var asking=null,lastKind="",posting=null,dropped=null,draftTimer=null;var $=function(id){return document.getElementById(id);};var fmt=function(s,v){return String(s).replace(/\{(\w+)\}/g,function(m,k){return v[k]!=null?v[k]:"";});};function wait(ms){return new Promise(function(r){setTimeout(r,ms);});}
-function screen(id){["menu","rulesPage","linesPage","seatsPage","table"].forEach(function(k){$(k).hidden=k!==id;});sound();if(id!=="menu"&&cover){cover.destroy();cover=null;}
+var PAGES=["menu","linesPage","seatsPage","table"];function screen(id){PAGES.forEach(function(k){$(k).hidden=k!==id;});sound();if(id!=="menu"&&cover){cover.destroy();cover=null;}
 if(id==="menu")drawCover();hold();}
 var held=null;function hold(){if(typeof PAD.guard!=="function")return;var t=$("table").hidden||!G||replaying()?null:!G.w.winner?T.holdGame:canExport()&&!G.kept?T.holdEnd:null;if(t!==held){held=t;PAD.guard(t);}
 }
@@ -1278,12 +1280,12 @@ function sound(){var on=replaying()?RP&&!RP.paused:running;WWS.night(!!(G&&on&&!
 function effects(from,wasNight){var evs=G.w.events,i,e;if(!wasNight&&G.w.phase==="night"&&!G.w.winner)WWS.play("night");for(i=from;i<evs.length;i++){e=evs[i];if(e.to)continue;if(e.k==="dawn"){WWS.play("dawn");if(e.dead.length)WWS.play("death",1.0);}
 else if(e.k==="out"||(e.k==="shot"&&e.t!==null))WWS.play("death");else if(e.k==="flip"||e.k==="end")WWS.play("reveal",0.6);}
 }
-var reading=null,turnNo=0;function readTime(e){if(!eye().hears(e)||(playing()&&e.s===G.me&&e.k!=="check"))return 0;if(e.k==="speak"||e.k==="pk"||e.k==="last"){var n=(e.text||"").length,at=G.w.events.indexOf(e);if(showThink&&reveal())G.minds.forEach(function(m){if(m.at===at&&m.think)n+=m.think.length*0.6;});return Math.min(14000,900+n*(LANG==="en"?45:150));}
+var reading=null,readBy=0,turnNo=0;function readTime(e){if(!eye().hears(e)||(playing()&&e.s===G.me&&e.k!=="check"))return 0;if(e.k==="speak"||e.k==="pk"||e.k==="last"){var n=(e.text||"").length,at=G.w.events.indexOf(e);if(showThink&&reveal())G.minds.forEach(function(m){if(m.at===at&&m.think)n+=m.think.length*0.6;});return Math.min(14000,900+n*(LANG==="en"?45:150));}
 if(e.k==="votes")return 1200+200*(e.voters||[]).length;return e.k==="dawn"||e.k==="out"||e.k==="flip"||e.k==="shot"||e.k==="check"?1500:0;}
-function startReading(from){var ms=0,r={over:false};for(var k=from;k<G.w.events.length;k++)ms+=readTime(G.w.events[k]);r.end=function(){if(r.over)return;r.over=true;if(reading===r)readCheck();};reading=r;if(ms)setTimeout(r.end,Math.min(ms,16000));else r.end();}
+function startReading(from){var ms=0,r={over:false};for(var k=from;k<G.w.events.length;k++)ms+=readTime(G.w.events[k]);r.end=function(){if(r.over)return;r.over=true;if(reading===r){readBy=0;readCheck();}};reading=r;readBy=Date.now()+Math.min(ms,16000);if(ms)setTimeout(r.end,Math.min(ms,16000));else r.end();}
 var follow=true,settle=0,gate=null,logOf=null,logN=0,logOpen=false;function atEnd(){var l=$("log");return!(l.scrollHeight-l.scrollTop-l.clientHeight>16);}
 function toEnd(){var l=$("log");l.scrollTop=l.scrollHeight;}
-function ready(){return follow&&!settle&&(!reading||reading.over);}
+function ready(){return follow&&!settle&&!helpOpen&&(!reading||reading.over);}
 function whenRead(a){if(ready())return a;return new Promise(function(res){gate=function(){res(a);};drawHint();});}
 function readCheck(){if(!ready())return;if(gate){var g=gate;gate=null;drawHint();g();}
 else if(RP&&RP.held&&!RP.paused&&replaying())replayNext();}
@@ -1293,11 +1295,17 @@ clearTimeout(settle);settle=0;if(reading)reading.end();readCheck();}
 function pageBy(n){var l=$("log");if(n<0)hand=Date.now();l.scrollTop+=n*Math.max(60,l.clientHeight-40);scrolled();}
 var hand=0,lastTop=0,folded=false;function readBack(){var l=$("log"),up=l.scrollTop<lastTop;lastTop=l.scrollTop;if(up&&asking&&!folded&&Date.now()-hand<800&&l.scrollHeight-l.scrollTop-l.clientHeight>24&&$("table").getAttribute("data-typing")!=="1")fold(true);}
 function fold(on){if(on===folded)return;folded=on;$("act").className=on?"fold":"";if(!on&&follow)toEnd();else follow=atEnd();lastTop=$("log").scrollTop;$("more").hidden=follow;}
+var helpOpen=false,helpLeft=0,back=null;function openHelp(){if(helpOpen)return;var say=$("say"),n=!$("table").hidden&&G?G.names.length:0;helpOpen=true;helpLeft=Math.max(0,readBy-Date.now());if(say&&say.blur)say.blur();$("rulesP").textContent=(n===6?[T.rulesText]:n===9?[T.rulesText9]:n===12?[T.rulesText12,T.rulesText9]:[T.rulesText,T.rulesText9,T.rulesText12])
+.map(function(t){return t.replace(/。(?=.)/g,"。\n· ").replace(/\. (?=[A-Z])/g,".\n· ");}).join("\n\n");$("rulesPage").hidden=false;$("rulesBox").scrollTop=0;PAGES.forEach(function(k){$(k).inert=true;});}
+function closeHelp(){if(!helpOpen)return;helpOpen=false;$("rulesPage").hidden=true;PAGES.forEach(function(k){$(k).inert=false;});if(follow&&!$("table").hidden){clearTimeout(settle);settle=setTimeout(function(){settle=0;readCheck();},Math.max(1200,helpLeft));}
+if(back){var b=back;back=null;b();}
+}
+function whenBack(){return helpOpen?new Promise(function(res){back=res;}):Promise.resolve();}
 function caughtUp(){follow=true;clearTimeout(settle);settle=0;if(reading)reading.end();toEnd();$("more").hidden=true;}
 function run(){if(running||!G||G.w.winner)return;if(dropped){dropped=null;clearAct();}
 running=true;turnNo++;drawBar();step();}
 function step(){if(!running)return;var d=WW.next(G.w);if(!d){finish();return;}
-var before=eye(),wasNight=G.w.phase==="night",skip=before.ghosts(d.kind),wasHidden=playing()&&!before.open,from=G.w.events.length,mine=turnNo;if(d.kind==="vote"&&lastKind!=="vote")WWS.play("vote");lastKind=d.kind;WWT.note("step "+d.kind+(d.seat!=null&&!(playing()&&G.w.phase==="night")?" seat "+(d.seat+1):""));live=WWAI.decide(G,d,env());live.then(whenRead).then(function(a){if(mine!==turnNo)return;live=null;var err=WW.act(G.w,a);if(err)throw new Error("illegal "+d.kind+": "+err);G.pend={};if(wasNight)sound();effects(from,wasNight);store();drawSeats();drawLog();drawBar();startReading(from);if(wasHidden&&reveal()&&!G.w.winner)$("hint").textContent=T.youOut;var pause=d.kind==="speak"||d.kind==="last"?700:350;if(wasNight&&eye().dawnWait())pause+=2500+Math.floor(Math.random()*3500);if(wasNight&&skip&&!G.w.winner)for(var k=0;k<skip;k++)pause+=2500+Math.floor(Math.random()*3500);return wait(pause).then(function(){if(mine===turnNo)step();});}).then(null,function(e){if(mine!==turnNo)return;var cur=live;live=null;thinking={};closeAsk();if(e&&e.code==="stopped"){running=false;drawBar();drawSeats();drawHint();return;}
+var before=eye(),wasNight=G.w.phase==="night",skip=before.ghosts(d.kind),wasHidden=playing()&&!before.open,from=G.w.events.length,mine=turnNo;if(d.kind==="vote"&&lastKind!=="vote")WWS.play("vote");lastKind=d.kind;WWT.note("step "+d.kind+(d.seat!=null&&!(playing()&&G.w.phase==="night")?" seat "+(d.seat+1):""));live=WWAI.decide(G,d,env());live.then(whenRead).then(function(a){if(mine!==turnNo)return;live=null;var err=WW.act(G.w,a);if(err)throw new Error("illegal "+d.kind+": "+err);G.pend={};if(wasNight)sound();effects(from,wasNight);store();drawSeats();drawLog();drawBar();startReading(from);if(wasHidden&&reveal()&&!G.w.winner)$("hint").textContent=T.youOut;var pause=d.kind==="speak"||d.kind==="last"?700:350;if(wasNight&&eye().dawnWait())pause+=2500+Math.floor(Math.random()*3500);if(wasNight&&skip&&!G.w.winner)for(var k=0;k<skip;k++)pause+=2500+Math.floor(Math.random()*3500);return wait(pause).then(whenBack).then(function(){if(mine===turnNo)step();});}).then(null,function(e){if(mine!==turnNo)return;var cur=live;live=null;thinking={};closeAsk();if(e&&e.code==="stopped"){running=false;drawBar();drawSeats();drawHint();return;}
 if(e&&e.code==="drop"){if(cur&&cur.stop)cur.stop();running=false;dropped={key:e.key,seat:e.seat,why:e.why,night:G.w.phase==="night",hid:eye().secretShot};store();drawBar();drawSeats();drawLog();drawHint();drawDrop();return;}
 WWT.error("step",(e&&e.message)||e,e&&e.stack);running=false;drawBar();$("hint").textContent=String((e&&e.message)||e);});}
 function pause(){running=false;turnNo++;reading=null;gate=null;if(live&&live.stop)live.stop();thinking={};closeAsk();drawBar();drawSeats();drawHint();}
@@ -1358,8 +1366,7 @@ cover=LoTitle.mount($("cover"),{layout:"card",menu:"buttons",art:WW_COVER,title:
 });}
 function pickMenu(act){PAD.sfx("tap");coverMsg="";if(act==="resume"){if(saved)start(saved);}
 else if(act==="play"||act==="watch")boards(act);else if(act==="setup"){if(PAD.ai&&PAD.ai.openSettings)PAD.ai.openSettings();}
-else if(act==="lines")screen("linesPage");else if(act==="rules"){rulesText();screen("rulesPage");}
-else if(act==="load")loadGame();else if(act==="show")shows();}
+else if(act==="lines")screen("linesPage");else if(act==="rules")openHelp();else if(act==="load")loadGame();else if(act==="show")shows();}
 var BOARDS=[6,9,12],boardMode="",boardSel=6,boardRow=0;function boards(mode){boardMode=mode;boardSel=SEATS;boardRow=0;$("seatsH").textContent=mode==="play"?T.mPlay:T.watchH;drawBoards();screen("seatsPage");}
 function drawBoards(){var box=$("boards");box.textContent="";function row(k,title,list,sel,name,sub,id,note,choose){box.appendChild(el("p","pickH"+(k===boardRow?" on":""),title));var r=el("div","lv");list.forEach(function(x){var b=btn("",id+x,x===sel?"primary":"",function(){boardRow=k;choose(x);drawBoards();});b.setAttribute("aria-pressed",x===sel?"true":"false");b.appendChild(el("b","",name(x)));b.appendChild(el("span","",sub(x)));r.appendChild(b);});box.appendChild(r);box.appendChild(el("p","line",note));}
 row(0,T.seatsH,BOARDS,boardSel,function(n){return T["board"+n];},function(n){return T["boardLen"+n];},"n",T["boardRoles"+boardSel],function(n){boardSel=n;});row(1,T.levelH,[0,1,2],LEVEL,function(k){return T.levels[k];},function(k){return T.levelLooks[k];},"lv",T.levelNotes[LEVEL],function(k){LEVEL=k;});var go=btn("","start","primary go",startBoard),ai=aiState==="ready";go.appendChild(el("b","",T.seatsGo));go.appendChild(el("span","",ai?fmt(T.goWith,{n:T["board"+boardSel],l:T.levels[LEVEL],t:T.costs[LEVEL][boardSel]}):T.setupNote));box.appendChild(go);}
@@ -1407,17 +1414,17 @@ return e;}
 function readMs(e){var n=(e.text||"").length+(G.minds.filter(function(m){return m.at===RP.at-1&&m.think;}).length?40:0);return Math.max(900,Math.min(6000,700+n*(LANG==="en"?45:140)));}
 function replayNext(){if(!RP||RP.paused||!replaying())return;RP.held=false;var e=null;while(RP.at<RP.r.events.length){e=replayStep();if(WWR.shown(e))break;}
 drawSeats();drawLog();drawBar();replayButtons();if(RP.at>=RP.r.events.length){replayEnd();return;}
-RP.timer=setTimeout(function(){if(ready())replayNext();else RP.held=true;},readMs(e));}
+readBy=Date.now()+readMs(e);RP.timer=setTimeout(function(){if(ready())replayNext();else RP.held=true;},readMs(e));}
 function replayEnd(){RP.paused=true;clearTimeout(RP.timer);G.post=RP.r.post;drawSeats();drawLog();drawBar();replayButtons();}
 function replayButtons(){var a=$("act");a.textContent="";a.setAttribute("data-open","replay");var row=el("div","row"),done=RP.at>=RP.r.events.length;if(!done){row.appendChild(btn(RP.paused?T.go:T.pause,"rp-pause","primary",function(){RP.paused=!RP.paused;if(RP.paused)clearTimeout(RP.timer);drawBar();replayButtons();if(!RP.paused)replayNext();}));row.appendChild(btn(T.nextLine,"rp-next","",function(){clearTimeout(RP.timer);var was=RP.paused;RP.paused=false;caughtUp();replayNext();if(RP.at<RP.r.events.length&&was){RP.paused=true;clearTimeout(RP.timer);drawBar();replayButtons();}
 }));row.appendChild(btn(T.toEnd,"rp-end","",function(){clearTimeout(RP.timer);while(RP.at<RP.r.events.length)replayStep();caughtUp();WWS.night(false);replayEnd();}));}else{row.appendChild(btn(T.replayAgain,"rp-again","primary",function(){replay(RP.r);}));row.appendChild(btn(T.menu,"rp-menu","",toMenu));}
 a.appendChild(row);}
-function rulesText(){$("rulesP").textContent=T.rulesText+"\n\n"+T.rulesText9+"\n\n"+T.rulesText12;}
-$("rulesH").textContent=T.rules;rulesText();$("rulesBack").textContent=T.back;$("linesH").textContent=T.linesBtn;$("linesBack").textContent=T.back;$("lineLabel").textContent=T.line;$("toSettings").textContent=T.toSettings;$("menuBtn").textContent=T.menu;$("bar").className="bar "+LANG;$("rulesBack").addEventListener("click",function(){screen("menu");});$("seatsBack").textContent=T.back;$("seatsBack").addEventListener("click",function(){screen("menu");});$("linesBack").addEventListener("click",function(){screen("menu");});$("toSettings").addEventListener("click",function(){if(PAD.ai&&PAD.ai.openSettings)PAD.ai.openSettings();});$("lineSel").addEventListener("change",function(){pick=$("lineSel").value;});$("run").addEventListener("click",function(){PAD.sfx("tap");if(G&&G.w.winner){start(newGame(G.mode||"watch"));return;}
+$("rulesH").textContent=T.rules;$("rulesBack").textContent=T.back;$("linesH").textContent=T.linesBtn;$("linesBack").textContent=T.back;$("lineLabel").textContent=T.line;$("toSettings").textContent=T.toSettings;$("menuBtn").textContent=T.menu;$("bar").className="bar "+LANG;$("rulesBack").addEventListener("click",closeHelp);$("seatsBack").textContent=T.back;$("seatsBack").addEventListener("click",function(){screen("menu");});$("linesBack").addEventListener("click",function(){screen("menu");});$("toSettings").addEventListener("click",function(){if(PAD.ai&&PAD.ai.openSettings)PAD.ai.openSettings();});$("lineSel").addEventListener("change",function(){pick=$("lineSel").value;});$("run").addEventListener("click",function(){PAD.sfx("tap");if(G&&G.w.winner){start(newGame(G.mode||"watch"));return;}
 if(running)pause();else run();});$("thinkBtn").addEventListener("click",function(){showThink=!showThink;drawBar();drawLog();});$("soundBtn").addEventListener("click",function(){WWS.set(!WWS.on());try{PAD.save("sound",{on:WWS.on()});}catch(e){}drawBar();});PAD.load("seats").then(function(v){if(v&&BOARDS.indexOf(v.n)>=0)SEATS=v.n;if(v&&T.levels[v.level])LEVEL=v.level;},function(){});PAD.load("sound").then(function(v){if(v&&v.on===false){WWS.set(false);drawBar();}},function(){});$("menuBtn").addEventListener("click",toMenu);$("log").addEventListener("click",readOn);$("hint").addEventListener("click",readOn);$("log").addEventListener("scroll",scrolled);["touchstart","touchmove","wheel"].forEach(function(k){$("log").addEventListener(k,function(){hand=Date.now();},{passive:true});});$("more").addEventListener("click",function(){PAD.sfx("tap");pageBy(1);});$("more").setAttribute("aria-label",T.readDown);window.addEventListener("resize",function(){if(follow)toEnd();});$("exportBtn").textContent=T.exportBtn;$("shareBtn").textContent=T.shareBtn;$("shareBtn").addEventListener("click",function(){PAD.sfx("tap");startPick();});$("pickOk").textContent=T.pickOk;$("pickNo").textContent=T.back;$("pickOk").addEventListener("click",function(){PAD.sfx("tap");sharePicture();});$("pickNo").addEventListener("click",function(){PAD.sfx("tap");endPick();});$("exportBtn").addEventListener("click",function(){PAD.sfx("tap");exportGame();});document.addEventListener("visibilitychange",function(){if(!document.hidden)return;store();if(running)pause();if(replaying()&&RP&&!RP.paused){RP.paused=true;clearTimeout(RP.timer);drawBar();replayButtons();}
-});PAD.on("press",function(b){if(cover&&!$("menu").hidden)cover.press(b);else if(!$("seatsPage").hidden)boardKey(b);else if(picking){if(b==="up")movePick(-1);else if(b==="down")movePick(1);else if(b==="a")sharePicture();else if(b==="b")endPick();}
+});PAD.on("help",openHelp);PAD.on("press",function(b){if(helpOpen){if(b==="b")closeHelp();else if(b==="up"||b==="down")$("rulesBox").scrollTop+=(b==="up"?-1:1)*120;}
+else if(cover&&!$("menu").hidden)cover.press(b);else if(!$("seatsPage").hidden)boardKey(b);else if(picking){if(b==="up")movePick(-1);else if(b==="down")movePick(1);else if(b==="a")sharePicture();else if(b==="b")endPick();}
 else if(!$("table").hidden&&!(document.activeElement&&document.activeElement.id==="say")){if(b==="up")pageBy(-1);else if(b==="down")pageBy(1);else if(b==="a")readOn();}
-});PAD.on("back",function(){if(picking)endPick();else if(!$("table").hidden)toMenu();else if(!$("rulesPage").hidden||!$("linesPage").hidden||!$("seatsPage").hidden)screen("menu");else PAD.exit();});PAD.load("game").then(function(g){if(g&&g.v===1&&g.lang===LANG&&g.w&&!g.w.winner)saved=g;refresh();},function(){refresh();});screen("menu");})();
+});PAD.on("back",function(){if(helpOpen)closeHelp();else if(picking)endPick();else if(!$("table").hidden)toMenu();else if(!$("linesPage").hidden||!$("seatsPage").hidden)screen("menu");else PAD.exit();});PAD.load("game").then(function(g){if(g&&g.v===1&&g.lang===LANG&&g.w&&!g.w.winner)saved=g;refresh();},function(){refresh();});screen("menu");})();
 </script>
 </body>
 </html>
