@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>小人对打</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#a3ad7e;color:#1f2a14;font-family:monospace}
+body{display:flex;flex-direction:column}
+header{flex:none;padding:8px 12px 4px}
+h1{font-size:18px;margin:0 0 3px}
+#status{font-size:14px;line-height:1.25;min-height:18px;color:#4a5a32;overflow-wrap:anywhere}
+#ring{flex:none;display:flex;gap:8px;padding:4px 12px}
+.side{flex:1;border:2px solid #1f2a14;padding:6px;min-width:0}
+.side h2{font-size:16px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side .who{font-size:12px;color:#4a5a32;margin:2px 0 4px}
+.bar{height:10px;border:2px solid #1f2a14;background:#a3ad7e}
+.bar i{display:block;height:100%;background:#1f2a14}
+.side .move{font-size:14px;min-height:18px;margin-top:4px}
+main{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 12px 8px}
+#log p{margin:0 0 6px;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+#log p small{color:#4a5a32}
+footer{flex:none;display:flex;gap:8px;padding:6px 12px 8px}
+button{flex:1;font:inherit;font-size:16px;color:#1f2a14;background:#a3ad7e;border:2px solid #1f2a14;min-height:44px;touch-action:manipulation;cursor:pointer}
+button.primary{background:#1f2a14;color:#a3ad7e}
+button:disabled{color:#4a5a32;background:#a3ad7e}
+</style>
+</head>
+<body>
+<header><h1 id="title"></h1><div id="status"></div></header>
+<div id="ring">
+  <div class="side" id="s0"><h2></h2><div class="who"></div><div class="bar"><i></i></div><div class="move"></div></div>
+  <div class="side" id="s1"><h2></h2><div class="who"></div><div class="bar"><i></i></div><div class="move"></div></div>
+</div>
+<main><div id="log"></div></main>
+<footer><button id="go" class="primary" type="button"></button><button id="stop" type="button" disabled></button></footer>
+<script data-lo-agents="0.2.0">
+/* lo-agents.js 0.2.0: the harness kit for Lo-PDA apps whose characters are played by AI. MIT License. See sdk/LO-AGENTS.md.
+ *
+ * The rule it is built around: the model proposes, the app's engine decides. Every turn an agent is asked one question
+ * with the legal answers spelled out, its JSON is checked by the app's own validate(), a wrong answer is sent back once
+ * with the reason, and when that fails too (or the line is down, or the budget is spent) the app's own rule-based move is
+ * used, so a game never stalls and never breaks its rules. Nothing here draws or stores anything.
+ *
+ *   LoAgents.ask(o)        one turn of one agent -> Promise of {value, via: "ai" | "fallback", why?, text, usage}
+ *   LoAgents.prompt(p)     the messages for a turn, in the order that keeps the provider's prompt cache warm
+ *   LoAgents.memory(state, o)  one agent's conversation for a whole game: only ever added to, folded when it grows long
+ *   LoAgents.quote(s, n)   outside text (a player's words, a name) made safe to put inside a prompt
+ *   LoAgents.checkLine(s, rules)  a spoken line checked: length, banned words, one line, no emoji
+ *   LoAgents.status()      Promise of the PAD.ai state ("none" when the runtime has no PAD.ai)
+ *   LoAgents.recorder(chat)    a chat that records every answer, for a replay of the game that costs nothing
+ *   LoAgents.replay(tape)  a chat that answers from such a recording, in order
+ *   LoAgents.fake(fn)      a chat from a plain function (tests, sdk/dev.html, a demo with no key)
+ *
+ * A "chat" is a function with PAD.ai.chat's shape: chat({messages, max, json, game, who, onText}) -> a Promise of
+ * {text, json?, usage} with .stop(), rejecting with err.code. ask() uses PAD.ai.chat unless o.chat is given.
+ */
+var LoAgents=(function(){"use strict";var VERSION="0.2.0";var GIVE_UP=["off","nokey","denied","over","big","bad","key","credit","http","server","offline","timeout","empty","busy","rate"];function padChat(){return typeof PAD!=="undefined"&&PAD&&PAD.ai?PAD.ai.chat:null;}
+function err(code){var e=new Error(code);e.code=code;return e;}
+function ask(o){var chat=o.chat||padChat(),msgs=o.messages.slice(),tries=0,retries=o.retries==null?1:o.retries;var timeout=o.timeout||0,current=null,timer=null;var spent={"in":0,out:0};function add(u){if(u){spent["in"]+=u["in"]||0;spent.out+=u.out||0;}}
+function fall(why,text){var v;try{v=o.fallback(why);}catch(e){return Promise.reject(e);}
+return{value:v,via:"fallback",why:why,text:text||"",usage:spent,tries:tries};}
+var outer=new Promise(function(resolve,reject){function once(){if(!chat){resolve(fall("none"));return;}
+tries++;var req={messages:msgs,max:o.max||300,json:true};if(o.game)req.game=o.game;if(o.who)req.who=o.who;if(o.line)req.line=o.line;if(o.quick!==false)req.quick=true;if(typeof o.temperature==="number")req.temperature=o.temperature;if(o.onText)req.onText=o.onText;if(o.onRetry)req.onRetry=o.onRetry;var timedOut=false;current=chat(req);clearTimeout(timer);if(timeout)timer=setTimeout(function(){timedOut=true;if(current&&current.stop)current.stop();},timeout);current.then(function(r){clearTimeout(timer);add(r.usage);var got=o.validate?o.validate(r.json):{value:r.json};if(got&&!got.error){resolve({value:got.value,via:"ai",text:r.text,usage:spent,tries:tries});return;}
+again((got&&got.error)||"invalid",r.text);},function(e){clearTimeout(timer);var code=timedOut?"timeout":(e&&e.code)||"offline";if(e&&e.usage)add(e.usage);if(code==="stopped"&&!timedOut){reject(err("stopped"));return;}
+if(code==="badjson"){again("Answer with one JSON object only.",e.text);return;}
+var f=fall(code);if(f&&e&&e.tries)f.sent=e.tries;resolve(f);});}
+function again(why,text){if(tries>retries){resolve(fall("invalid",text));return;}
+msgs=msgs.concat([{role:"assistant",content:String(text||"").slice(0,2000)},{role:"user",content:"That answer cannot be used: "+why+" Answer again with only the JSON object."}]);once();}
+once();});outer.stop=function(){clearTimeout(timer);if(current&&current.stop)current.stop();};return outer;}
+function prompt(p){var sys=[p.rules,p.persona].filter(Boolean).join("\n\n");var log=Array.isArray(p.log)?p.log.join("\n"):(p.log||"");var parts=[];if(log)parts.push("WHAT HAPPENED SO FAR:\n"+log);if(p.secret)parts.push("ONLY YOU KNOW:\n"+p.secret);if(p.memo)parts.push("YOUR OWN NOTES:\n"+p.memo);parts.push("NOW:\n"+p.question);if(p.answer)parts.push("ANSWER WITH ONE JSON OBJECT, NOTHING ELSE:\n"+p.answer);return[{role:"system",content:sys},{role:"user",content:parts.join("\n\n")}];}
+function quote(s,n){s=String(s==null?"":s).replace(/[\u0000-\u001f\u007f]+/g," ").replace(/\s+/g," ").trim();if(s.length>(n||80))s=s.slice(0,n||80)+"…";return"「"+s.replace(/[「」]/g,"\"")+"」";}
+function checkLine(s,rules){rules=rules||{};if(typeof s!=="string")return"the line must be text";var t=s.trim();if(t.length<(rules.min||1))return"the line is empty";if(rules.max&&t.length>rules.max)return"the line is longer than "+rules.max+" characters";if(/[\r\n]/.test(t))return"the line must be one line";for(var i=0;i<t.length;i++){var c=t.charCodeAt(i);if(c>=0xd800&&c<=0xdbff)return"no emoji";}
+var low=t.toLowerCase(),banned=rules.banned||[];for(var j=0;j<banned.length;j++){if(banned[j]&&low.indexOf(String(banned[j]).toLowerCase())>=0)return"the line must not contain \""+banned[j]+"\"";}
+return null;}
+function status(){if(typeof PAD==="undefined"||!PAD||!PAD.ai)return Promise.resolve({state:"none",left:{day:0,month:0}});return PAD.ai.status().then(null,function(e){return{state:(e&&e.code)||"denied",left:{day:0,month:0}};});}
+function memory(state,o){var foldAt=o.foldAt||14000,maxMsgs=o.maxMsgs||56,keepChars=o.keepChars||600;if(!Array.isArray(state.msgs))state.msgs=[];if(typeof state.at!=="number")state.at=0;if(typeof state.recapTo!=="number")state.recapTo=0;if(!Array.isArray(state.meta)||state.meta.length*2!==state.msgs.length){state.meta=[];for(var k=0;k<state.msgs.length;k+=2)state.meta.push({round:-1,from:state.recapTo});}
+function size(){var n=0;for(var k=0;k<state.msgs.length;k++)n+=state.msgs[k].content.length;return n;}
+function fold(round){var keep=0;while(keep<state.meta.length&&state.meta[keep].round<round-1)keep++;while((state.meta.length-keep)*2+2>maxMsgs)keep++;if(!keep)return;state.recapTo=keep<state.meta.length?state.meta[keep].from:state.at;state.msgs.splice(0,keep*2);state.meta.splice(0,keep);}
+function system(){var s=o.system(),r=state.recapTo&&o.recap?o.recap(state.recapTo):"";return r?s+"\n\n"+r:s;}
+function turn(t){var from=state.at,now=t.now,ev=o.events?o.events(from,now)||[]:[];var head=ev.length?"SINCE YOUR LAST TURN:\n"+ev.join("\n")+"\n\n":"";var user=head+"NOW: "+t.question+(t.answer?"\n\nANSWER WITH ONE JSON OBJECT, NOTHING ELSE:\n"+t.answer:"");var kept=head+"NOW: "+(t.tag||t.question);if(size()>foldAt||state.msgs.length+2>maxMsgs)fold(t.round||0);var msgs=[{role:"system",content:system()}].concat(state.msgs.map(function(m){return{role:m.role,content:m.content};}),[{role:"user",content:user}]);return{messages:msgs,keep:function(r){if(!r||r.via!=="ai")return;state.msgs.push({role:"user",content:kept},{role:"assistant",content:String(r.text||"").trim().slice(0,keepChars)});state.meta.push({round:t.round||0,from:from});state.at=now;}};}
+return{turn:turn,state:state,size:size};}
+function recorder(chat){var tape=[];var rec=function(req){var p=chat(req);var out=p.then(function(r){tape.push({text:r.text,json:r.json||null});return r;},function(e){if(e&&e.code==="badjson")tape.push({text:e.text||"",json:null});throw e;});out.stop=p.stop;return out;};rec.tape=tape;return rec;}
+function replay(tape){var i=0;return fake(function(){var t=tape[i++];if(!t)throw err("empty");return t.json?JSON.stringify(t.json):t.text;});}
+function fake(fn){return function(req){var stop=null;var p=new Promise(function(resolve,reject){stop=function(){reject(err("stopped"));};Promise.resolve().then(function(){return fn(req);}).then(function(text){text=String(text);if(req.onText)req.onText(text,text);var r={text:text,usage:{"in":0,out:0,cached:0,est:true}};if(req.json){var j=firstJson(text);if(!j){var e=err("badjson");e.text=text;reject(e);return;}
+r.json=j;}
+resolve(r);},reject);});p.stop=function(){if(stop)stop();};return p;};}
+function firstJson(text){var start=text.indexOf("{");while(start>=0){var depth=0,inStr=false,esc=false;for(var i=start;i<text.length;i++){var c=text.charAt(i);if(inStr){if(esc)esc=false;else if(c==="\\")esc=true;else if(c==="\"")inStr=false;continue;}
+if(c==="\"")inStr=true;else if(c==="{")depth++;else if(c==="}"&&--depth===0){try{var v=JSON.parse(text.slice(start,i+1));if(v&&typeof v==="object"&&!Array.isArray(v))return v;}catch(e){}
+break;}
+}
+start=text.indexOf("{",start+1);}
+return null;}
+return{VERSION:VERSION,GIVE_UP:GIVE_UP,ask:ask,prompt:prompt,memory:memory,quote:quote,checkLine:checkLine,status:status,recorder:recorder,replay:replay,fake:fake,firstJson:firstJson};})();if(typeof window!=="undefined")window.LoAgents=LoAgents;
+</script>
+<script>
+/*
+ * AI Duel (MIT): the smoke test of sdk/lo-agents.js. Two fighters pick a move at the same time each round; the engine,
+ * not the model, works out what happens. Both are asked in parallel, and the next round's question goes out as soon as
+ * a round is judged, while its result is still being shown, so the wait mostly hides behind the show. A fighter whose
+ * answer is late, wrong twice or missing gets a move from the rule bot, marked as such. With no AI line both are bots.
+ */
+(function () {
+  var MOVES = ['strike', 'heavy', 'guard', 'rest'];
+  var TXT = {
+    zh: { title: '小人对打', go: '开打', again: '再来一局', stop: '停下', ready: '两个 AI 小人，同时出招。',
+      bots: '没有 AI 线路：两边都是规则 bot。', round: '第 {n} 回合', think: '都在想…', win: '{name} 赢了！', draw: '同归于尽。',
+      cost: '这一局：{calls} 次 AI，{tok} token。', bot: '（规则 bot）', ai: 'AI',
+      move: { strike: '出拳', heavy: '重击', guard: '防守', rest: '喘口气' }, stopped: '停了。' },
+    en: { title: 'AI Duel', go: 'Fight', again: 'Again', stop: 'Stop', ready: 'Two AI fighters, moves at once.',
+      bots: 'No AI line: both sides are rule bots.', round: 'Round {n}', think: 'Both thinking…', win: '{name} wins!', draw: 'Both down.',
+      cost: 'This fight: {calls} AI calls, {tok} tokens.', bot: '(rule bot)', ai: 'AI',
+      move: { strike: 'strike', heavy: 'heavy', guard: 'guard', rest: 'rest' }, stopped: 'Stopped.' }
+  };
+  var LANG = PAD.lang === 'en' ? 'en' : 'zh', T = TXT[LANG];
+  var NAMES = { zh: ['阿铁', '小钉', '老棉', '豆芽', '大锤', '闪闪'], en: ['Rivet', 'Pip', 'Moss', 'Sprout', 'Brick', 'Flick'] };
+  var STYLES = [
+    'bold and loud, loves heavy blows, mocks the other side',
+    'careful and dry, guards a lot, short sentences',
+    'dramatic, narrates every move like a stage play',
+    'stubborn, never admits a hit hurt'
+  ];
+  var $ = function (id) { return document.getElementById(id); };
+  var fmt = function (s, v) { return s.replace(/\{(\w+)\}/g, function (m, k) { return v[k] != null ? v[k] : ''; }); };
+  var F = [], round = 0, game = '', running = false, pending = null, aiOn = false;
+
+  function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function newFighters() {
+    var names = NAMES[LANG].slice(), styles = STYLES.slice();
+    F = [0, 1].map(function () {
+      var n = names.splice(Math.floor(Math.random() * names.length), 1)[0];
+      var s = styles.splice(Math.floor(Math.random() * styles.length), 1)[0];
+      return { name: n, style: s, hp: 10, last: '' };
+    });
+  }
+  /* the engine: what two moves do to each other */
+  function judge(a, b) {
+    function hit(m, other) {
+      var d = m === 'strike' ? 2 : m === 'heavy' ? 3 : 0;
+      if (other === 'guard') d = m === 'heavy' ? 1 : 0;
+      return d;
+    }
+    var out = [hit(b, a), hit(a, b)];
+    if (a === 'rest') out[0] -= 1;
+    if (b === 'rest') out[1] -= 1;
+    return out;   /* damage taken by fighter 0 and 1; negative heals */
+  }
+  function bot(me, them) {
+    if (me.hp <= 3 && Math.random() < 0.6) return pick(['guard', 'rest']);
+    return pick(['strike', 'strike', 'heavy', 'guard']);
+  }
+  function ask(i) {
+    var me = F[i], them = F[1 - i];
+    var rules = 'You fight a turn-based duel. Each round both fighters choose a move at the same time. ' +
+      'strike: 2 damage. heavy: 3 damage. guard: blocks strike fully and heavy down to 1. rest: heal 1 but take hits in full. ' +
+      'HP starts at 10; at 0 you lose. Reply in ' + (LANG === 'en' ? 'English' : 'Chinese') + '.';
+    var log = F.length && round > 1 ? ['Last round: you ' + me.last + ', they ' + them.last + '.'] : [];
+    return LoAgents.ask({
+      messages: LoAgents.prompt({ rules: rules, persona: 'Your name is ' + me.name + '. Your style: ' + me.style + '.',
+        log: log, secret: 'Your HP ' + me.hp + ', their HP ' + them.hp + '. Round ' + round + '.',
+        question: 'Choose your move and say one short line (at most 20 characters) to the other fighter.',
+        answer: '{"move": "strike" | "heavy" | "guard" | "rest", "line": "..."}' }),
+      game: game, who: 'f' + i, max: 120, timeout: 15000,
+      validate: function (j) {
+        if (!j || MOVES.indexOf(j.move) < 0) return { error: 'move must be one of strike, heavy, guard, rest.' };
+        var bad = LoAgents.checkLine(String(j.line || ''), { max: 24 });
+        return bad ? { error: bad + '.' } : { value: { move: j.move, line: j.line.trim() } };
+      },
+      fallback: function () { return { move: bot(me, them), line: '' }; }
+    });
+  }
+  function askBoth() {
+    if (!aiOn) return Promise.resolve([0, 1].map(function (i) { return { value: { move: bot(F[i], F[1 - i]), line: '' }, via: 'fallback' }; }));
+    var a = ask(0), b = ask(1);
+    var p = Promise.all([a, b]);
+    p.stop = function () { a.stop(); b.stop(); };
+    return p;
+  }
+  function paint() {
+    F.forEach(function (f, i) {
+      var s = $('s' + i);
+      s.querySelector('h2').textContent = f.name;
+      s.querySelector('.who').textContent = (aiOn ? T.ai : T.bot) + ' · HP ' + f.hp;
+      s.querySelector('i').style.width = Math.max(0, f.hp) * 10 + '%';
+    });
+  }
+  function say(html) { var p = document.createElement('p'); p.textContent = html; $('log').appendChild(p); p.scrollIntoView({ block: 'end' }); return p; }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  function fight() {
+    if (running) return;
+    running = true; round = 0; game = 'd' + Date.now().toString(36);
+    $('log').textContent = ''; $('go').disabled = true; $('stop').disabled = false;
+    newFighters(); paint();
+    LoAgents.status().then(function (s) {
+      aiOn = s.state === 'ready';
+      $('status').textContent = aiOn ? T.ready : T.bots;
+      paint();
+      round = 1;
+      pending = askBoth();
+      return loop();
+    });
+  }
+  function loop() {
+    if (!running) return null;
+    $('status').textContent = fmt(T.round, { n: round }) + ' · ' + T.think;
+    return pending.then(function (r) {
+      if (!running) return null;
+      var m = [r[0].value.move, r[1].value.move], d = judge(m[0], m[1]);
+      F.forEach(function (f, i) {
+        f.hp = Math.min(10, f.hp - d[i]); f.last = m[i];
+        $('s' + i).querySelector('.move').textContent = T.move[m[i]];
+        var line = r[i].value.line;
+        var p = say(f.name + '：' + T.move[m[i]] + (line ? '「' + line + '」' : ''));
+        if (r[i].via !== 'ai' && aiOn) { var sm = document.createElement('small'); sm.textContent = ' ' + T.bot; p.appendChild(sm); }
+      });
+      paint();
+      var over = F[0].hp <= 0 || F[1].hp <= 0 || round >= 20;
+      /* the next question goes out now, while this round's result is on screen */
+      if (!over) { round++; pending = askBoth(); }
+      return wait(1200).then(function () { return over ? end() : loop(); });
+    }, function () { finish(T.stopped); });
+  }
+  function end() {
+    var a = F[0].hp, b = F[1].hp;
+    var text = a <= 0 && b <= 0 ? T.draw : fmt(T.win, { name: a >= b ? F[0].name : F[1].name });
+    if (aiOn && PAD.ai) {
+      PAD.ai.endGame(game);
+      PAD.ai.usage(game).then(function (u) { say(fmt(T.cost, { calls: u.calls, tok: u.in + u.out })); }, function () {});
+    }
+    finish(text);
+  }
+  function finish(text) {
+    running = false; $('status').textContent = text;
+    $('go').disabled = false; $('go').textContent = T.again; $('stop').disabled = true;
+  }
+  $('title').textContent = T.title; $('go').textContent = T.go; $('stop').textContent = T.stop; $('status').textContent = T.ready;
+  $('go').addEventListener('click', fight);
+  $('stop').addEventListener('click', function () { running = false; if (pending && pending.stop) pending.stop(); finish(T.stopped); });
+})();
+</script>
+</body>
+</html>
