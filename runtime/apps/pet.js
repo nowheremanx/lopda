@@ -971,6 +971,18 @@ function aiAvailable(){
   var ai=LP.ai;
   return !!(ai && typeof ai.on==="function" && ai.on("pet") && typeof ai.ask==="function");
 }
+/* The request carries what the player told it, so the player reads that first and picks the line (apps/aipick.js,
+   decisions.md section 155). The sheet opens by itself once, over the room, when there is a line that could carry it;
+   until it is answered the pet goes out as it does without AI. */
+function openAiPick(auto){
+  if(!LP.aiPick || !LP.ai || !LP.ai.sheet) return;
+  LP.aiPick.open("pet",{auto:!!auto, back:openPet, done:function(){ P.panelKey=""; render(); }});
+}
+function maybeAskAi(){
+  if(P.sub || P.restoring || P.nostore || P.readFailed || !isOpen() || !P.save || isEgg() || !P.save.name || P.save.travel) return;
+  if(!LP.aiPick || LP.aiPick.isOpen() || !LP.ai || !LP.ai.unseen || !LP.ai.unseen("pet")) return;
+  openAiPick(true);
+}
 function stopAiJob(){
   var job=P.aiJob;
   P.aiJob=null;
@@ -2213,7 +2225,7 @@ function back(){
     P.confirmStage=0; P.panelKey=""; beep("tap"); renderKeys(); render(); return;
   }
   if(P.sub==="book" || P.sub==="look" || P.sub==="box" || P.sub==="say"){
-    /* pages of START's four-row menu are one level down: B returns to that menu with the cursor on its own row */
+    /* pages of START's menu are one level down: B returns to that menu with the cursor on its own row */
     var backId=P.sub, menuIdx=0, mi=menuItems();
     for(var m=0;m<mi.length;m++) if(mi[m].id===backId){ menuIdx=m; break; }
     if(backId==="say"){ var inp=$("pet-say-input"); if(inp && inp.blur) inp.blur(); P.sayValue=""; P.sayMsg=""; }
@@ -2231,12 +2243,14 @@ function back(){
 }
 /* START opens the small menu over the room: how it is, and its keepsakes. Nothing takes you anywhere. */
 function menuItems(){
+  /* which AI line, and the way to change or stop it: only for a player who has one */
+  var ai=LP.ai && LP.ai.state && LP.ai.state("pet")!=="none";
   return [
     {id:"book", enabled:true},
     {id:"look", enabled:true},
     {id:"box", enabled:true},
     {id:"say", enabled:true}
-  ];
+  ].concat(ai ? [{id:"ai", enabled:true, value:LP.ai.word("pet")}] : []);
 }
 function openMenu(){
   if(P.sub || !P.save || isEgg()) return;
@@ -2250,6 +2264,7 @@ function chooseMenuItem(i){
   else if(item.id==="look") openLook();
   else if(item.id==="box") openBox();
   else if(item.id==="say") openSay();
+  else if(item.id==="ai"){ beep("tap"); openAiPick(); }
 }
 
 /* ---------- the day's pick: the word card, opened in the room ---------- */
@@ -2741,7 +2756,7 @@ function boxes(n){
 function panelKey(){
   /* a panel with a field is rebuilt only for its own reasons: a new field under the finger closes the keyboard */
   if(P.sub==="name") return ["name",P.naming&&P.naming.confirm?1:0,I18N.lang].join("|");
-  if(P.sub==="say") return ["say",P.sayMsg,aiAvailable()?1:0,I18N.lang].join("|");
+  if(P.sub==="say") return ["say",P.sayMsg,aiAvailable()?LP.ai.word?LP.ai.word("pet"):1:0,I18N.lang].join("|");
   var s=P.save||{}, st=gameState();
   var shelvesKey=s.shelves?String(s.shelves.sill||"")+"/"+String(s.shelves.low||""):"";
   return [P.sub,P.foodSel,P.boxPage,P.menuSel,P.confirmStage,I18N.lang,P.souv.length,P.boxSel,P.boxItem||"",activePick()?activePick().kind:"",
@@ -2751,13 +2766,14 @@ function panelKey(){
     P.wordWord,P.wordMeaning,P.wordBusy,
     P.boxSlot,P.shelfMsg,P.boxBack,P.bookSel,P.bookId||"",P.sayMsg,
     s.shelf||"",shelvesKey,s.taught?s.taught.length:0,s.notes?s.notes.length:0,s.likes?s.likes.known?1:0:0,
-    P.foodCacheKey,
+    P.foodCacheKey,LP.ai && LP.ai.word ? LP.ai.word("pet") : "",
     s.stage,s.name,s.hunger,s.joy,s.opened,s.born,s.close,s.travel,s.light].join("|");
 }
 var MENU_ICON_GRIDS={
   book:["................",".kkkkkkkkkkkk...",".kppppppppppk...",".kpkkkkkkkppk...",".kppppppppppk...",".kpkkkkkkpppk...",".kppppppppppk...",".kpkkkkkkkppk...",".kppppppppppk...",".kpkkkkpppppk...",".kppppppppppk...","..kkkkkkkkkkkk..","................","................","................","................"],
   look:["................","......kk........","....kkkkkkkk....","..kkmmmmmmmmkk..","..kmmmmmmmmmmk..",".kmkmmmmmmkmk...",".kmmmmmmmmmmmmk.",".kmmmmkmmkmmmmk.","..kmmmmmmmmmmk..","..kmmmmmmmmmmk..","...kkkkkkkkkk...","................","................","................","................","................"],
   box:["................","....kkkkkkkk....","...kppppppppk...","..kkddddddddkk..",".kkkkkkkkkkkkkk.",".kmmmmmddmmmmmk.",".kmmmmmddmmmmmk.",".kddddddddddddk.",".kmmmmmddmmmmmk.",".kmmmmmddmmmmmk.","..kkkkkkkkkkkk..","................","................","................","................","................"],
+  ai:["................","......kkkk......","....kk....kk....","...k........k...","......kkkk......",".....k....k.....","................",".......kk.......",".......kk.......","................","..kkkkkkkkkkkk..","..kppppppppppk..","..kpkpkppppkpk..","..kppppppppppk..","..kkkkkkkkkkkk..","................"],
   say:["................","..kkkkkkkkkkkk..",".kppppppppppppk.",".kpkkkkkkkkpppk.",".kppppppppppppk.",".kpkkkkkkpppppk.",".kppppppppppppk.","..kkkkkkkkkkkk..","....kpkkkk......",".....k..........","................","................","................","................","................","................"]
 };
 function smallIconCanvas(grid,cls){
@@ -2766,9 +2782,11 @@ function smallIconCanvas(grid,cls){
   return cv;
 }
 function buildMenu(panel){
-  panel.className="pet-panel pet-menupanel";
-  panel.appendChild(el("p","pet-ptitle",tr("pet.menu.title")));
   var items=menuItems();
+  /* the shortest screen has room for five rows of 44 px and nothing else */
+  var h=panel.clientHeight;
+  panel.className="pet-panel pet-menupanel"+(h && h<290 ? " tight" : "");
+  if(!h || h>=262 || items.length<5) panel.appendChild(el("p","pet-ptitle",tr("pet.menu.title")));
   items.forEach(function(it,i){
     var b=el("button","pet-menu"+(i===P.menuSel?" on":"")+(it.enabled?"":" dim"));
     b.type="button";
@@ -2776,11 +2794,11 @@ function buildMenu(panel){
     b.setAttribute("aria-disabled",it.enabled?"false":"true");
     b.appendChild(smallIconCanvas(MENU_ICON_GRIDS[it.id]||MENU_ICON_GRIDS.box));
     b.appendChild(el("span","pet-mlabel",it.label || tr("pet.menu."+it.id)));
+    if(it.value) b.appendChild(el("span","pet-mvalue",it.value));
     if(it.id==="book" && unreadBookCount()>0) b.appendChild(el("i","pet-dot"));
     b.onclick=function(){ if(!it.enabled) return; P.menuSel=i; chooseMenuItem(i); };
     panel.appendChild(b);
   });
-  panel.appendChild(el("p","pet-phint",P.save && aiAvailable() ? tr("pet.menu.aiOn") : tr("pet.menu.hint2")));
 }
 function buildFood(panel){
   panel.className="pet-panel pet-foodpanel";
@@ -3037,8 +3055,10 @@ function buildSay(panel){
   var b=el("button","btn pet-saybtn",tr("pet.say.save"));
   b.type="button"; b.id="pet-say-save"; b.onclick=function(){ saveTaughtFromInput(); };
   panel.appendChild(b);
-  /* these words leave the phone with the day's request: said here, where they are typed, not only in Settings */
-  panel.appendChild(el("p","pet-saynote",tr(aiAvailable() ? "pet.say.aiOn" : "pet.say.aiOff")));
+  /* these words leave the phone with the day's request: whether, and to whom, is said here, where they are typed */
+  var to=el("button","pet-saynote",aiAvailable() ? tr("pet.say.aiOn",{line:LP.ai.line ? LP.ai.line("pet").name : "AI"}) : tr("pet.say.aiOff"));
+  to.type="button"; to.id="pet-say-ai"; to.onclick=function(){ beep("tap"); openAiPick(); };
+  panel.appendChild(to);
   panel.appendChild(el("p","pet-phint",P.sayMsg || tr("pet.say.hint")));
 }
 /* Export one souvenir and its note as a four-tone keepsake card PNG through the runtime's download sheet.
@@ -3311,6 +3331,7 @@ function startHold(){
 function clearHold(){ if(P.hold){ clearTimeout(P.hold); P.hold=0; } }
 
 function selectKey(){
+  if(P.sub==="say") return {label:tr("pet.menu.ai"),fn:function(){ beep("tap"); openAiPick(); }};
   if(P.sub==="look" && P.save && (P.save.taught||[]).length) return {label:tr("pet.look.forget"),fn:forgetLastTaught};
   if(P.sub==="book" && P.bookId && (bookLinkedNote()||{}).kind==="taught") return {label:tr("pet.look.forget"),fn:forgetOpenNote};
   if(P.sub==="box" && P.boxItem) return {label:tr("pet.shelf.card"),fn:exportSouvCard};
@@ -3344,6 +3365,7 @@ function startTimer(){
 function stopTimer(){ if(P.anim){ clearInterval(P.anim); P.anim=0; } }
 function tick(){
   if(!isOpen() || document.hidden) return;
+  maybeAskAi();
   if(P.sub==="game"){ render(); return; }      /* the play pack's own 20 fps tick is the only clock it needs */
   P.frame=1-P.frame;
   if(inBedSleep()) P.flash=null;               /* nothing flashes while it is asleep */
@@ -3852,7 +3874,11 @@ if(LP.addLeaveGuard) LP.addLeaveGuard(function(key){
 LP.builtin({
   id:"pet", label:"app.pet", icon:icon, view:"pet", quick:true,
   open:openPet, enter:enter, leave:leave, tag:tag, lang:lang,
-  ready:loadStorage, nostore:function(){
+  ready:function(){
+    /* a yes taken back while the day's request is out ends it: the outing goes on with the built-in finds */
+    if(LP.ai && LP.ai.watch) LP.ai.watch(function(){ if(P.aiJob && !P.aiJob.done && !aiAvailable()) stopAiJob(); if(isOpen()) render(); });
+    loadStorage();
+  }, nostore:function(){
     P.nostore=true; P.readFailed=true; P.loaded=true; P.readTried=true;
     LP.setStatus("status.unsaved");
     if(isOpen()){ ensurePet(); render(); }

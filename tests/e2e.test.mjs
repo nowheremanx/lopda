@@ -5764,11 +5764,11 @@ test("pet: one AI souvenir a day, valid or silently built-in, never a note, date
   assert.equal(afterBad.sort((a, b) => b.at - a.at)[0].ai, false, "invalid JSON falls back silently");
   assert.equal(await p.evaluate(() => window.__aiCalls.length), 2, "the bad day made its one call plus one retry");
 
-  /* the one line Settings shows under ai.note */
+  /* the small print in Settings: the two programs that send the player's own words are picked for one by one (section 155) */
   await goHome(p);
   await p.locator("#home .app", { hasText: "设置" }).click();
   await p.locator("#v-settings:not([hidden])").waitFor();
-  assert.match(await p.locator('#v-set-ai p[data-i18n="ai.pet"]').textContent(), /宠物每天出门时会发出/);
+  assert.match(await p.locator('#v-set-ai p[data-i18n="ai.own"]').textContent(), /问问和宠物会发出你自己写的内容/);
 
   /* leaving during a hung ask keeps it for the day: its own 30 s cap ends it, not the HOME key */
   await p.clock.setSystemTime(new Date(2026, 9, 13, 9, 0));
@@ -11546,7 +11546,8 @@ test("AI line: an old single OpenRouter key becomes the first line after the upg
   /* booting again reads the v2 document to the same state */
   await p.reload({ waitUntil: "load" });
   await p.waitForFunction(() => window.LP && LP.ai && LP.ai._test.state().loaded);
-  assert.deepEqual(await p.evaluate(() => LP.ai.line("pet")), { id: "l1", name: "OpenRouter", provider: "openrouter", vision: true });
+  assert.deepEqual(await p.evaluate(() => LP.ai.line("studio")), { id: "l1", name: "OpenRouter", provider: "openrouter", vision: true });
+  assert.equal(await p.evaluate(() => LP.ai.line("pet")), null, "the pet has no line until the player picks one for it");
   assert.deepEqual(errors, []);
 });
 
@@ -11893,7 +11894,8 @@ test("AI line: the lines page: add DeepSeek and OpenRouter, switch one off, choo
 
   await p.locator("#set-ai-lines li", { hasText: "DeepSeek" }).locator(".set-ai-sw").click();
   await p.waitForFunction((path) => LopdaPlatform.db.doc(path).get().then((s) => s.data().lines.some((l) => l.provider === "deepseek" && l.on === false)), AIDOC);
-  assert.equal(await p.evaluate(() => document.getElementById("set-ai-uses").hidden), true);
+  /* one line left: no default to choose; only the two programs the player picks a line for are listed */
+  assert.deepEqual(await p.evaluate(() => [document.getElementById("set-ai-def").hidden, [...document.querySelectorAll("#set-ai-use-links li")].map((x) => x.getAttribute("data-use"))]), [true, ["pet", "notes"]]);
   doc = await aiDoc(p);
   const deepOff = doc.lines.find((l) => l.id === deepLine.id);
   assert.equal(deepOff.on, false);
@@ -11972,7 +11974,7 @@ test("AI line: a custom line: https address, key, then a model from its own list
   await p.locator("#set-ai-model-list li", { hasText: "deepseek-v4" }).click();
   await p.click("#set-ai-save");
   await p.waitForFunction(() => /线路正常/.test(document.getElementById("set-ai-line-state").textContent));
-  assert.deepEqual(await p.evaluate(() => [LP.ai.line("scripts").provider, LP.ai.site("scripts")]), ["custom", "relay.example"]);
+  assert.deepEqual(await p.evaluate(() => [LP.ai.line("scripts").provider, LP.ai.sheet("notes").lines.at(-1).to]), ["custom", "发到 relay.example（你自己填的地址）"]);
   const told = await p.evaluate(() => JSON.stringify(LP.ai.apps.lines()));
   assert.match(told, /自定义/);
   assert.doesNotMatch(told, /relay|7777/, "an app hears neither the address nor the key");

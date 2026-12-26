@@ -158,7 +158,9 @@ textarea::placeholder{color:var(--ink-2)}
 .nask-foot input::placeholder{color:var(--lcd-3)}
 .nask-foot input:disabled{opacity:1;border-color:var(--ink-2)}
 .nask-send{flex:none;min-width:56px;min-height:44px;background:var(--lcd);color:var(--ink);border:0;border-radius:0;font-family:var(--f-lcd);font-size:17px;cursor:pointer}
-.nask-sheet .nask-consent{margin:0;font-size:15px;line-height:1.5;flex:none;overflow-wrap:anywhere}
+/* a sheet is paper: without its own ink the words take the dark page's light colour and cannot be seen (section 155) */
+.nask-view .notes-sheet{color:var(--ink)}
+.nask-to{align-self:stretch;min-height:44px;padding:0;background:none;border:0;border-radius:0;color:var(--lcd-3);font-family:var(--f-lcd);font-size:14px;text-align:left;cursor:pointer}
 .note-years{flex:none;border-bottom:2px solid var(--ink);gap:0}
 .lcd-menu.note-years li{min-height:44px;padding:4px 10px;font-size:14px}
 .note-years li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -486,6 +488,24 @@ textarea::placeholder{color:var(--ink-2)}
 .ck:active{transform:translateY(1px)}
 .ck:disabled{border-color:var(--lcd-3);color:var(--lcd-3);background:transparent}
 .ck:disabled i{color:var(--lcd-3)}
+/* LP.aiPick: what goes out and to whom, over the program that asks or Settings (apps/aipick.js) */
+.ai-pick{position:absolute;inset:0;z-index:7;background:var(--lcd);color:var(--ink);display:flex;flex-direction:column;padding:8px 10px 4px;gap:6px;overflow:hidden}
+.ai-pick .sheet-title{font-family:var(--f-lcd);font-size:17px;letter-spacing:.02em}
+.ai-pick-body{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:5px}
+.ai-pick-body > *{flex:none}
+.ai-pick-body p{margin:0;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.ai-pick-part b{font-weight:400;background:var(--ink);color:var(--lcd);padding:0 4px;margin-right:4px}
+.ai-pick-note{border:2px solid var(--ink);padding:3px 6px}
+.ai-pick-body .ai-pick-head{margin-top:3px;padding-bottom:2px;font-size:15px;border-bottom:2px solid var(--ink)}
+.ai-pick-list{list-style:none;margin:0;padding:0}
+.ai-pick-list li{min-height:48px;box-sizing:border-box;padding:4px 6px;display:flex;flex-direction:column;justify-content:center;border-bottom:1px dashed var(--ink-2);cursor:pointer}
+.ai-pick-list li.on{background:var(--ink);color:var(--lcd)}
+.ai-pick-top{display:flex;align-items:baseline;gap:6px;font-size:16px}
+.ai-pick-mark{flex:none;font-style:normal}
+.ai-pick-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-pick-tag{flex:none;font-size:13px}
+.ai-pick-to{font-size:13px;line-height:1.3;color:var(--ink-2);overflow-wrap:anywhere}
+.ai-pick-list li.on .ai-pick-to{color:var(--lcd)}
 /* PAD.camera.snap: the runtime's viewfinder over a running app (apps/snap.js), the camera program's parts, one screen */
 .snap{position:absolute;inset:0;z-index:7;background:var(--lcd)}
 .snap:focus{outline:none}
@@ -997,6 +1017,7 @@ html.kb .rd-def>.hint{flex:none;white-space:nowrap;overflow:hidden;text-overflow
 .pet-lookhtext .pet-pname{border:0;padding:0}
 .pet-looksub{font-size:13px;color:var(--ink-2)}
 .pet-menupanel{padding:8px 10px;gap:4px}
+.pet-menupanel.tight{padding:4px 10px;gap:0}
 .pet-mcv{flex:none;width:24px;height:24px;image-rendering:pixelated;image-rendering:crisp-edges;border:1px solid currentColor}
 .pet-mlabel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pet-tile.on{box-shadow:none}
@@ -1040,7 +1061,9 @@ html.kb .rd-def>.hint{flex:none;white-space:nowrap;overflow:hidden;text-overflow
 .pet-bookmeta{font-size:13px;color:var(--ink-2)}
 .pet-bookfull{font-size:15px;line-height:1.45;overflow-wrap:anywhere;overflow:hidden;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical}
 .pet-bookitembtn{align-self:flex-start;min-height:44px;padding:6px 14px;font-size:14px}
-.pet-saynote{font-size:13px;line-height:1.35;color:var(--ink)}
+.pet-saynote{width:100%;min-height:44px;padding:0;background:none;border:0;border-radius:0;text-align:left;font-family:var(--f-lcd);font-size:14px;line-height:1.35;color:var(--ink);cursor:pointer}
+.pet-mvalue{flex:none;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;color:var(--ink-2)}
+.pet-menu.on .pet-mvalue{color:var(--lcd)}
 .pet-saypanel .pet-saybtn{align-self:flex-start;min-width:112px}
 .pet-eggline{flex:none;display:flex;align-items:center;justify-content:center;height:44px;margin:0;padding:0 10px;text-align:center;font-size:14px;line-height:1.3;color:var(--ink-2)}
 .pet-eggline[hidden]{display:none}

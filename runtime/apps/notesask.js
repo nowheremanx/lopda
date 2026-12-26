@@ -4,8 +4,11 @@
  * (or ▼ onto it, or 问问 in the list's options) opens it. runtime/notesask.js does the reading, the categories and the
  * agent's turns; this file is the page, the store and the AI line ("notes" in Settings -> AI 线路 -> 谁用哪条).
  *
- * Stored under data/users/local/notes-ai: the document itself {v:1, cats, ok:{provider: time}} (the categories, and the
- * providers the player agreed to send notes to), facts/<noteId> {v:1, hash, at, rows} (a note's fact rows, dropped when
+ * Notes are the player's own words: the first question opens the sheet of apps/aipick.js, which says what is sent and has the
+ * player pick the line (decisions.md section 155). Until then, and after 不用 AI, nothing is sent.
+ *
+ * Stored under data/users/local/notes-ai: the document itself {v:1, cats} (the categories; until 1.22.23 also the providers
+ * agreed to, which nothing reads any more), facts/<noteId> {v:1, hash, at, rows} (a note's fact rows, dropped when
  * the note goes to the trash), chats/<id> {v:1, at, range, turns} (the last 30 chats). All of it is in the backup: the
  * rows cost calls to make again.
  * Copyright (c) 2026 Haowei Wu. MIT License, see LICENSE.
@@ -21,11 +24,11 @@ var ICON=["................","..333333333333..",".33333333333333.",".33333333333
   "...33...........","...3............","................","................"];
 
 var Q={
-  meta:{v:1, cats:null, ok:{}}, metaRead:null,   /* the document, and the read of it (a promise) */
+  meta:{v:1, cats:null}, metaRead:null,   /* the document, and the read of it (a promise) */
   facts:null, factsRead:null,                    /* {noteId: doc} once read */
   chat:null,                                     /* {id, at, range, turns:[{q, a, cites, stray, warn, sum, at, err?, state}]} */
   job:null, live:null,                           /* the run in progress and the turn it answers */
-  sheet:"", pick:0, hist:[], pending:"",         /* a sheet over the page, its cursor, the chats listed, a question waiting on 同意 */
+  sheet:"", pick:0, hist:[],                      /* a sheet over the page, its cursor, the chats listed */
   unfold:{}, release:"", follow:true,
   range:"30"                                     /* the span a new chat starts with: the last one picked */
 };
@@ -33,8 +36,20 @@ var Q={
 function el(tag,cls,text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
 function today(){ return NT.dayKey(Date.now()); }
 function ref(){ return S.db ? S.db.doc(BASE) : null; }
-function aiOn(){ return !!(LP.ai && LP.ai.on("notes")); }
+/* "none": no line at all, "ask" / "lost": a line has to be picked first, "off": the player wants no AI here, "ready" */
+function state(){ return LP.ai && LP.ai.state ? LP.ai.state("notes") : "none"; }
+/* may a question be typed? One waits for the sheet when no line is picked yet */
+function aiOn(){ var s=state(); return s!=="none" && s!=="off"; }
 function line(){ return LP.ai ? LP.ai.line("notes") : null; }
+/* the sheet on which the player reads what is sent and picks the line; q: a question waiting for the answer */
+function pickLine(q){
+  $("nask-q").blur();
+  LP.aiPick.open("notes",{back:function(){ show("nask"); }, done:function(got){
+    render();
+    if(!q) return;
+    if(got==="ready") start(q); else $("nask-q").value=q;
+  }});
+}
 
 /* ---------- the store ---------- */
 function readMeta(){
@@ -42,11 +57,11 @@ function readMeta(){
   var r=ref();
   Q.metaRead=!r ? Promise.resolve() : r.get().then(function(sn){
     var d=sn.exists ? own(sn.data()) : null;
-    if(d && d.v===1) Q.meta={v:1, cats:Array.isArray(d.cats) && d.cats.length ? d.cats : null, ok:d.ok && typeof d.ok==="object" ? d.ok : {}};
+    if(d && d.v===1) Q.meta={v:1, cats:Array.isArray(d.cats) && d.cats.length ? d.cats : null};
   },function(){ Q.metaRead=null; });
   return Q.metaRead;
 }
-function saveMeta(){ var r=ref(); if(r) put(r,{v:1, cats:Q.meta.cats || [], ok:Q.meta.ok}); }
+function saveMeta(){ var r=ref(); if(r) put(r,{v:1, cats:Q.meta.cats || []}); }
 function readFacts(){
   if(Q.factsRead) return Q.factsRead;
   var r=ref();
@@ -87,14 +102,11 @@ function saveChat(){
 function newChat(range){ return {id:S.db ? ref().collection("chats").doc().id : LP.uid(), at:Date.now(), range:range || Q.range, turns:[]}; }
 
 /* ---------- asking ---------- */
-/* the yes is to one receiver: a provider, or the host of a custom line (another address asks again) */
-function receiver(){ var l=line(); return !l ? "" : l.provider==="custom" ? "custom:"+LP.ai.site("notes") : l.provider; }
-function consented(){ return !!Q.meta.ok[receiver()]; }
 function send(text){
   var q=String(text||"").replace(/\s+/g," ").trim().slice(0,200);
   if(!q || Q.job){ sfx("err"); return; }
   if(!aiOn()){ sfx("err"); render(); return; }
-  if(!consented()){ Q.pending=q; openSheet("consent"); return; }
+  if(state()!=="ready"){ pickLine(q); return; }
   start(q);
 }
 function start(q){
@@ -207,14 +219,19 @@ function intro(main){
   var box=el("div","nask-intro");
   box.appendChild(el("p","nask-title",tr("nask.title")));
   if(!aiOn()){
-    box.appendChild(el("p","",tr("nask.noline")));
-    var go=el("button","nask-chip",tr("nask.toset")); go.type="button";
-    go.onclick=function(){ sfx("tap"); LP.openAiSettings(function(){ show("nask"); }); };
+    var off=state()==="off";
+    box.appendChild(el("p","",tr(off ? "nask.off" : "nask.noline")));
+    var go=el("button","nask-chip",tr(off ? "nask.repick" : "nask.toset")); go.type="button";
+    go.onclick=function(){ sfx("tap"); needLine(); };
     box.appendChild(go);
     main.appendChild(box);
     return;
   }
   box.appendChild(el("p","",tr("nask.intro")));
+  /* who gets the notes, always in sight before a question; a tap changes it */
+  var l=line(), to=el("button","nask-to",l ? tr("nask.to",{line:l.name}) : tr("nask.pick")); to.type="button";
+  to.onclick=function(){ sfx("tap"); pickLine(""); };
+  box.appendChild(to);
   var list=el("div","nask-sugg");
   suggestions().forEach(function(s){
     var b=el("button","nask-chip",s); b.type="button";
@@ -223,6 +240,10 @@ function intro(main){
   });
   box.appendChild(list);
   main.appendChild(box);
+}
+/* nothing can be asked now: a first line is made in Settings, a 不用 AI is taken back on the sheet */
+function needLine(){
+  if(state()==="off") pickLine(""); else LP.openAiSettings(function(){ show("nask"); });
 }
 function suggestions(){
   var out=[tr("nask.s1"),tr("nask.s2"),tr("nask.s3")];
@@ -239,7 +260,7 @@ function render(){
   turns.forEach(function(t,i){ main.appendChild(turnEl(t,i)); });
   $("nask-send").textContent=tr(Q.job ? "nask.stop" : "nask.send");
   $("nask-q").disabled=!aiOn();
-  if(Q.follow) main.scrollTop=main.scrollHeight;
+  main.scrollTop=!turns.length ? 0 : Q.follow ? main.scrollHeight : main.scrollTop;
   renderSheet();
 }
 /* while an answer comes in, only its own parts are redrawn */
@@ -266,12 +287,11 @@ function openCite(c){
   if(!LP.notes.openId(c.id,function(){ show("nask"); })) toast(tr("nask.gone"));
 }
 
-/* ---------- sheets: the menu, the range, the chats, the one-time word on what is sent ---------- */
+/* ---------- sheets: the menu, the range, the chats ---------- */
 function sheetRows(){
-  if(Q.sheet==="menu") return [{k:"new", l:tr("nask.new")},{k:"range", l:tr("nask.rangeh")},{k:"hist", l:tr("nask.hist")}];
+  if(Q.sheet==="menu") return [{k:"new", l:tr("nask.new")},{k:"range", l:tr("nask.rangeh")},{k:"hist", l:tr("nask.hist")},{k:"ai", l:tr("nask.line"), s:LP.ai ? LP.ai.word("notes") : ""}];
   if(Q.sheet==="range") return RANGES.map(function(k){ return {k:k, l:rangeName(k)}; });
   if(Q.sheet==="hist") return Q.hist.map(function(c){ return {k:c.id, l:c.q, s:NT.when(c.at,"list",tr), c:c}; });
-  if(Q.sheet==="consent") return [{k:"yes", l:tr("nask.ok")},{k:"no", l:tr("nask.notnow")}];
   return [];
 }
 function openSheet(name){
@@ -289,12 +309,8 @@ function renderSheet(){
   var sh=$("nask-sheet"); sh.hidden=!Q.sheet; sh.textContent="";
   if(!Q.sheet) return;
   var t=el("p","sheet-title"), rows=sheetRows();
-  t.appendChild(el("span","",tr(Q.sheet==="menu" ? "sk.options" : Q.sheet==="range" ? "nask.rangeh" : Q.sheet==="hist" ? "nask.hist" : "nask.consenth")));
+  t.appendChild(el("span","",tr(Q.sheet==="menu" ? "sk.options" : Q.sheet==="range" ? "nask.rangeh" : "nask.hist")));
   sh.appendChild(t);
-  if(Q.sheet==="consent"){
-    var l=line();
-    sh.appendChild(el("p","nask-consent",tr("nask.consent",{line:l ? l.name : "AI", site:LP.ai.site("notes")})));
-  }
   Q.pick=Math.max(0,Math.min(Q.pick,rows.length-1));
   var ul=el("ul","lcd-menu");
   rows.forEach(function(r,i){
@@ -315,6 +331,7 @@ function sheetAct(){
   var r=sheetRows()[Q.pick]; if(!r) return;
   if(Q.sheet==="menu"){
     if(r.k==="new"){ if(Q.job){ sfx("err"); return; } Q.chat=null; Q.unfold={}; closeSheet(); sfx("ok"); render(); }
+    else if(r.k==="ai"){ closeSheet(); sfx("tap"); pickLine(""); }
     else openSheet(r.k);
     return;
   }
@@ -328,20 +345,12 @@ function sheetAct(){
     Q.chat={id:r.k, at:o.at||0, range:RANGES.indexOf(o.range)>=0 ? o.range : "30", turns:(o.turns||[]).map(function(t){
       return {q:t.q, a:t.a, cites:t.cites||[], stray:t.stray||[], warn:t.warn||"", sum:t.sum, at:t.at, state:t.state==="stop" ? "stop" : "done", steps:[]};
     })};
-    Q.unfold={}; Q.follow=true; closeSheet(); sfx("ok"); render(); return;
-  }
-  if(Q.sheet==="consent"){
-    var q=Q.pending; Q.pending="";
-    closeSheet();
-    if(r.k==="yes"){
-      var to=receiver(); if(to){ Q.meta.ok[to]=Date.now(); readMeta().then(saveMeta); }
-      if(q) start(q);
-    } else { $("nask-q").value=q; sfx("tap"); render(); }
+    Q.unfold={}; Q.follow=true; closeSheet(); sfx("ok"); render();
   }
 }
 
 /* ---------- keys: ▲▼ scroll, A on release writes (or asks what is typed), B stops an answer or goes back to the list,
-   START the menu (新对话, 范围, 记录), SELECT the chats. On a sheet: ▲▼ move, A confirm, B back ---------- */
+   START the menu (新对话, 范围, 记录, AI 线路), SELECT the chats. On a sheet: ▲▼ move, A confirm, B back ---------- */
 function button(b,down){
   if(Q.sheet){
     if(b==="a"){ if(down){ Q.release="sheet"; return; } if(Q.release==="sheet"){ Q.release=""; sheetAct(); } return; }
@@ -352,7 +361,6 @@ function button(b,down){
       Q.pick=i; sfx("move"); renderSheet();
     } else if(b==="b" || b==="start"){
       sfx("tap");
-      if(Q.sheet==="consent"){ $("nask-q").value=Q.pending; Q.pending=""; }
       if(Q.sheet==="range" || Q.sheet==="hist") openSheet("menu"); else closeSheet();
     }
     return;
@@ -364,7 +372,7 @@ function button(b,down){
     Q.release="";
     if(inp.value.trim()) send(inp.value);
     else if(aiOn()) inp.focus();
-    else { sfx("tap"); LP.openAiSettings(function(){ show("nask"); }); }
+    else { sfx("tap"); needLine(); }
     return;
   }
   if(!down) return;
@@ -414,5 +422,9 @@ LP.builtin({id:"nask", view:"nask", quick:true, keepPad:true,
   enter:function(){ LP.showPad(true); render(); },
   leave:function(){ $("nask-q").blur(); Q.sheet=""; Q.release=""; renderSheet(); },
   lang:function(){ render(); },
-  ready:function(){ if(LP.ai && LP.ai.watch) LP.ai.watch(function(){ render(); if(LP.notesAskBar) LP.notesAskBar(); }); }});
+  ready:function(){ if(LP.ai && LP.ai.watch) LP.ai.watch(function(){
+    /* the yes was taken back, or the line went away, while an answer is being made: the rest is not sent */
+    if(Q.job && state()!=="ready") stop();
+    render(); if(LP.notesAskBar) LP.notesAskBar();
+  }); }});
 })();
