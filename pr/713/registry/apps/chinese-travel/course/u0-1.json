@@ -1,0 +1,219 @@
+{
+  "id": "u0-1",
+  "unit": 0,
+  "title": {
+    "zh": "四个声调",
+    "en": "The four tones"
+  },
+  "scene": "park",
+  "cast": {
+    "auntie": {
+      "zh": "阿姨",
+      "en": "Auntie"
+    }
+  },
+  "lines": [
+    {
+      "who": "auntie",
+      "zh": "你好！",
+      "py": "Nǐ hǎo!",
+      "en": "Hello!"
+    },
+    {
+      "who": "you",
+      "zh": "你好！",
+      "py": "Nǐ hǎo!",
+      "en": "Hello!",
+      "wrong": [
+        {
+          "zh": "再见！",
+          "py": "Zàijiàn!",
+          "en": "Bye!",
+          "oops": {
+            "who": "auntie",
+            "zh": "再见？我们刚见面呀！",
+            "py": "Zàijiàn? Wǒmen gāng jiànmiàn ya!",
+            "en": "Bye? We just met!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "auntie",
+      "zh": "喝茶吗？",
+      "py": "Hē chá ma?",
+      "en": "Some tea?"
+    },
+    {
+      "who": "you",
+      "zh": "好，我要茶！",
+      "py": "Hǎo, wǒ yào chá!",
+      "en": "Yes, I'd like tea!",
+      "gap": [
+        "茶"
+      ],
+      "wrong": [
+        {
+          "zh": "好，我要叉！",
+          "py": "Hǎo, wǒ yào chā!",
+          "en": "Yes, I'd like a fork!",
+          "oops": {
+            "who": "auntie",
+            "zh": "叉？叉子不能喝！是茶！",
+            "py": "Chā? Chāzi bù néng hē! Shì chá!",
+            "en": "A fork? You can't drink a fork! It's chá!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "auntie",
+      "zh": "给你！",
+      "py": "Gěi nǐ!",
+      "en": "Here you go!",
+      "act": "tea"
+    },
+    {
+      "who": "you",
+      "zh": "谢谢！",
+      "py": "Xièxie!",
+      "en": "Thank you!",
+      "wrong": [
+        {
+          "zh": "不客气！",
+          "py": "Bú kèqi!",
+          "en": "You're welcome!",
+          "oops": {
+            "who": "auntie",
+            "zh": "哈哈，这句该我说！",
+            "py": "Hāhā, zhè jù gāi wǒ shuō!",
+            "en": "Ha, that's my line!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "auntie",
+      "zh": "不客气！欢迎来上海！",
+      "py": "Bú kèqi! Huānyíng lái Shànghǎi!",
+      "en": "You're welcome! Welcome to Shanghai!"
+    },
+    {
+      "who": "you",
+      "zh": "再见！",
+      "py": "Zàijiàn!",
+      "en": "Bye!"
+    }
+  ],
+  "phrases": [
+    {
+      "zh": "你好！",
+      "py": "Nǐ hǎo!",
+      "en": "Hello!",
+      "line": 0
+    },
+    {
+      "zh": "喝茶吗？",
+      "py": "Hē chá ma?",
+      "en": "Some tea?",
+      "line": 2
+    },
+    {
+      "zh": "好，我要茶！",
+      "py": "Hǎo, wǒ yào chá!",
+      "en": "Yes, I'd like tea!",
+      "line": 3
+    },
+    {
+      "zh": "谢谢！",
+      "py": "Xièxie!",
+      "en": "Thank you!",
+      "line": 5
+    }
+  ],
+  "teach": [
+    {
+      "zh": "喝",
+      "py": "hē",
+      "en": "tone 1: high, flat",
+      "hook": "laaa"
+    },
+    {
+      "zh": "茶",
+      "py": "chá",
+      "en": "tone 2: rises",
+      "hook": "What?"
+    },
+    {
+      "zh": "好",
+      "py": "hǎo",
+      "en": "tone 3: dips",
+      "hook": "Uh-oh"
+    },
+    {
+      "zh": "要",
+      "py": "yào",
+      "en": "tone 4: drops",
+      "hook": "No!"
+    },
+    {
+      "zh": "你好",
+      "py": "nǐ hǎo",
+      "en": "hello",
+      "hook": "knee how"
+    },
+    {
+      "zh": "谢谢",
+      "py": "xièxie",
+      "en": "thanks",
+      "hook": "shyeh-shyeh"
+    }
+  ],
+  "tip": {
+    "zh": "普通话有四个声调。同一个音换个声调，就是另一个词：汤 tāng 是 soup，糖 táng 是 sugar。",
+    "en": "Mandarin has four tones. The same sound in another tone is another word: tāng 汤 is soup, táng 糖 is sugar.",
+    "src": "https://en.wikipedia.org/wiki/Standard_Chinese_phonology"
+  },
+  "drill": [
+    {
+      "type": "tone",
+      "char": "茶"
+    },
+    {
+      "type": "tone",
+      "char": "要"
+    },
+    {
+      "type": "tone",
+      "char": "喝"
+    },
+    {
+      "type": "tone",
+      "char": "好"
+    },
+    {
+      "type": "pair",
+      "say": "糖",
+      "words": [
+        {
+          "zh": "汤",
+          "py": "tāng",
+          "en": "soup"
+        },
+        {
+          "zh": "糖",
+          "py": "táng",
+          "en": "sugar"
+        }
+      ]
+    },
+    {
+      "type": "meaning",
+      "line": 2
+    },
+    {
+      "type": "listen",
+      "word": "谢谢"
+    }
+  ]
+}
