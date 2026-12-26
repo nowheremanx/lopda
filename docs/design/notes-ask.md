@@ -22,7 +22,7 @@ this is not RAG: the hard part is the quality of the reading (triage, clustering
 | 6 | Grounds | Every point carries a day and the writer's words; the code checks the words are in that day's note and drops any that are not |
 | 7 | Views | Month calendar, table, bars, drawn by code (step 2); START can save one as a script (step 3) |
 | 8 | Quick notes | Opening today's diary 30 minutes after the last write starts a line `HH:MM ` (step 3) |
-| 9 | Line | A new use 「记事本」 in Settings -> AI 线路 -> 谁用哪条, on the default line unless picked, counted in the same ledger |
+| 9 | Line | A new use 「记事本」 in Settings -> AI 线路 -> 谁用哪条, counted in the same ledger. Since 1.22.23 it never follows the default: the player reads what is sent and picks the line (decisions.md section 155) |
 | + | History | The last 30 chats are kept and can be opened again |
 
 ## What was built differently from the draft
@@ -33,7 +33,7 @@ this is not RAG: the hard part is the quality of the reading (triage, clustering
   On the 问问 page itself SELECT opens the chat history.
 - **The range picks the span read up front.** Before the first turn the notes of the chosen span (最近 7 天 / 30 天 / 今年 /
   全部, at most 400 days) are read into rows, so most questions need no `range` turn. The agent can still ask for another
-  span; its notes are read then.
+  span; its notes are read, and sent, then. The sheet says so.
 - **A row's quote longer than 40 characters keeps its first 40.** Those are still the writer's own, unbroken words, and
   models often copy a whole sentence; dropping such rows lost real facts.
 - **Rows go with a note to the trash** (as drafted), and a note restored from it is read again when next asked.
@@ -45,8 +45,9 @@ Files: `runtime/notesask.js` (pure functions and `run(env, o)`, no DOM, `tests/n
 
 Store, under `data/users/local/notes-ai`:
 
-- the document itself: `{v:1, cats:[{id, name, note}], ok:{<provider>: time}}`: the fixed categories, and the providers the
-  player agreed to send notes to (asked once per provider, and once per host of a custom line, as `custom:<host>`, on the first question, in a sheet that names the line and its site);
+- the document itself: `{v:1, cats:[{id, name, note}]}`: the fixed categories (until 1.22.23 also `ok`, the providers agreed
+  to; the player's pick is now `use.notes` in the AI lines' document, made on the sheet of `runtime/apps/aipick.js`, which
+  opens on the first question);
 - `facts/<noteId>`: `{v:1, hash, at, rows:[{d, t, c, w, tone, q}]}`: the day it happened, the time if written, the category
   id, what (a few words), `good | bad | mixed | unclear | neutral` (「还行」 is `unclear`), and the quote. `hash` is the note's
   text: a changed note is read again;

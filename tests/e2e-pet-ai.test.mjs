@@ -582,7 +582,7 @@ test("pet 跟它说一句: says what leaves the phone, keeps a sentence with an 
   await seedPet(p);
   await p.locator("#pet-keys .sk-start").click();
   await p.locator('#pet-panel .pet-menu[data-sub="say"]').click();
-  assert.match(await p.locator("#pet-panel .pet-saynote").innerText(), /最近三句.*发给/, "the page itself says the words go to the AI line");
+  assert.match(await p.locator("#pet-panel .pet-saynote").innerText(), /现在不发给 AI/, "the page itself says whether the words go to an AI");
   const say = async (text) => { await p.locator("#pet-say-input").fill(text); await p.locator("#pet-say-save").click(); await p.waitForTimeout(80); };
   await say("今天好开心\u{1F60A}");
   await say("我怕打雷");

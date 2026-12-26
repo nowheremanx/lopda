@@ -1,6 +1,6 @@
 # Lo-PDA
 
-Lo-PDA is a small-app platform in your phone's browser: a four-tone screen, a D-pad, and 37 games and tools, each a single HTML file.
+Lo-PDA is a small-app platform in your phone's browser: a four-tone screen, a D-pad, and 38 games and tools, each a single HTML file.
 
 **[中文介绍 / 中文截图 →](README.zh.md)**
 

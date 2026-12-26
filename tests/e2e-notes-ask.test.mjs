@@ -1,6 +1,6 @@
 // 问问 / Ask (runtime/apps/notesask.js, runtime/notesask.js, decisions.md section 120): the bar at the foot of the notes list,
 // apart from the search box; the page with no AI line; a first question that reads the notes into rows, makes categories,
-// asks once before sending, steps, an answer and a cite that opens the day's note; a follow-up that reuses the rows; the
+// opens the sheet that says what is sent and has the player pick the line before sending (apps/aipick.js), steps, an answer and a cite that opens the day's note; a follow-up that reuses the rows; the
 // rows going with a note to the trash; the "notes" line in Settings. The AI line is a fake DeepSeek answering by what it
 // is asked. Needs Playwright, which the repo does not depend on, so it skips without it:
 //   npm i --no-save playwright && npx playwright install chromium && node --test tests/e2e-notes-ask.test.mjs
@@ -150,7 +150,7 @@ test("问问: the first question asks once, reads the notes into rows and catego
   const { p, errors, asked, key, docs, meta } = await open(t);
   assert.equal(await p.evaluate(() => document.getElementById("notes-ask").classList.contains("off")), false);
   /* Notes has a line of its own in Settings -> AI 线路 -> 谁用哪条 */
-  assert.ok(await p.evaluate(() => LopdaAiLines.USES.includes("notes") && LP.ai.line("notes").name === "DeepSeek"));
+  assert.ok(await p.evaluate(() => LopdaAiLines.USES.includes("notes") && LP.ai.line("notes") === null), "no line is picked for it yet");
   await p.click("#notes-ask");
   await p.locator("#v-nask:not([hidden])").waitFor();
   assert.equal(await p.textContent("#nask-range"), "最近 30 天 ▾");
@@ -158,11 +158,21 @@ test("问问: the first question asks once, reads the notes into rows and catego
   assert.deepEqual(await fits(p), []);
   await p.fill("#nask-q", "最近腰怎么样？");
   await p.press("#nask-q", "Enter");
-  /* the one-time word on what is sent and where */
-  await p.locator("#nask-sheet:not([hidden])").waitFor();
-  assert.match(await p.textContent("#nask-sheet"), /发给 DeepSeek（platform\.deepseek\.com）/);
-  assert.equal(asked.length, 0, "nothing is sent before the yes");
+  /* what is sent, to whom, and the player's pick */
+  await p.locator("#ai-pick:not([hidden])").waitFor();
+  assert.match(await p.textContent("#ai-pick"), /所选范围里的笔记和日记正文.*那些天的笔记也会发.*#私密/);
+  assert.match(await p.textContent('#ai-pick [data-row="l1"]'), /DeepSeek.*发到 api\.deepseek\.com/);
+  await sleep(600);
   await key("a");
+  assert.equal(await p.locator("#ai-pick:not([hidden])").count(), 1, "A alone says yes to nothing");
+  assert.equal(asked.length, 0, "nothing is sent before the pick");
+  /* left without an answer, the question is back in its box */
+  await key("b");
+  assert.equal(await p.inputValue("#nask-q"), "最近腰怎么样？");
+  assert.equal(asked.length, 0);
+  await p.press("#nask-q", "Enter");
+  await sleep(600);
+  await p.locator('#ai-pick [data-row="l1"]').click();
   await p.waitForFunction(() => document.querySelector("#nask-main .nask-cite"), null, { timeout: 20000 });
   /* quotes and #私密 notes were never sent */
   const ext = asked.filter((a) => a.kind === "extract");
@@ -177,10 +187,10 @@ test("问问: the first question asks once, reads the notes into rows and catego
   await p.click("#nask-main .nask-sum");
   assert.deepEqual(await p.$$eval("#nask-main .nask-step", (l) => l.map((x) => x.textContent)),
     ["✓ 整理 2 篇笔记", "✓ 分出 2 个类别", "✓ 统计「身体」", "✓ 核对 2 条原话"]);
-  /* stored: the categories, the yes for this provider, the rows of the two diaries, the chat */
+  /* stored: the categories, the rows of the two diaries, the chat; the pick is in the AI lines' own document */
   const m = await meta();
   assert.deepEqual(m.cats.map((c) => c.id), ["body", "sleep"]);
-  assert.ok(m.ok.deepseek > 0);
+  assert.deepEqual(await p.evaluate(() => LopdaPlatform.db.doc("data/users/local/ai").get().then((s) => s.data().use.notes)), { line: "l1", model: "", to: "deepseek", told: 1 });
   assert.deepEqual((await docs("facts")).map((d) => d.id).sort(), ["d12", "d13"]);
   const chats = await docs("chats");
   assert.equal(chats.length, 1);
@@ -203,7 +213,9 @@ test("问问: the first question asks once, reads the notes into rows and catego
   assert.equal(follow[3].content, "那睡得呢？");
   /* the chats: START -> 记录 lists it; 新对话 starts empty */
   await key("start");
-  assert.deepEqual(await p.$$eval("#nask-sheet li span", (l) => l.map((x) => x.textContent)), ["新对话", "范围", "记录"]);
+  assert.deepEqual(await p.$$eval("#nask-sheet li span", (l) => l.map((x) => x.textContent)), ["新对话", "范围", "记录", "AI 线路"]);
+  /* a sheet is paper over a dark page: its words must not take the page's light colour */
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("#nask-sheet .sheet-title, #nask-sheet li")].filter((e) => getComputedStyle(e).color === getComputedStyle(e.classList.contains("on") ? e : e.closest("#nask-sheet")).backgroundColor).map((e) => e.textContent)), []);
   await key("a");
   await p.waitForFunction(() => document.querySelector("#nask-main .nask-sugg"));
   await key("select");
@@ -217,6 +229,7 @@ test("问问: the first question asks once, reads the notes into rows and catego
 test("问问: a note going to the trash takes its rows; the range menu changes the span", { skip, timeout: 90000 }, async (t) => {
   const { p, errors, key, docs } = await open(t);
   await p.evaluate(() => LopdaPlatform.db.doc("data/users/local/notes-ai").set({ v: 1, cats: [{ id: "body", name: "身体", note: "" }], ok: { deepseek: 1 } }));
+  await p.evaluate(() => LP.ai.allow("notes", "l1"));
   await p.evaluate(() => LP.notesAsk.open());
   await p.locator("#v-nask:not([hidden])").waitFor();
   await key("start", "down", "a");

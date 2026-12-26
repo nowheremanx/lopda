@@ -326,7 +326,7 @@ document.addEventListener("visibilitychange",function(){
 });
 
 /* ---------- sound: tiny chip sounds through Web Audio (the named sounds themselves are in chip.js) ---------- */
-var RUNTIME_VERSION="1.22.22";   /* keep in step with VERSION in sw.js */
+var RUNTIME_VERSION="1.22.23";   /* keep in step with VERSION in sw.js */
 /* One volume, five steps, 0 is off (decisions.md section 10). It sets the master gain and nothing else does.
    Under the master: `ui` for the runtime's own clicks and the built-ins' prompts, held at a fraction so they stay as
    quiet as they always were (step 2 gives them 0.11, their level before 0.12.0), and `app` for apps, music and the
@@ -755,7 +755,7 @@ function armConfirm(wrapId,btnId,label,onYes,confirm,onArm){
    A route returns true when it took the button. */
 var PADB={up:false,down:false,left:false,right:false,a:false,b:false,start:false,select:false};
 var PADKEYS={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",x:"a",X:"a",z:"b",Z:"b",Enter:"start",Shift:"select"};
-var PAD_ORDER=["home","link","snap","file","cart","cam","dark","cal","dict","reader","notes","nask","pet","radio","tuner","terminal","cardbox","theater","run"], padRoutes={};   /* "link": the pairing screen (link.js), "snap": an app's viewfinder (apps/snap.js), "file": the runtime's file dialog, while they are open */
+var PAD_ORDER=["home","aipick","link","snap","file","cart","cam","dark","cal","dict","reader","notes","nask","pet","radio","tuner","terminal","cardbox","theater","run"], padRoutes={};   /* "aipick": the sheet that asks which AI line (apps/aipick.js), "link": the pairing screen (link.js), "snap": an app's viewfinder (apps/snap.js), "file": the runtime's file dialog, while they are open */
 function padRoute(name,fn){ padRoutes[name]=fn; }
 padRoute("home",function(b,down){
   if(b!=="a" || !down || $("v-home").hidden || !$("home-add-tip")) return false;
@@ -846,7 +846,7 @@ $("gamepad").addEventListener("touchend",function(e){ if(e.cancelable) e.prevent
 })();
 document.addEventListener("keydown",function(e){
   var b=PADKEYS[e.key], homeTip=b==="a" && !$("v-home").hidden && $("home-add-tip");
-  if(!b || (!padOn() && !homeTip && !(LP.menuOpen && LP.menuOpen())) || /INPUT|TEXTAREA/.test(e.target.nodeName)) return;
+  if(!b || (!padOn() && !homeTip && !(LP.menuOpen && LP.menuOpen()) && !(LP.aiPick && LP.aiPick.isOpen())) || /INPUT|TEXTAREA/.test(e.target.nodeName)) return;
   e.preventDefault(); if(!e.repeat) setButton(b,true,"key");
 });
 document.addEventListener("keyup",function(e){ var b=PADKEYS[e.key]; if(b) setButton(b,false,"key"); });
