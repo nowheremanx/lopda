@@ -952,7 +952,7 @@
     drawLines();
     var b = $("lineList").querySelector('[data-v="line-' + id + '"]'); if (b) b.focus();
   }
-  function openTable() { logOf = null; clearTimeout(settle); settle = 0; screen("table"); drawSeats(); drawLog(); drawBar(); clearAct(); }
+  function openTable() { logOf = null; whoLast = null; clearTimeout(settle); settle = 0; screen("table"); drawSeats(); drawLog(); drawBar(); clearAct(); }
   function start(g) {
     stopPosting();
     G = g; if (!G.pend) G.pend = {}; if (G.mode == null) { G.mode = "watch"; G.me = -1; } saved = null; thinking = {}; lastKind = "";
