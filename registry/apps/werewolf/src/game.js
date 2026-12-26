@@ -18,8 +18,9 @@
   var $ = function (id) { return document.getElementById(id); };
   var fmt = function (s, v) { return String(s).replace(/\{(\w+)\}/g, function (m, k) { return v[k] != null ? v[k] : ""; }); };
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  var PAGES = ["menu", "linesPage", "seatsPage", "table"];
   function screen(id) {
-    ["menu", "rulesPage", "linesPage", "seatsPage", "table"].forEach(function (k) { $(k).hidden = k !== id; });
+    PAGES.forEach(function (k) { $(k).hidden = k !== id; });
     sound();
     if (id !== "menu" && cover) { cover.destroy(); cover = null; }
     if (id === "menu") drawCover();
@@ -106,7 +107,7 @@
      A fast model talked faster than the owner could read (2026-12-24). What the table just heard stays the newest thing
      on it for as long as it takes to read; the next seat thinks meanwhile, so the wait is only what is left of it. A tap
      on the log ends it. Only what your own seat hears counts, or the pause would tell of the rest. */
-  var reading = null, turnNo = 0;
+  var reading = null, readBy = 0, turnNo = 0; /* readBy: when the time to read is up, for a game or a replay */
   function readTime(e) {
     if (!eye().hears(e) || (playing() && e.s === G.me && e.k !== "check")) return 0;
     if (e.k === "speak" || e.k === "pk" || e.k === "last") {
@@ -120,8 +121,8 @@
   function startReading(from) {
     var ms = 0, r = { over: false };
     for (var k = from; k < G.w.events.length; k++) ms += readTime(G.w.events[k]);
-    r.end = function () { if (r.over) return; r.over = true; if (reading === r) readCheck(); };
-    reading = r;
+    r.end = function () { if (r.over) return; r.over = true; if (reading === r) { readBy = 0; readCheck(); } };
+    reading = r; readBy = Date.now() + Math.min(ms, 16000);
     if (ms) setTimeout(r.end, Math.min(ms, 16000)); else r.end();
   }
   /* The talk also waits for the reader's own scrolling (the owner, 2026-12-24: "如果玩家还在看，就停止输出，出现一个小箭头……刷到底的时候，event才继续"):
@@ -130,7 +131,7 @@
   var follow = true, settle = 0, gate = null, logOf = null, logN = 0, logOpen = false;
   function atEnd() { var l = $("log"); return !(l.scrollHeight - l.scrollTop - l.clientHeight > 16); }
   function toEnd() { var l = $("log"); l.scrollTop = l.scrollHeight; }
-  function ready() { return follow && !settle && (!reading || reading.over); }
+  function ready() { return follow && !settle && !helpOpen && (!reading || reading.over); }
   /* the next answer, held until what is on the table has been read */
   function whenRead(a) {
     if (ready()) return a;
@@ -179,6 +180,34 @@
     $("more").hidden = follow;
   }
 
+  /* ---------- the rules, over whatever is on the screen ----------
+     From the cover's menu, or from the runtime's ⋯ menu (说明 / Help) at any moment of a game (the owner, 2026-12-26: "右上角要有
+     玩法提示，不然每次都要退出来才看得到"). It lies over the table instead of taking its place, so a half-typed speech, an open question,
+     the place in the talk and the night's music are all as they were left. The game waits under it: an answer already asked for is kept
+     until the page closes, and no further seat is asked. Then the line that was being read gets the rest of its time. */
+  var helpOpen = false, helpLeft = 0, back = null;
+  function openHelp() {
+    if (helpOpen) return;
+    var say = $("say"), n = !$("table").hidden && G ? G.names.length : 0;
+    helpOpen = true; helpLeft = Math.max(0, readBy - Date.now());
+    if (say && say.blur) say.blur(); /* the phone's keyboard goes */
+    /* at a table only its own rules; twelve seats play by the nine seats' rules and a little more */
+    $("rulesP").textContent = (n === 6 ? [T.rulesText] : n === 9 ? [T.rulesText9] : n === 12 ? [T.rulesText12, T.rulesText9] : [T.rulesText, T.rulesText9, T.rulesText12])
+      .map(function (t) { return t.replace(/。(?=.)/g, "。\n· ").replace(/\. (?=[A-Z])/g, ".\n· "); }).join("\n\n"); /* a sentence a line: in a game one looks a thing up */
+    $("rulesPage").hidden = false; $("rulesBox").scrollTop = 0;
+    PAGES.forEach(function (k) { $(k).inert = true; }); /* Tab and Enter must not reach a vote under the page */
+  }
+  function closeHelp() {
+    if (!helpOpen) return;
+    helpOpen = false;
+    $("rulesPage").hidden = true;
+    PAGES.forEach(function (k) { $(k).inert = false; });
+    if (follow && !$("table").hidden) { clearTimeout(settle); settle = setTimeout(function () { settle = 0; readCheck(); }, Math.max(1200, helpLeft)); }
+    if (back) { var b = back; back = null; b(); }
+  }
+  /* nothing new is asked for while the page is open */
+  function whenBack() { return helpOpen ? new Promise(function (res) { back = res; }) : Promise.resolve(); }
+
   /* your own act: you are done reading, and see what comes of it */
   function caughtUp() { follow = true; clearTimeout(settle); settle = 0; if (reading) reading.end(); toEnd(); $("more").hidden = true; }
 
@@ -212,7 +241,7 @@
       var pause = d.kind === "speak" || d.kind === "last" ? 700 : 350;
       if (wasNight && eye().dawnWait()) pause += 2500 + Math.floor(Math.random() * 3500);
       if (wasNight && skip && !G.w.winner) for (var k = 0; k < skip; k++) pause += 2500 + Math.floor(Math.random() * 3500);
-      return wait(pause).then(function () { if (mine === turnNo) step(); });
+      return wait(pause).then(whenBack).then(function () { if (mine === turnNo) step(); });
     }).then(null, function (e) {
       if (mine !== turnNo) return;
       var cur = live;
@@ -672,7 +701,7 @@
     else if (act === "play" || act === "watch") boards(act);
     else if (act === "setup") { if (PAD.ai && PAD.ai.openSettings) PAD.ai.openSettings(); }
     else if (act === "lines") screen("linesPage");
-    else if (act === "rules") { rulesText(); screen("rulesPage"); }
+    else if (act === "rules") openHelp();
     else if (act === "load") loadGame();
     else if (act === "show") shows();
   }
@@ -895,6 +924,7 @@
     while (RP.at < RP.r.events.length) { e = replayStep(); if (WWR.shown(e)) break; }
     drawSeats(); drawLog(); drawBar(); replayButtons();
     if (RP.at >= RP.r.events.length) { replayEnd(); return; }
+    readBy = Date.now() + readMs(e);
     RP.timer = setTimeout(function () { if (ready()) replayNext(); else RP.held = true; }, readMs(e));
   }
   function replayEnd() {
@@ -923,12 +953,11 @@
   }
 
   /* ---------- wiring ---------- */
-  function rulesText() { $("rulesP").textContent = T.rulesText + "\n\n" + T.rulesText9 + "\n\n" + T.rulesText12; }
-  $("rulesH").textContent = T.rules; rulesText(); $("rulesBack").textContent = T.back;
+  $("rulesH").textContent = T.rules; $("rulesBack").textContent = T.back;
   $("linesH").textContent = T.linesBtn; $("linesBack").textContent = T.back;
   $("lineLabel").textContent = T.line; $("toSettings").textContent = T.toSettings; $("menuBtn").textContent = T.menu;
   $("bar").className = "bar " + LANG;
-  $("rulesBack").addEventListener("click", function () { screen("menu"); });
+  $("rulesBack").addEventListener("click", closeHelp);
   $("seatsBack").textContent = T.back;
   $("seatsBack").addEventListener("click", function () { screen("menu"); });
   $("linesBack").addEventListener("click", function () { screen("menu"); });
@@ -964,8 +993,10 @@
     if (running) pause();
     if (replaying() && RP && !RP.paused) { RP.paused = true; clearTimeout(RP.timer); drawBar(); replayButtons(); }
   });
+  PAD.on("help", openHelp);
   PAD.on("press", function (b) {
-    if (cover && !$("menu").hidden) cover.press(b);
+    if (helpOpen) { if (b === "b") closeHelp(); else if (b === "up" || b === "down") $("rulesBox").scrollTop += (b === "up" ? -1 : 1) * 120; }
+    else if (cover && !$("menu").hidden) cover.press(b);
     else if (!$("seatsPage").hidden) boardKey(b);
     else if (picking) { if (b === "up") movePick(-1); else if (b === "down") movePick(1); else if (b === "a") sharePicture(); else if (b === "b") endPick(); }
     else if (!$("table").hidden && !(document.activeElement && document.activeElement.id === "say")) {
@@ -973,9 +1004,10 @@
     }
   });
   PAD.on("back", function () {
-    if (picking) endPick();
+    if (helpOpen) closeHelp();
+    else if (picking) endPick();
     else if (!$("table").hidden) toMenu();
-    else if (!$("rulesPage").hidden || !$("linesPage").hidden || !$("seatsPage").hidden) screen("menu");
+    else if (!$("linesPage").hidden || !$("seatsPage").hidden) screen("menu");
     else PAD.exit();
   });
   PAD.load("game").then(function (g) {
