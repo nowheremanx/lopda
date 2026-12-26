@@ -85,7 +85,7 @@ async function open(t, { lang = "zh", w = 346, h = 650, save = null } = {}) {
       await sleep(60);
     },
     key: async (k) => { await p.keyboard.press(k); await sleep(60); },
-    focus: () => f.evaluate(() => document.activeElement.getAttribute("aria-label")),
+    focus: () => f.evaluate(() => (document.querySelector(".cur") || document.body).getAttribute("aria-label")),
     save: async () => { await sleep(350); return p.evaluate(() => JSON.parse(localStorage.getItem("lopda-dev:two-pies") || "{}").save); },
     shot: async (name) => { if (process.env.SHOTS) await (await p.$("#app")).screenshot({ path: join(process.env.SHOTS, name + ".png") }); },
     /* no sideways scrolling, no key off the screen or under 44 px, no text wider than the key it is in */
@@ -210,9 +210,11 @@ test("two-pies: every step by keys alone, and B goes back", { skip, timeout: 600
   await a.key("x"); assert.equal(await a.page(), "list");
   await a.shot("keys-list");
   await a.key("z"); assert.equal(await a.page(), "home");
-  /* a focused key is ink with paper letters, all of it */
+  /* the cursor is the app's own: a controller's press is no reason for a browser to allow focus() */
+  assert.equal(await a.f.evaluate(() => document.activeElement === document.body), true);
+  /* the key under the cursor is ink with paper letters, all of it */
   await a.key("ArrowDown");
-  const inv = await a.f.evaluate(() => [...document.activeElement.querySelectorAll("canvas")].every((c) => c.tp.inv));
+  const inv = await a.f.evaluate(() => [...document.querySelector(".cur").querySelectorAll("canvas")].every((c) => c.tp.inv));
   assert.equal(inv, true);
 });
 

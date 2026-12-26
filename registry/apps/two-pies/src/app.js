@@ -44,7 +44,8 @@
     parts.forEach(function (p) { if (p) stage.appendChild(p); });
     onB = step || back || null;
     listenBack(back);
-    keyFocus(false);
+    cur = null;
+    if (kb) keyFocus(false);
   }
   function PAD_guard(t) { if (typeof PAD.guard === "function") PAD.guard(t); }
   var backFn = null;
@@ -72,7 +73,7 @@
       sfx("tap");
       if (at < 0) { ids.push(id); draft.push([id, 2]); } else { ids.splice(at, 1); draft.splice(at, 1); }
       b.classList.toggle("on", at < 0); b.setAttribute("aria-pressed", String(at < 0));
-      X.invert(b, at < 0);
+      X.invert(b, at < 0 || b === cur);
       state();
     }
     line = el("div", "line");
@@ -95,7 +96,7 @@
     var input = field(8, ""), msg = T(W.ownHow, { tone: 1 });
     function done() {
       var t = M.trimName(input.value);
-      if (!t) { sfx("err"); input.focus(); return; }
+      if (!t) { sfx("err"); typeIn(input); return; }
       var id = null, k;
       M.PRESETS.concat(Object.keys(S.names)).forEach(function (x) { if (area(x) === t) id = x; });
       if (!id) { for (k = 1; S.names["c" + k]; k++) { /* next free */ } id = "c" + k; S.names[id] = t; save(); }
@@ -105,7 +106,7 @@
     onEnter(input, done);
     show("own", [head(W.ownTitle), el("main", "", [T(W.ownAsk), input, msg]),
       foot([key(W.cancel, function () { sfx("tap"); pick(first); }), key(W.add, done, "on")])], first ? function () { pick(first); } : home, function () { pick(first); });
-    input.focus();
+    typeIn(input);
   }
   function split(first) {
     var cv = el("canvas", "pie"), rows;
@@ -215,7 +216,7 @@
         home(); noted(n, !was.few && M.apart(is) < M.apart(was) - 0.005);
       }), el("div", "seg", days)], close);
   }
-  function setOn(b, on) { b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); X.invert(b, on); }
+  function setOn(b, on) { b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); X.invert(b, on || b === cur); }
   function sizes(cur, fn) {
     var bs = [1, 2, 3].map(function (s) {
       return key([X.piece(s), T(W.size[s]), el("span", "end", [T(W.sizeHint[s], { tone: 1 })])], function () { fn(s, bs); }, "size" + (s === cur ? " on" : ""), W.size[s] + ", " + W.sizeHint[s]);
@@ -237,7 +238,7 @@
       if (alt && alt.parentNode) alt.parentNode.removeChild(alt);
       foot.hidden = false;
     } };
-    toastT = setTimeout(function () { var had = keys.indexOf(document.activeElement) >= 0; hideToast(); if (had && kb) keyFocus(true); }, 12000);
+    toastT = setTimeout(function () { var had = keys.indexOf(cur) >= 0; hideToast(); if (had && kb) keyFocus(true); }, 12000);
     if (kb) keyFocus(true);
   }
   function hideToast() { clearTimeout(toastT); var t = toast; toast = null; if (t) t.off(); }
@@ -250,6 +251,9 @@
     i.type = "text"; i.maxLength = max; i.value = v || ""; i.autocomplete = "off"; i.setAttribute("autocapitalize", "off"); i.setAttribute("enterkeyhint", "done");
     return i;
   }
+  /* the keyboard comes up by itself only after a tap: the browser refuses a focus that no touch or key of this page asked for
+     (a controller's press comes from the handheld), and says so in the console */
+  function typeIn(i) { var u = navigator.userActivation; if (!u || u.isActive) i.focus(); }
   function onEnter(i, fn) { i.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); fn(); } }); }
   function words(n, then) {
     var input = field(M.WORDS, n.w), was = n.w || "";
@@ -259,7 +263,7 @@
     onEnter(input, done);
     show("words", [head(W.wordTitle, area(n.a) + " " + md(n.d)), el("main", "", [T(W.wordAsk), input, T(W.wordHow, { tone: 1 })]),
       foot([key(W.cancel, function () { sfx("tap"); then(); }), key(W.done, done, "on")])], home, then);
-    input.focus();
+    typeIn(input);
   }
 
   /* ---- a week ---- */
@@ -349,7 +353,14 @@
   }
 
   /* ---- keys: a keyboard, a controller or a remote walks from key to key by where they are on the screen ---- */
-  var kb = false;
+  /* The cursor is the app's own (.cur), not the browser's focus: a controller's press reaches the app as a message, and a
+     browser may refuse focus() without a touch or a key in this very page. */
+  var kb = false, cur = null;
+  function point(b) {
+    if (cur && cur !== b) { cur.classList.remove("cur"); if (cur.classList.contains("key") && !cur.classList.contains("on")) X.invert(cur, false); }
+    cur = b;
+    if (b) { b.classList.add("cur"); if (b.classList.contains("key")) X.invert(b, true); b.scrollIntoView({ block: "nearest" }); }
+  }
   function live() {
     var top = stage.querySelector(".over") || stage, a = top.querySelectorAll("button,input"), out = [];
     for (var i = 0; i < a.length; i++) if (a[i].offsetParent !== null ) out.push(a[i]);
@@ -362,11 +373,11 @@
     a.forEach(function (b) { if (!w && b.classList.contains("on") && b.parentNode.className !== "seg") w = b; });
     if (toast && on) w = toast.keys[0] || w;
     w = stage.querySelector(".over .size") || w;
-    (w && page !== "pick" ? w : a[0]).focus();
+    point(w && page !== "pick" ? w : a[0]);
   }
   function walk(d) {
-    var a = live(), c = document.activeElement, i = a.indexOf(c);
-    if (!kb || i < 0) { kb = true; document.body.classList.add("kb"); keyFocus(true); sfx("move"); return; }
+    var a = live(), c = cur, i = a.indexOf(c);
+    if (!kb || i < 0) { kb = true; keyFocus(true); sfx("move"); return; }
     var q = c.getBoundingClientRect(), best = null, bs = 1e9, x = (q.left + q.right) / 2, y = (q.top + q.bottom) / 2;
     a.forEach(function (b) {
       if (b === c) return;
@@ -377,23 +388,16 @@
       var s = along * 2 + off + Math.abs(d === "up" || d === "down" ? bx - x : 0) * 0.02;
       if (s < bs) { bs = s; best = b; }
     });
-    if (best) { best.focus(); best.scrollIntoView({ block: "nearest" }); sfx("move"); return; }
+    if (best) { point(best); sfx("move"); return; }
     var m = stage.querySelector("main");
     if (m && (d === "up" || d === "down")) m.scrollTop += d === "down" ? 60 : -60;
   }
-  /* a finger puts the key focus away */
-  document.addEventListener("pointerdown", function () {
-    if (!kb) return;
-    kb = false; document.body.classList.remove("kb");
-    if (document.activeElement && document.activeElement.tagName === "BUTTON") document.activeElement.blur();
-  }, true);
-  document.addEventListener("focusin", function (e) { if (kb && e.target.classList.contains("key")) X.invert(e.target, true); });
-  document.addEventListener("focusout", function (e) { var b = e.target; if (b.classList && b.classList.contains("key") && !b.classList.contains("on")) X.invert(b, false); });
+  /* a finger puts the cursor away */
+  document.addEventListener("pointerdown", function () { if (kb) { kb = false; point(null); } }, true);
   PAD.on("press", function (b) {
     if (b === "up" || b === "down" || b === "left" || b === "right") walk(b);
     else if (b === "a") {
-      var c = document.activeElement;
-      if (kb && c && live().indexOf(c) >= 0) c.click(); else walk("down");
+      if (kb && cur && live().indexOf(cur) >= 0) { if (cur.tagName === "INPUT") typeIn(cur); else cur.click(); } else walk("down");
     } else if (b === "b") { if (toast) { sfx("tap"); hideToast(); if (kb) keyFocus(true); } else if (onB) { sfx("tap"); onB(); } }
   });
   PAD.on("help", function () { sfx("tap"); help(); });
