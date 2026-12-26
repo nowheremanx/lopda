@@ -70,6 +70,8 @@ automatic review checks and what it does not.
 - Changes to `tools/` or `tests/` that are not about the PR's stated purpose.
 - Runtime changes to storage, backup, the service worker (`runtime/sw.js`), AI keys (`runtime/ai.js`, `runtime/ailines.js`)
   or permissions, even if they look fine.
+- An app whose AI prompt carries something the player wrote or recorded about themselves (a diary line, a question to an oracle, moods,
+  what they did this week) with no `aiSends` in its manifest, or whose `aiSends.out` leaves out something the prompt carries. Name the field.
 - An app asking for new permissions (`files`, `mic`, `camera`, `motion`, `notes`, `wordbook`, `link`) without a clear use.
 - Other people's IP (names, characters, sprites, music from known games or films), copied music, missing source for
   public-domain music.

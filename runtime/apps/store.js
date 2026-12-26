@@ -60,7 +60,7 @@ function validI18n(x){
   I18N.LANGS.forEach(function(l){ var e=x[l]; if(e && typeof e==="object"){ var o={}; if(typeof e.name==="string") o.name=e.name.slice(0,16); if(typeof e.description==="string") o.description=e.description.slice(0,160); out[l]=o; n++; } });
   return n?out:undefined;
 }
-/* icons, localized names, cheats, "keys" and "quickExit" are metadata: refresh them on installed apps whose code is unchanged
+/* icons, localized names, cheats, "aiSends", "keys" and "quickExit" are metadata: refresh them on installed apps whose code is unchanged
    (a manifest can gain cheats without its index.html changing, and then no update would ever be offered; and a runtime
    that did not know a field yet stored the app without it). Both the store's list and the installed apps are read as the
    handheld starts and either may come first, so this runs when each arrives (1.22.14) */
@@ -69,9 +69,9 @@ function refreshMeta(){
   var changed=false;
   S.registry.apps.forEach(function(r){
     var a=installedOf(r.id); if(!a || a.sha256!==r.sha256) return;
-    var icon=validIcon(r.icon)?r.icon:a.icon, i18n=validI18n(r.i18n), ch=cheatsOf(r), cheats=ch ? ch : undefined, keys=r.spec==="lopda/1" && r.keys===true, quick=r.spec==="lopda/1" && r.quickExit===true;
-    if(JSON.stringify(a.icon)!==JSON.stringify(icon) || JSON.stringify(a.i18n)!==JSON.stringify(i18n) || JSON.stringify(a.cheats)!==JSON.stringify(cheats) || !!a.keys!==keys || !!a.quickExit!==quick){
-      a.icon=icon; a.i18n=i18n; a.quickExit=quick; a.keys=keys; if(S.running===a) LP.keysOn(keys && !a.buttons); if(cheats) a.cheats=cheats; else delete a.cheats; saveApp(a); changed=true;
+    var icon=validIcon(r.icon)?r.icon:a.icon, i18n=validI18n(r.i18n), ch=cheatsOf(r), cheats=ch ? ch : undefined, keys=r.spec==="lopda/1" && r.keys===true, quick=r.spec==="lopda/1" && r.quickExit===true, sends=sendsOf(r);
+    if(JSON.stringify(a.icon)!==JSON.stringify(icon) || JSON.stringify(a.i18n)!==JSON.stringify(i18n) || JSON.stringify(a.cheats)!==JSON.stringify(cheats) || JSON.stringify(a.aiSends)!==JSON.stringify(sends) || !!a.keys!==keys || !!a.quickExit!==quick){
+      a.icon=icon; a.i18n=i18n; a.quickExit=quick; a.keys=keys; if(S.running===a) LP.keysOn(keys && !a.buttons); if(cheats) a.cheats=cheats; else delete a.cheats; if(sends) a.aiSends=sends; else delete a.aiSends; saveApp(a); changed=true;
     }
   });
   return changed;
@@ -118,6 +118,8 @@ function withRoster(go){
   var done=false, t=setTimeout(function(){ if(!done){ done=true; go(); } },ROSTER_WAIT);
   loadRoster().then(function(){ if(!done){ done=true; clearTimeout(t); go(); } });
 }
+/* what an app says it sends down the AI line (SPEC.md 6.12, "aiSends"), or undefined for one that says nothing */
+function sendsOf(m){ return m.spec==="lopda/1" && window.LopdaAiGate.sends(m.aiSends) || undefined; }
 /* a registry entry's cheats (SPEC.md 2.1) when every rule holds, else null */
 function cheatsOf(r){
   var ch=r.spec==="lopda/1" && r.cheats!==undefined && window.LopdaCheats ? window.LopdaCheats.validate(r.cheats) : null;
@@ -422,6 +424,8 @@ function fetchApp(r,extra){
     /* the app's declared cheats (SPEC.md 2.1): data for the Terminal's `cheat`, kept only when every rule holds */
     var ch=cheatsOf(r);
     if(ch) app.cheats=ch;
+    var sends=sendsOf(r);
+    if(sends) app.aiSends=sends;
     /* a preinstalled app keeps its place on the home screen through updates */
     var pre=(extra && extra.preinstalled) || (prev && prev.preinstalled);
     if(pre) app.preinstalled=pre;
@@ -492,6 +496,7 @@ function deleteApp(id){
   dropLocal("apps",id);
   removals[id]=(removals[id]||0)+1;
   revokeSense(id);
+  LP.ai.apps.forget(id);   /* and the AI line picked for it */
   delete kvWarned[id];   /* a reinstall should warn about a damaged save again */
   if(S.db){
     S.refs.apps.doc(id).delete().catch(function(){ toast(tr("store.removefail")); });
@@ -593,7 +598,7 @@ function openExample(id){
     if($("v-home").hidden) return;
     if(!m || m.id!==id) throw new Error("bad manifest");
     runApp({id:id, name:String(m.name||id), i18n:validI18n(m.i18n), version:String(m.version||""), spec:m.spec, buttons:m.buttons===true, keys:m.keys===true, quickExit:m.quickExit===true,
-      permissions:validPerms(m.permissions), html:r[1], example:true});
+      permissions:validPerms(m.permissions), aiSends:sendsOf(m), html:r[1], example:true});
   }).catch(function(){ toast(tr("link.unknown")); sfx("err"); });
 }
 /* the link waits for the installed apps to be read, so an installed copy is found and never fetched again */
@@ -804,7 +809,7 @@ function menuFocus(b){
 }
 /* Escape, and a controller's ⋯ key (gamepad.js): opens the menu on its first row, closes it again */
 LP.menuKey=function(){
-  if(!LP.runOpen() || ask || LP.snap.isOpen() || !$("link").hidden) return;
+  if(!LP.runOpen() || ask || LP.snap.isOpen() || LP.aiPick.isOpen() || !$("link").hidden) return;
   if(menuOn){ sfx("tap"); closeRunMenu(); focusApp(); return; }
   if($("run-more").hidden && $("run-sound").hidden) return;
   sfx("tap"); openRunMenu();
@@ -1194,6 +1199,8 @@ function fileRequest(app,win,d){
    tap (or the A release) that confirms, req.cancel() answers no. req.bar: a one-line bar to tap instead of a dialog */
 function openAsk(req){
   ask=req;
+  /* the sheet for the AI line is up (aiSheet): one question at a time, so this one is a no */
+  if(LP.aiPick.isOpen()){ req.el=document.createElement("div"); closeAsk(true); return; }
   askA=false;   /* an A held from an earlier dialog must not confirm this one */
   /* the app lets go of every button: the dialog has the pad now (a store dialog has no app behind it) */
   if(req.win) req.win.postMessage({pad:1,op:"release-all"},"*");
@@ -1727,15 +1734,31 @@ function aiRequest(app,win,d){
     var now=Date.now();
     if(!allowed(app,"ai") || typeof LP.openAiSettings!=="function" || ask || LP.snap.isOpen() || now-aiSetAt<2000) return;
     aiSetAt=now;
-    LP.openAiSettings(function(){ var again=app.local || app.example ? app : installedOf(app.id) || (app.html ? app : null); if(again) runApp(again); else show("home"); });
+    LP.openAiSettings(function(){ aiRestart(app); });
     return;
   }
   if(!api){ fail("off"); return; }
   if(!allowed(app,"ai")){ fail("denied"); return; }
   if(d.kind==="status"){ aiReply(app,win,{op:"aied", i:d.i, v:api.status(app.id)}); return; }
-  if(d.kind==="lines"){ aiReply(app,win,{op:"aied", i:d.i, v:api.lines ? api.lines() : []}); return; }
+  if(d.kind==="lines"){ aiReply(app,win,{op:"aied", i:d.i, v:api.lines(app.id)}); return; }
   if(d.kind==="usage"){ aiReply(app,win,{op:"aied", i:d.i, v:api.usage(app.id,typeof d.game==="string" ? d.game : "")}); return; }
+  /* PAD.ai.choose(): the sheet on which the player picks this app's line, from the app's own row; the answer is the new status */
+  if(d.kind==="choose"){
+    if(!app.aiSends){ fail("bad"); return; }
+    aiSheet(app,win,d.i,function(){ aiReply(app,win,{op:"aied", i:d.i, v:api.status(app.id)}); },fail);
+    return;
+  }
   if(d.kind!=="chat") return;
+  /* An app that sends personal things (aiSends) never follows the shared line: before its first call, and again when its words
+     changed or its line is gone, the sheet says what it sends and the player picks. That is its yes to AI too. */
+  if(app.aiSends){
+    var st=api.status(app.id).state;
+    if(st==="ask" || (st!=="nokey" && st!=="off" && st!=="busy" && !granted(app.id,"ai"))){
+      aiSheet(app,win,d.i,function(got){ if(got==="ready") aiChat(app,win,d); else fail(got || "denied"); },fail);
+      return;
+    }
+    aiChat(app,win,d); return;
+  }
   /* a call with pictures asks its own question, which covers this one: the gate sends nothing before the answer */
   if(granted(app.id,"ai") || window.LopdaAiGate.hasPictures(d.req)){ aiChat(app,win,d); return; }
   /* the first chat without a grant: one dialog, never over another dialog or the viewfinder */
@@ -1747,6 +1770,21 @@ function aiRequest(app,win,d){
   req.cancel=function(){ fail("denied"); };
   openAsk(req);
 }
+/* the sheet (apps/aipick.js) over the running app. done(state): "ready", "off", or "" when it was left without an answer */
+function aiSheet(app,win,i,done,fail){
+  if(LP.snap.isOpen() || ask || LP.aiPick.isOpen() || !LP.runOpen()){ fail("busy"); return; }
+  win.postMessage({pad:1,op:"release-all"},"*");
+  var f=$("run-frame"), had=document.activeElement===f;
+  LP.aiPick.open("app:"+app.id,{done:function(state){
+    if(S.running!==app || $("run-frame").contentWindow!==win) return;
+    if(had) try{ f.focus({preventScroll:true}); }catch(e){}
+    if(state==="ready") grant(app.id,"ai");
+    done(state);
+  },
+  /* no line yet: the app closes for Settings and starts again from that page's back key */
+  back:function(){ aiRestart(app); }, again:false});
+}
+function aiRestart(app){ var again=app.local || app.example ? app : installedOf(app.id) || (app.html ? app : null); if(again) runApp(again); else show("home"); }
 var aiSetAt=0;
 function aiStopAll(app){
   if(app && LP.ai && LP.ai.apps) LP.ai.apps.stop(app.id);

@@ -101,6 +101,7 @@
     </div>
     <div id="aibox" hidden>
       <div>AI (PAD.ai): <span id="aistate">fake</span></div>
+      <div id="aipickbox" hidden>the sheet (aiSends): <select id="aipickans"><option value="ready">picks a line</option><option value="off">picks "No AI"</option><option value="">leaves it</option></select></div>
       <div class="row">
         <input type="text" id="aiurl" placeholder="localhost:11434" style="width:12em" aria-label="address of a model on this computer">
         <button id="aiconnect" type="button">Use a local model</button>
@@ -219,6 +220,7 @@
       .then(function (res) {
         var m = res[0]; html = res[1]; manifest = m;
         document.getElementById("aibox").hidden = (m.permissions || []).indexOf("ai") < 0;
+        document.getElementById("aipickbox").hidden = !m.aiSends;
         if (res[2].length) log("filled in: " + res[2].join(", "));
         document.getElementById("pad").hidden = m.buttons !== true;
         document.getElementById("manifest").textContent = JSON.stringify(m, null, 2);
@@ -434,7 +436,7 @@
         (lum[hi] - lum[lo] < 8 ? "; the first is one even tone" : "; the first is darkest at the " + W[lo] + ", lightest at the " + W[hi]) + ". ";
     });
   }
-  var aiTimers = {}, aiLed = null;
+  var aiTimers = {}, aiLed = null, aiPicked = "";
   /* Fake A goes by a listed model's price and Fake B has none, so an app can be seen both ways; a model near by costs nothing */
   function aiPriceOf(line) { return AI.priceOf(LOCAL.base ? LOCAL.model : line === "l2" ? "fake-b" : "deepseek-flash", !!LOCAL.base, Date.now()); }
   /* the runtime's own ledger, for as long as this page is open */
@@ -443,7 +445,7 @@
     if (!aiLed) aiLed = G.emptyLedger();
     G.record(aiLed, "app:" + appId, { in: u.in, out: u.out, cached: u.cached, est: u.est, cost: G.costOf(u, aiPriceOf(r.line)) }, Date.now(), appId, r.game || "all");
   }
-  function aiReset() { Object.keys(aiTimers).forEach(function (k) { clearInterval(aiTimers[k].timer); if (aiTimers[k].stop) aiTimers[k].stop(); }); aiTimers = {}; }
+  function aiReset() { aiPicked = ""; Object.keys(aiTimers).forEach(function (k) { clearInterval(aiTimers[k].timer); if (aiTimers[k].stop) aiTimers[k].stop(); }); aiTimers = {}; }
   function aiOp(d) {
     var G = window.LopdaAiGate, post = function (m) { m.pad = 1; frame.contentWindow.postMessage(m, "*"); };
     var fail = function (code) { post({ op: "aied", i: d.i, error: code }); };
@@ -455,11 +457,25 @@
       return;
     }
     if ((manifest.permissions || []).indexOf("ai") < 0) { log('ERROR PAD.ai needs "permissions": ["ai"] in manifest.json'); fail("denied"); return; }
-    if (d.kind === "status") { post({ op: "aied", i: d.i, v: { state: "ready", left: { day: G.DEFAULTS.day, month: G.DEFAULTS.month }, pictures: LOCAL.base ? "maybe" : "yes" } }); return; }
+    /* an app that says it sends personal things (aiSends): the handheld's sheet, answered by the select on the right */
+    var says = G.sends(manifest.aiSends), sheet = function () {
+      var s = says[el("lang").value === "en" ? "en" : "zh"], ans = el("aipickans").value;
+      log("the AI line sheet: Which line for " + (manifest.name || appId) + "?\n" + s.when + "\nSent: " + s.out + "\nNever sent: " + s.not + "\n  -> " + (ans || "left without an answer"));
+      if (ans) aiPicked = ans;
+    };
+    var myState = function () { return !says ? "ready" : aiPicked || "ask"; };
+    if (d.kind === "choose") { if (!says) { log('ERROR PAD.ai.choose needs "aiSends" in manifest.json'); fail("bad"); return; } sheet(); }
+    if (d.kind === "chat" && says) {
+      if (!aiPicked) sheet();
+      if (myState() !== "ready") { fail(myState() === "off" ? "off" : "denied"); return; }
+      if (d.req && d.req.line && d.req.line !== "l1") { log("ai.chat: only the picked line"); fail("noline"); return; }
+    }
+    if (d.kind === "status" || d.kind === "choose") { post({ op: "aied", i: d.i, v: { state: myState(), left: { day: G.DEFAULTS.day, month: G.DEFAULTS.month }, pictures: LOCAL.base ? "maybe" : "yes" } }); return; }
     if (d.kind === "usage") { post({ op: "aied", i: d.i, v: G.gameUse(aiLed || G.emptyLedger(), appId, d.game || "all") }); return; }
+    if (d.kind === "lines" && says && myState() !== "ready") { post({ op: "aied", i: d.i, v: [] }); return; }
     /* two fake lines, so an app's line picker has something to pick; the second cannot read pictures */
     if (d.kind === "lines" && LOCAL.base) { post({ op: "aied", i: d.i, v: [{ id: "l1", name: "Local", model: LOCAL.model, def: true, pictures: "maybe", price: aiPriceOf("l1") }] }); return; }
-    if (d.kind === "lines") { post({ op: "aied", i: d.i, v: [{ id: "l1", name: "Fake A", model: "fake-a", def: true, pictures: "yes", price: aiPriceOf("l1") }, { id: "l2", name: "Fake B", model: "fake-b", def: false, pictures: "no", price: null }] }); return; }
+    if (d.kind === "lines") { post({ op: "aied", i: d.i, v: [{ id: "l1", name: "Fake A", model: "fake-a", def: true, pictures: "yes", price: aiPriceOf("l1") }, { id: "l2", name: "Fake B", model: "fake-b", def: false, pictures: "no", price: null }].slice(0, says ? 1 : 2) }); return; }
     if (d.kind !== "chat") return;
     var c = G.clean(d.req);
     if (!c.ok) { log("ERROR PAD.ai.chat: " + c.code); fail(c.code); return; }

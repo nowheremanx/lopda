@@ -18,6 +18,16 @@ function cheatsApi() {
   }
   return cheatRules;
 }
+/* and its rules for what an app says it sends (runtime/aigate.js sendsWhy) */
+let gateRules = null;
+function gateApi() {
+  if (!gateRules) {
+    const sandbox = { window: {} };
+    runInNewContext(readFileSync(join(ROOT, "runtime", "aigate.js"), "utf8"), sandbox);
+    gateRules = sandbox.window.LopdaAiGate;
+  }
+  return gateRules;
+}
 /* known releases of the framework libraries: sdk/<name>.versions.json plus the current sdk copy */
 const LO_GAME = released("lo-game");
 const LO_3D = released("lo-3d");
@@ -286,6 +296,16 @@ export function checkApp(dir) {
   /* AI for store apps (SPEC.md 6.12): PAD.ai needs "ai" */
   const usesAi = /PAD\.ai\b/.test(code) || !!blockA;   /* lo-agents calls PAD.ai.chat for the app */
   if (usesAi && !perms.includes("ai")) errors.push('PAD.ai needs "permissions": ["ai"] in manifest.json');
+  /* an app that sends personal things says so, and the player picks its line. A runtime from before 1.22.24 knows nothing of it
+     and would send down the default line, so the app has to look for PAD.ai.choose before it uses AI at all. */
+  if (m.aiSends !== undefined) {
+    const why = gateApi().sendsWhy(m.aiSends);
+    if (m.spec !== "lopda/1") errors.push('aiSends needs spec "lopda/1"');
+    else if (!perms.includes("ai")) errors.push('aiSends needs "permissions": ["ai"]');
+    else if (why) errors.push(why);
+    else if (EMOJI.test(JSON.stringify(m.aiSends))) errors.push("aiSends contains emoji");
+    else if (!/\.choose\b/.test(code)) errors.push('an app with aiSends must check typeof PAD.ai.choose === "function" and use no AI without it (SPEC.md 6.12)');
+  }
   if (!usesAi && perms.includes("ai")) warnings.push('"ai" is declared but PAD.ai is never used: drop it');
   if (usesButtons && m.buttons !== true && m.keys !== true) warnings.push('uses PAD.on but "buttons" is not true, so the chin buttons stay hidden (keyboard still works)');
   return { id, errors, warnings, info };

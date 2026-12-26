@@ -498,3 +498,31 @@ test("a game's total keeps what came from the cache and what it cost, only while
   assert.deepEqual(plain(G.gameUse(old, "wolf", "g3")), { calls: 6, in: 10000, out: 110 });
   assert.deepEqual(plain(G.gameUse(old, "wolf", "none")), { calls: 0, in: 0, out: 0 });
 });
+
+/* ---- what an app says it sends (manifest aiSends, SPEC.md 6.12, decisions.md section 156) ---- */
+test("aiSends: read with care, never dropped; the checker says what is wrong", () => {
+  const ok = { zh: { when: "点了才发。", out: "这一句。", not: "日期。" }, en: { when: "On a press.", out: "the line.", not: "the date." } };
+  assert.equal(G.sendsWhy(ok), "");
+  assert.deepEqual(plain(G.sends(ok)), ok);
+  for (const none of [undefined, null, false]) assert.equal(G.sends(none), null);
+  /* an app that declares anything is a declared one: badly said is not unsaid */
+  for (const odd of [true, "x", [], {}, { zh: 1 }]) { assert.ok(G.sends(odd), JSON.stringify(odd)); assert.ok(G.words(G.sends(odd)).length > 2); assert.ok(G.sendsWhy(odd)); }
+  assert.equal(G.sends({ zh: ok.zh }).en.out, "这一句。", "a missing language reads the other");
+  assert.equal(G.sends({ en: { ...ok.en, out: "x".repeat(900) } }).en.out.length, 400);
+  assert.equal(G.words(null), "");
+  assert.notEqual(G.words(G.sends(ok)), G.words(G.sends({ ...ok, en: { ...ok.en, not: "the date" } })), "any word counts");
+  const bad = (f) => { const x = plain(ok); f(x); return G.sendsWhy(x); };
+  assert.match(bad((x) => delete x.en), /en is missing/);
+  assert.match(bad((x) => delete x.zh.not), /zh\.not is missing/);
+  assert.match(bad((x) => (x.zh.when = "长".repeat(121))), /too long \(121 of 120/);
+  assert.match(bad((x) => (x.en.off = "no")), /unknown/);
+  assert.match(bad((x) => (x.fr = {})), /unknown/);
+});
+
+test("the way out knows whose call it is, on every try", async () => {
+  const seen = [], led = G.emptyLedger(), bud = G.loadBudget(null);
+  const g = G.gate({ now: () => 1e12, ledger: () => led, budget: () => bud, later: (fn) => setTimeout(fn, 0),
+    ask: (q) => { seen.push(q.app); return seen.length < 2 ? Promise.reject(Object.assign(new Error("x"), { code: "offline" })) : Promise.resolve("hi"); } });
+  assert.equal((await g.chat("two-pies", { messages: [{ role: "user", content: "x" }], app: "other" })).text, "hi");
+  assert.deepEqual(seen, ["two-pies", "two-pies"]);
+});

@@ -78,6 +78,7 @@ for (const id of ids) {
     description: m.description, ...(m.i18n ? { i18n: m.i18n } : {}), author: m.author, license: m.license,
     ...(m.permissions && m.permissions.length ? { permissions: m.permissions } : {}),
     ...(m.cheats ? { cheats: m.cheats } : {}),
+    ...(m.aiSends ? { aiSends: m.aiSends } : {}),
     path: `apps/${id}/index.html`,
     sha256: createHash("sha256").update(html).digest("hex"),
     bytes: html.length,
