@@ -1088,9 +1088,12 @@
         <div class="bar">
           <button class="btn ghost" id="run-back" type="button">◂</button>
           <h2 id="run-title" data-i18n="run.title">程序</h2>
+          <button class="btn ghost" id="run-sound" type="button" aria-pressed="true" data-i18n-label="run.sound" aria-label="声音" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 6h3v4H1zM4 5h1v6H4zM5 4h1v8H5zM6 3h1v10H6zM7 2h1v12H7z"/><path class="on" d="M10 6h1v4h-1zM12 4h1v2h-1zM13 6h1v4h-1zM12 10h1v2h-1z"/><path class="off" d="M10 5h1v1h-1zM11 6h1v1h-1zM12 7h1v2h-1zM13 6h1v1h-1zM14 5h1v1h-1zM11 9h1v1h-1zM10 10h1v1h-1zM13 9h1v1h-1zM14 10h1v1h-1z"/></svg></button>
           <button class="btn ghost" id="run-more" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="run-menu" data-i18n-label="run.more" aria-label="更多">⋯</button>
           <div class="run-menu" id="run-menu" hidden>
+            <div class="run-items" id="run-items" hidden></div>
             <button class="btn ghost" id="run-help" type="button" data-i18n="run.help" hidden>说明</button>
+            <i class="run-line" id="run-line" aria-hidden="true" hidden></i>
             <button class="btn ghost" id="run-share" type="button" data-i18n="store.share">分享</button>
             <div class="confirm" id="run-del-wrap"><button class="btn ghost" id="run-del" type="button" data-i18n="run.remove">卸载</button></div>
           </div>

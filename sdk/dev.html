@@ -50,6 +50,7 @@
       <button id="wipe" type="button">Clear saved data</button>
       <button id="help" type="button" disabled title="the runtime's ⋯ menu shows 说明 / Help while the app listens to PAD.on(&quot;help&quot;)">Help</button>
       <button id="back" type="button" disabled title="the runtime's ◂ is the app's own back key while the app listens to PAD.on(&quot;back&quot;)">◂ Back</button>
+      <span id="menu" title="PAD.menu: the app's own rows in the runtime's ⋯ menu; sound is the speaker beside it"></span>
       <span id="guard" title="PAD.guard: the line under Hold HOME to leave; while on, ◂ is held too">guard: off</span>
     </div>
     <div class="row">
@@ -248,6 +249,7 @@
     document.getElementById("help").disabled = true;   /* until the new frame listens to PAD.on("help") */
     document.getElementById("back").disabled = true;   /* and PAD.on("back") */
     document.getElementById("guard").textContent = "guard: off";
+    menuDraw([]);
     if (chip) chip.stop();
     if (chip) document.getElementById("amb").value = "";
     senseStop("motion"); senseStop("mic"); speech.stop(); snapEnd(null); linkReset(); aiReset();
@@ -259,6 +261,22 @@
     o.roster = window.LopdaRoster ? LopdaRoster.forApp(rosterDoc, appId) : [];
     if (rosterAt !== runToken) { rosterAt = runToken; log("PAD.roster: " + o.roster.length + " people"); }
     frame.srcdoc = lopdaWrapApp(html, o);
+  }
+  /* PAD.menu: the rows as the runtime would take them, each a button that sends what a pick sends */
+  function menuDraw(list) {
+    var box = document.getElementById("menu"), m = lopdaMenuItems(list), rows = m.items.slice();
+    if (m.sound !== null) rows.unshift({ id: "sound", text: "Sound", on: m.sound });
+    box.textContent = rows.length ? "⋯ " : "";
+    rows.forEach(function (it) {
+      var b = document.createElement("button"); b.type = "button"; b.setAttribute("data-menu", it.id);
+      var label = function () { b.textContent = (it.text || (it.id === "settings" ? "Settings" : it.id)) + (it.on === null ? "" : it.on ? ": on" : ": off"); };
+      b.onclick = function () {
+        var msg = { pad: 1, op: "menu", id: it.id };
+        if (it.on !== null) { it.on = !it.on; msg.on = it.on; label(); }
+        log("⋯ " + it.id + (it.on === null ? "" : it.on ? " on" : " off")); frame.contentWindow.postMessage(msg, "*"); frame.focus();
+      };
+      label(); box.appendChild(b);
+    });
   }
   document.getElementById("lang").onchange = function () { log("PAD.lang = " + (this.value || "undefined")); run(); };
 
@@ -278,7 +296,9 @@
     else if (d.op === "back") { document.getElementById("back").disabled = d.has !== true; log("PAD.on(\"back\"): " + (d.has === true ? "◂ is the app's back key" : "◂ closes the app")); }
     else if (d.op === "guard") { var gOn = typeof d.text === "string"; document.getElementById("guard").textContent = gOn ? "guard: " + (d.text || "on") : "guard: off"; log("PAD.guard: " + (gOn ? "on, HOME must be held" + (d.text ? " (" + d.text + ")" : "") : "off")); }
     else if (d.op === "help") { document.getElementById("help").disabled = d.has !== true; log("PAD.on(\"help\"): " + (d.has === true ? "the ⋯ menu shows Help" : "Help hidden")); }
-    else if (d.op === "exit") { runToken++; wbAsk = null; document.getElementById("wordbookbox").hidden = true; log("app asked to exit"); document.getElementById("help").disabled = true; document.getElementById("back").disabled = true; document.getElementById("guard").textContent = "guard: off"; if (chip) chip.stop(); senseStop("motion"); senseStop("mic"); speech.stop(); snapEnd(null); linkReset(); frame.srcdoc = ""; }
+    else if (d.op === "menu") { menuDraw(d.items); log("PAD.menu: " + JSON.stringify(lopdaMenuItems(d.items))); }
+    else if (d.op === "menukey") log("Escape: the runtime opens its ⋯ menu");
+    else if (d.op === "exit") { runToken++; menuDraw([]); wbAsk = null; document.getElementById("wordbookbox").hidden = true; log("app asked to exit"); document.getElementById("help").disabled = true; document.getElementById("back").disabled = true; document.getElementById("guard").textContent = "guard: off"; if (chip) chip.stop(); senseStop("motion"); senseStop("mic"); speech.stop(); snapEnd(null); linkReset(); frame.srcdoc = ""; }
     else if (d.op === "notes") notesOp(d);
     else if (d.op === "say") sayOp(d);
     else if (d.op === "sense") sense(d);

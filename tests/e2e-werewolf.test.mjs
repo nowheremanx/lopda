@@ -182,6 +182,26 @@ test("werewolf: a face opens that player's page on the smallest screen, a mark i
   assert.deepEqual(errors, []);
 });
 
+/* the frame says "you", so whoever's page is open has the name inked instead (the owner, 2026-12-26); and a replay's bar is one line of words */
+test("werewolf: in a replay the page's head goes under the faces, which do not move, and the picked face has no frame", { skip, timeout: 60000 }, async (t) => {
+  const { app, errors } = await open(t), seat = app.locator('#seats .seat[data-seat="2"]');
+  await pick(app, "show");
+  await app.locator('[data-v="show0"]').click();
+  await app.locator('[data-v="rp-next"]').waitFor({ timeout: 10000 });
+  const was = await seat.boundingBox(), look = (e) => { const s = getComputedStyle(e), b = getComputedStyle(e.querySelector("b")); return [s.borderTopColor, s.outlineStyle, b.backgroundColor]; };
+  const plain = await seat.evaluate(look);
+  await seat.tap();
+  await app.locator("#whoBox").waitFor({ state: "visible" });
+  assert.deepEqual(await seat.boundingBox(), was);
+  const now = await seat.evaluate(look);
+  assert.equal(now[0], plain[0], "no frame"); assert.equal(now[1], "none"); assert.equal(now[2], "rgb(31, 42, 20)", "the name inked");
+  const s = await app.locator("#seats").boundingBox(), h = await app.locator("#whoBar").boundingBox(), k = await app.locator("#whoBack").boundingBox(), b = await app.locator("#whoBox").boundingBox();
+  assert.ok(k.height >= 44 && k.y >= h.y && k.y + k.height <= h.y + h.height + 1);
+  assert.ok(h.y >= s.y + s.height - 1 && b.y >= h.y + h.height - 1, "faces, head, record, one under the other");
+  await app.locator("#whoBack").click(); await app.locator("#whoBox").waitFor({ state: "hidden" });
+  assert.deepEqual(errors, []);
+});
+
 /* the owner, 2026-12-26: the rules without leaving the game, from the "..." at the top right. In the handheld itself: that menu is the runtime's */
 test("werewolf: the handheld's own menu opens the rules over a game, and closing them leaves the talk and the half-typed words as they were", { skip, timeout: 90000 }, async (t) => {
   const p = await context.newPage(), errors = [];

@@ -1147,3 +1147,26 @@ test("no AI line yet: 接 AI 线路 leads the cover and opens the handheld's AI 
   assert.ok(!acts(app3).includes("setup"), "no openSettings, no item");
   assert.equal(acts(app3)[0], "demo");
 });
+
+test("with the runtime's ⋯ menu the table has no 菜单 key: 说明 shows the rules over the game, 导出 comes when the cards are open", async () => {
+  const p = pad({ ai: smartAi }); let rows = null, files = 0; p.menu = (l) => { rows = l.map((x) => x.id + ":" + x.text); };
+  p.exportFile = () => { files++; return Promise.resolve("saved"); };
+  const app = bootDom(FILE, { pad: p, seed: 3 }), chose = (id) => p.handlers.menu.forEach((f) => f({ id })), help = () => p.handlers.help.forEach((f) => f());
+  await run(app, () => false, 5);
+  assert.equal(rows, null, "nothing to offer on the cover");
+  help(); assert.equal(app.els.rulesPage.hidden, false, "from the cover, the rules page");
+  p.handlers.back.forEach((f) => f()); await run(app, () => false, 2);
+  pick(app, "play"); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => /轮到你了/.test(app.els.hint.textContent));
+  assert.equal(app.els.stop.hidden, true);
+  assert.deepEqual(rows, ["home:回主菜单"], "no export while you still play");
+  help();
+  assert.equal(app.els.sheet.hidden, false); assert.equal(app.els.sheetRules.hidden, false);
+  assert.equal(app.els.sheetTitle.textContent, "规则");
+  p.handlers.back.forEach((f) => f()); assert.equal(app.els.sheet.hidden, true);
+  chose("home"); await run(app, () => false, 3);
+  assert.equal(app.els.menu.hidden, false); assert.deepEqual(rows, []);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go); await run(app, () => false, 3);
+  assert.deepEqual(rows, ["export:导出这局", "home:回主菜单"]);
+  chose("export"); await flush(); assert.equal(files, 1);
+});

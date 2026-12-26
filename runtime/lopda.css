@@ -1533,6 +1533,25 @@ html.kb .radio-write-actions{margin-top:0}
 .run-menu[hidden]{display:none}
 #v-run .run-menu .btn{min-height:44px}
 .run-menu .confirm{flex-direction:column}
+/* the app's own rows (PAD.menu, decisions.md section 149) and 说明 above the line, the runtime's 分享 and 卸载 below it; on the
+   shortest screen a full menu scrolls (its max-height is the app's screen, set when it opens) */
+.run-menu{overflow-y:auto;overscroll-behavior:contain;max-width:min(260px,calc(100% - 16px))}
+.run-menu > *{flex:none}
+.run-items{display:flex;flex-direction:column;gap:6px}
+.run-items[hidden],.run-line[hidden]{display:none}
+.run-line{height:2px;margin:2px 0;background:var(--ink-2)}
+.run-items .btn{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.run-items .btn span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.run-items .btn:not([aria-pressed]){justify-content:center}
+.run-items .btn b{flex:none;font-weight:normal;border:2px solid var(--ink);padding:0 6px;line-height:22px}
+.run-items .btn[aria-pressed="true"] b{background:var(--ink);color:var(--lcd)}
+/* the keys a controller or a keyboard walks over (LP.menuKey) wear the ring whatever opened the menu */
+.run-menu.keys .btn:focus,#run-sound.keys:focus{outline:3px dashed var(--ink);outline-offset:-6px}
+/* the shared sound switch (PAD.menu's "sound"): a speaker beside the ⋯, the same 36 px square */
+#run-sound{width:36px;min-width:36px;padding:0;flex:none;align-self:stretch;align-items:center;justify-content:center;display:inline-flex}
+#run-sound[hidden]{display:none}
+#run-sound svg{width:24px;height:24px;fill:currentColor;shape-rendering:crispEdges;pointer-events:none}
+#run-sound[aria-pressed="true"] .off,#run-sound[aria-pressed="false"] .on{display:none}
 
 /* ---------- 收音机 / Tuner (apps/tuner.js): a dial window over a readout, the soft keys at the bottom ----------
    The dial's face is the lamp: mid tone while the set is off, paper when it is on. Only the four tones; the dithered
