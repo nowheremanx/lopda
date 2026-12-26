@@ -5,6 +5,7 @@
 
 var game = LoGame.create({ width: 216, height: 240, lang: "zh", fill: true, bands: LUCK_BANDS.paint });
 var T = game.t;
+var JIE = makeReading();   /* the AI reading of a cast, src/read.js */
 document.documentElement.lang = game.lang === "zh" ? "zh-CN" : "en";
 
 var H = game.height;
@@ -153,7 +154,8 @@ function pageVisible() { return typeof document.hidden === "undefined" || !docum
 function wantedOwner() {
   if (section === "compass") return "compass";
   if (section === "fortune" && slipState.slip === null && !slipState.animating) return "fortune";
-  if (section === "hexagram" && guaState.lines.length < 6) return "hexagram";
+  /* a shake throws the coins, so not while the matter is being written, nor just before its page opens */
+  if (section === "hexagram" && guaState.lines.length < 6 && !JIE.isOpen() && !matterNext()) return "hexagram";
   return null;
 }
 function clearMotionReadings() {
@@ -654,9 +656,17 @@ function syncSlipDate() {
 var guaState = { day: todayKey(), lines: [], loaded: false, failed: false, animating: false, written: false };
 var guaScroll = 0, guaExplain = false, guaExplainScroll = 0;
 var guaAppendBusy = false, guaAppendStatus = "";
-function guaArea() { return { x: 9, y: 22, w: 198, h: 183 }; }
+/* the key that asks the shopkeeper takes the foot of a finished cast, when there is an AI line to ask or a reading to see */
+var ASK_KEY = { x: 4, y: 187, w: 208, h: 30 };
+function askShown() { return guaState.lines.length === 6 && !guaState.animating && (JIE.offered() || JIE.hasReading()); }
+function guaArea() { return { x: 9, y: 22, w: 198, h: askShown() ? 160 : 183 }; }
+var matterAsked = false;     /* the page for the matter opens once each time one comes to an empty cast */
+function matterNext() {
+  return !matterAsked && guaState.loaded && !guaState.lines.length && !guaState.animating && JIE.wantsMatter();
+}
 function syncGuaDate() {
   var key = todayKey();
+  JIE.newDay();
   if (key === guaState.day) return;
   guaState.day = key;
   guaState.lines = [];
@@ -831,6 +841,7 @@ function backTo(on) {
 }
 function onBack() {
   if (section === "counter") return;
+  if (JIE.back()) { sfx("tap"); return; }   /* a page of the AI reading steps back by itself */
   panel = false; almanacGlossary = false; guaExplain = false;
   sfx("tap");
   backToCounter();
@@ -1562,6 +1573,12 @@ function drawTossCoins(g) {
 }
 function updateHexagram(dt) {
   syncGuaDate();
+  if (JIE.isOpen()) { JIE.keys(); return; }
+  if (matterNext()) {
+    matterAsked = true;
+    JIE.before();
+    return;
+  }
   if (guaExplain) { updateGuaExplain(dt); return; }
   if (game.pressed("b")) { backToCounter(); return; }
   if (game.pressed("select")) {
@@ -1576,6 +1593,8 @@ function updateHexagram(dt) {
     for (var i = 0; i < rows.length; i++) total += rows[i].height;
     guaScroll = scrollUpdate(guaScroller, guaArea(), total, dt, game.g.lineHeight || 14);
     if (game.pressed("start")) appendGua();
+    var q = game.pointer, k = ASK_KEY;
+    if (askShown() && (game.pressed("a") || (pagePress() && q.x >= k.x && q.x < k.x + k.w && q.y >= k.y && q.y < k.y + k.h))) { sfx("tap"); JIE.ask(); }
     return;
   }
   var p = game.pointer;
@@ -1628,9 +1647,15 @@ function drawHexagram(g) {
     guaState.written ? T({ zh: "已写入 · SELECT详解", en: "Saved · SELECT more" }) :
     guaAppendStatus === "denied" ? T({ zh: "没有写入 · SELECT详解", en: "Not saved · SELECT more" }) :
     T({ zh: "START记事本 · SELECT详解", en: "START notes · SELECT more" });
-  var keyLines = g.wrap(key, W);
+  var keyLines = g.wrap(key, W), keyTop = 211;
+  if (askShown()) {
+    g.rect(ASK_KEY.x, ASK_KEY.y, ASK_KEY.w, ASK_KEY.h, g.INK);
+    g.text(JIE.hasReading() ? T({ zh: "A 看掌柜解的", en: "A the shopkeeper's reading" }) : T({ zh: "A 请掌柜解这一卦", en: "A ask the shopkeeper" }),
+      CX, ASK_KEY.y + 9, { align: "center", color: g.PAPER });
+    keyTop = 222;
+  }
   for (var ki = 0; ki < keyLines.length; ki++)
-    g.text(keyLines[ki], CX, 211 + ki * (g.lineHeight || 14), { align: "center", color: g.INK });
+    g.text(keyLines[ki], CX, keyTop + ki * (g.lineHeight || 14), { align: "center", color: g.INK });
 }
 function guaExplainRows(g) {
   var lineHeight = g.lineHeight || 14, rows = [], width = 192;
@@ -1720,11 +1745,12 @@ game.scene("compass", {
   }
 });
 game.scene("hexagram", {
-  enter: function () { section = "hexagram"; backTo(true); guaScroll = 0; syncGuaDate(); syncMotion(); },
+  enter: function () { section = "hexagram"; backTo(true); guaScroll = 0; matterAsked = false; syncGuaDate(); syncMotion(); },
   update: updateHexagram,
   draw: function (g) { if (guaExplain) drawGuaExplain(g); else drawHexagram(g); }
 });
 
 readSlip();
 readGua();
+JIE.load();
 game.start("counter");
