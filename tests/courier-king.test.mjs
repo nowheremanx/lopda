@@ -454,14 +454,15 @@ test("a year ends every ten days: the bankbook, the house and what has worn out 
 });
 
 test("a save from before the bankbook: the steps of the house stay paid, the years ridden count, and the page says where the money went", async () => {
-  const { S, app, run } = start(331, 473, "zh", { v: 3, day: 63, cash: 41000, wins: 30, goal: 14, year: 6, gear: { motor: 4 } }); await settle(); run(0.2); const k = app.ctx.get("SAVE");
+  const { S, app, run, heard } = start(331, 473, "zh", { v: 3, day: 63, cash: 41000, wins: 30, goal: 14, year: 6, gear: { motor: 4 } }); await settle(); run(0.2); const k = app.ctx.get("SAVE");
   assert.equal(S().phase, "year"); assert.equal(k.cash, 3000); assert.equal(k.goal, CK.LOVE); assert.equal(k.own, true);
   assert.equal(k.last.moved, 38000); assert.equal(k.last.past, 6 * 36000 - 40000); assert.equal(k.book + CK.HOUSE.slice(0, k.house).reduce((a, h) => a + h.price, 0), 38000 + 6 * 36000); assert.equal(k.last.from, 2);
+  assert.equal(heard.saves.length, 1); assert.equal(heard.saves[0].v, 4); assert.equal(heard.saves[0].house, k.house);
   const done = start(331, 473, "zh", { v: 3, day: 140, cash: 500, goal: 19, year: 9, gear: {} }); await settle(); assert.equal(done.app.ctx.get("SAVE").goal, CK.GOALS.length); assert.equal(done.app.ctx.get("SAVE").house, 6);
 });
 
 test("the room: a press buys once, what you cannot pay stays on the shelf, and the day's money comes home less the rent", async () => {
-  const { S, app, slide, run, heard } = start(331, 473, "zh", { v: 3, day: 3, cash: 150, wins: 2, gear: {}, year: 0 }); await settle(); run(0.2);
+  const { S, app, slide, run, heard } = start(331, 473, "zh", { v: 4, day: 3, cash: 150, wins: 2, gear: {}, year: 0 }); await settle(); run(0.2);
   const st = app.ctx.get("game").stage, k = app.ctx.get("SAVE"), tap = (x, y) => { app.pointerRaw("pointerdown", (st.x + x) * st.k, (st.y + y) * st.k); app.frame(); app.pointerRaw("pointerup", (st.x + x) * st.k, (st.y + y) * st.k); app.frame(); };
   tap(40, 100); assert.equal(k.gear.guard, 1); assert.equal(k.cash, 125); tap(120, 100); assert.equal(k.gear.helmet, 1); assert.equal(k.cash, 5);
   tap(40, 135); assert.equal(k.gear.motor, 0); assert.equal(k.cash, 5); assert.equal(heard.saves.length, 2); assert.equal(heard.saves.at(-1).cash, 5);

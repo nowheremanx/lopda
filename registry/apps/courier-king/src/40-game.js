@@ -752,6 +752,7 @@ Promise.resolve(game.load("save")).then(function (d) {
       if (SAVE.goal > CK.LOVE) { SAVE.house = Math.min(CK.HOUSE.length, SAVE.goal - CK.LOVE); SAVE.goal = SAVE.goal > 18 ? CK.GOALS.length : CK.LOVE; }
       var spent = CK.HOUSE.slice(0, SAVE.house).reduce(function (a, h) { return a + h.price; }, 0), moved = SAVE.cash > 6000 ? SAVE.cash - 3000 : 0, past = Math.max(0, 36000 * CK.turn(SAVE.day) - spent);
       if (moved || past) { SAVE.cash -= moved; SAVE.last = opened(moved, past); }
+      keep();       /* in the new shape at once: the Terminal works on what is stored */
     }
     if (inLove()) SAVE.gear.mood = 1;
     /* what a cheat set: it holds until it is set back to off */
