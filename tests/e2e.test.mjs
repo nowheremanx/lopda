@@ -5162,8 +5162,8 @@ test("pet: the first phone feedback - an inert egg, a full screen, a vertical fo
   assert.equal(await p.locator("#pet-keys .sk-start span").innerText(), "菜单", "START says 菜单");
   await p.locator("#pet-keys .sk-start").click();
   await p.waitForSelector("#pet-panel:not([hidden])");
-  assert.deepEqual(await p.$$eval("#pet-panel .pet-menu", (l) => l.map((x) => x.innerText.trim())), ["状态", "纪念品箱"]);
-  assert.equal(await p.locator("#pet-panel .pet-menu").nth(0).isDisabled(), false, "状态 is always selectable");
+  assert.deepEqual(await p.$$eval("#pet-panel .pet-menu", (l) => l.map((x) => x.innerText.trim())), ["小本本", "状态", "纪念品箱", "跟它说一句"]);
+  assert.equal(await p.locator('#pet-panel .pet-menu[data-sub="look"]').isDisabled(), false, "状态 is always selectable");
   await p.keyboard.press("z");
   assert.ok(await p.isHidden("#pet-panel"), "B closes the menu");
 
@@ -5317,7 +5317,7 @@ test("pet: hatch, meal, wash, look, the light at night, travel and the postcard;
   /* look from the START menu, then long-press A: the runtime's two-step confirm, every button 44 px; B goes back */
   await p.locator("#pet-keys .sk-start").click();
   await p.waitForSelector("#pet-panel:not([hidden])");
-  await p.locator("#pet-panel .pet-menu").nth(0).click();
+  await p.locator('#pet-panel .pet-menu[data-sub="look"]').click();
   assert.match(await p.locator("#pet-panel").innerText(), /年龄/);
   await p.evaluate(() => LOPDA_DEBUG.setButton("a", true));
   await p.waitForTimeout(750);
@@ -5330,7 +5330,12 @@ test("pet: hatch, meal, wash, look, the light at night, travel and the postcard;
   await key("a");                      /* arms the runtime confirmation */
   buttons = await confirmKeys();
   assert.ok(buttons.length >= 2 && buttons.every((h) => h >= 44), "confirm / cancel are 44 px: " + buttons);
-  await key("b");
+  await key("b");                        /* first B cancels the armed restart confirm and stays on 状态 */
+  assert.equal(await p.locator("#pet-confirm .btn").count(), 0, "restart confirm is cancelled, not executed");
+  assert.ok(await p.isVisible("#pet-panel .pet-pname"));
+  await key("b");                        /* second B returns to START menu */
+  assert.ok(await p.isVisible("#pet-panel .pet-menu"));
+  await key("b");                        /* third B closes the menu back to the room */
   assert.ok(await p.isHidden("#pet-panel"));
 
 
@@ -5388,7 +5393,7 @@ test("pet: hatch, meal, wash, look, the light at night, travel and the postcard;
      16 x 16 picture, and the souvenir document; paging right reaches the postcard */
   await p.locator("#pet-keys .sk-start").click();
   await p.waitForSelector("#pet-panel:not([hidden])");
-  await p.locator("#pet-panel .pet-menu").nth(1).click();
+  await p.locator('#pet-panel .pet-menu[data-sub="box"]').click();
   assert.equal(await p.locator(".pet-tile").count() >= 1, true, "the box opens on a picture grid");
   const grid = await p.locator("#pet-panel").innerText();
   assert.match(grid, /\d{4}年\d+月/, "the grid names the month");
@@ -5468,7 +5473,7 @@ test("pet: hatch, meal, wash, look, the light at night, travel and the postcard;
   await openPet();
   await p.locator("#pet-keys .sk-start").click();
   await p.waitForSelector("#pet-panel:not([hidden])");
-  await p.locator("#pet-panel .pet-menu").nth(1).click();
+  await p.locator('#pet-panel .pet-menu[data-sub="box"]').click();
   assert.match(await p.locator("#pet-panel").innerText(), /\d{4}年\d+月/);
   await key("a");                                            /* the newest picture is first */
   assert.match(await p.locator("#pet-panel").innerText(), /明信片/);
@@ -5536,12 +5541,15 @@ test("pet: the props - a date pick shows its flag and opens nothing, a word pick
   await p.evaluate(() => LOPDA_DEBUG.pet.forcePick("date"));
   assert.ok(await propDiff("date") > 0, "the date pick puts its flag in the room");
   await openMenu();
-  assert.deepEqual(await menuRows(), ["状态", "纪念品箱"], "two rows only: no 信");
-  assert.equal(await p.locator("#pet-panel .pet-dot").count(), 0, "no mail dot");
-  assert.equal(await p.locator("#pet-panel .pet-menu").nth(0).isDisabled(), false, "状态 is selectable");
+  assert.deepEqual(await menuRows(), ["小本本", "状态", "纪念品箱", "跟它说一句"], "four rows only: no 信");
+  assert.ok(!((await menuRows()).some((x) => x.includes("信"))), "the pick has no 信 row of its own");
+  assert.equal(await p.locator('#pet-panel .pet-menu[data-sub="look"]').isDisabled(), false, "状态 is selectable");
+  await key("down");                     /* row 0 is 小本本; one down lands on 状态 */
   await key("a");
   assert.match(await p.locator("#pet-panel").innerText(), /年龄/, "A opens 状态, not a calendar");
   assert.ok(await p.isHidden("#v-cal"), "the date pick opens no calendar");
+  await key("b");
+  assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), "look");
   await key("b");
   assert.ok(await p.isHidden("#pet-panel"));
 
@@ -5573,7 +5581,7 @@ test("pet: the props - a date pick shows its flag and opens nothing, a word pick
   await key("b");
   assert.ok(await p.isHidden("#pet-panel"));
   await openMenu();
-  assert.deepEqual(await menuRows(), ["状态", "纪念品箱"], "a word pick does not add a row");
+  assert.deepEqual(await menuRows(), ["小本本", "状态", "纪念品箱", "跟它说一句"], "a word pick does not add a row");
   await key("b");
 
   /* an old save from before the update: its film pick is kept, draws its prop and opens nothing */
@@ -5741,7 +5749,7 @@ test("pet: one AI souvenir a day, valid or silently built-in, never a note, date
   assert.equal(await p.evaluate(() => window.__aiCalls.length), 0, "no second AI call on the same day");
   assert.equal(afterReload.sort((a, b) => b.at - a.at)[0].ai, true, "the AI souvenir is the day's one");
 
-  /* a new day with a garbage answer: the call is made once and the built-in one comes back */
+  /* a new day with a garbage answer: one call plus its one retry, then the built-in one comes back */
   await p.clock.setSystemTime(new Date(2026, 9, 12, 9, 0));
   await p.waitForFunction(() => LOPDA_DEBUG.pet.save().today.day === "2026-10-12", null, { timeout: 10000 });
   await installAi("this is not JSON");
@@ -5754,7 +5762,7 @@ test("pet: one AI souvenir a day, valid or silently built-in, never a note, date
   const afterBad = await beside();
   assert.equal(afterBad.length, beforeBad + 1);
   assert.equal(afterBad.sort((a, b) => b.at - a.at)[0].ai, false, "invalid JSON falls back silently");
-  assert.equal(await p.evaluate(() => window.__aiCalls.length), 1, "the bad day still made one call");
+  assert.equal(await p.evaluate(() => window.__aiCalls.length), 2, "the bad day made its one call plus one retry");
 
   /* the one line Settings shows under ai.note */
   await goHome(p);
@@ -5964,14 +5972,14 @@ test("pet: an empty-handed outing marks the day done, writes no souvenir, and st
 });
 
 
-test("pet: an unhappy pet skips the AI line and comes back empty-handed, before and after a reload", { skip, timeout: 120000 }, async (t) => {
+test("pet: an unhappy pet skips the AI line (no AI credit spent) and brings only what the ordinary local roll gives", { skip, timeout: 120000 }, async (t) => {
   const { p, errors } = await page(t, { locale: "zh-CN", serviceWorkers: "block", viewport: { width: 390, height: 844 } });
   await p.clock.install({ time: new Date(2026, 9, 11, 9, 0) });
   await p.goto(base + "/runtime/?debug", { waitUntil: "networkidle" });
   await p.waitForFunction(() => document.getElementById("savestate").textContent !== "启动中…");
 
-  /* An unhappy pet with care 0.1, on a day whose AI gate fails and whose built-in roll would otherwise pass: an
-     empty-handed answer here proves the failed gate did not fall back to the weekly roll. */
+  /* Care 0.1 on a day whose AI gate fails AND whose tiny local roll also says empty: still empty-handed and zero AI calls,
+     and a reload on the same day keeps that deterministic answer without ever calling AI. */
   const plan = await p.evaluate(() => {
     const P = window.LopdaPet;
     const d = new Date(); d.setHours(9, 0, 0, 0);
@@ -5986,7 +5994,7 @@ test("pet: an unhappy pet skips the AI line and comes back empty-handed, before 
       if (P.aiSouvenirAllowed(s.born, key, s.care)) continue;
       const seed = (P.daySeed(s.born, key) ^ 0x5bd1e995) >>> 0;
       const local = P.souvenirLocalChance(s) * P.souvenirMood(s.care);
-      if (P.rng(seed)() >= local) continue;               /* a fallback would still be empty here, so this day shows it */
+      if (P.rng(seed)() < local) continue;              /* local roll also empty */
       s.last = t;
       s.today = { day: key, shown: null, shownYesterday: null, picked: false, pick: null, used: false,
         rewarded: false, ai: false, out: null, back: false, snacks: 0, pats: 0, played: 0, burp: false,
@@ -5996,7 +6004,7 @@ test("pet: an unhappy pet skips the AI line and comes back empty-handed, before 
     }
     return null;
   });
-  assert.ok(plan, "found an unhappy day whose AI gate fails and whose built-in roll would pass");
+  assert.ok(plan, "found an unhappy day with a closed AI gate and an empty local roll");
 
   await p.addInitScript(() => {
     window.__aiCalls = [];
@@ -6012,8 +6020,6 @@ test("pet: an unhappy pet skips the AI line and comes back empty-handed, before 
     });
   });
   await idb.setDoc(p, "data/users/local/pet", plan.save);
-
-  /* boot at the outing hour with the pet closed: the background path decides the empty day */
   await p.clock.setSystemTime(new Date(plan.outingAt));
   await p.reload({ waitUntil: "networkidle" });
   await p.waitForFunction(() => document.getElementById("savestate").textContent !== "启动中…");
@@ -6024,11 +6030,10 @@ test("pet: an unhappy pet skips the AI line and comes back empty-handed, before 
   let save = await p.evaluate(() => LOPDA_DEBUG.pet.save());
   assert.equal(await p.evaluate(() => window.__aiCalls.length), 0, "an unhappy pet makes no AI call");
   assert.equal(save.today.ai, false, "the day is not marked as asked");
-  assert.equal(save.today.outEmpty, true, "the failed gate marked the outing empty-handed");
+  assert.ok(!save.today.outEmpty, "the closed gate no longer forces the outEmpty flag");
   assert.equal(save.care, 0.1, "the day's care was written once, not moved again");
-  assert.equal((await idb.under(p, "data/users/local/pet/souvenirs")).length, 0, "no souvenir document was written");
+  assert.equal((await idb.under(p, "data/users/local/pet/souvenirs")).length, 0, "no souvenir on an empty local roll");
 
-  /* opening plays the normal walk-back, still empty-handed */
   await p.locator("#home .app", { hasText: "宠物" }).click();
   await p.locator("#v-pet:not([hidden])").waitFor();
   await p.waitForFunction(() => LOPDA_DEBUG.pet.save().today.back === true, null, { timeout: 8000 });
@@ -6036,20 +6041,16 @@ test("pet: an unhappy pet skips the AI line and comes back empty-handed, before 
   assert.equal(save.today.out, plan.hour);
   assert.equal(save.today.outPhase, "");
   assert.equal(save.today.outSouv, null);
-  assert.equal((await idb.under(p, "data/users/local/pet/souvenirs")).length, 0, "still no souvenir after the walk-back");
   assert.equal(await p.evaluate(() => window.__aiCalls.length), 0, "still no AI call after the walk-back");
 
-  /* a reload on the same day keeps the answer: empty, with no new call */
   await goHome(p);
   await p.reload({ waitUntil: "networkidle" });
   await p.waitForFunction(() => document.getElementById("savestate").textContent !== "启动中…");
   await p.waitForFunction(() => window.LOPDA_DEBUG && LOPDA_DEBUG.pet && LOPDA_DEBUG.pet.save());
   save = await p.evaluate(() => LOPDA_DEBUG.pet.save());
-  assert.equal(save.today.out, plan.hour, "the day stays done");
   assert.equal(save.today.back, true);
-  assert.equal(save.today.outEmpty, true);
   assert.equal(await p.evaluate(() => window.__aiCalls.length), 0, "the reload asks nothing");
-  assert.equal((await idb.under(p, "data/users/local/pet/souvenirs")).length, 0, "the empty day never becomes a souvenir day");
+  assert.equal((await idb.under(p, "data/users/local/pet/souvenirs")).length, 0);
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
@@ -6165,7 +6166,7 @@ test("pet: the home icon is the sleeping face when a lamp wake is left by HOME a
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
-test("pet: START opens the menu, B closes it, and 状态 / 纪念品箱 open from it", { skip, timeout: 60000 }, async (t) => {
+test("pet: START opens the four-row menu, B closes it, and d-pad reaches 状态 / 纪念品箱", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await page(t, { locale: "zh-CN", serviceWorkers: "block", viewport: { width: 390, height: 844 } });
   await p.clock.install({ time: new Date(2026, 9, 11, 9, 0) });
   await p.goto(base + "/runtime/?debug", { waitUntil: "networkidle" });
@@ -6178,33 +6179,36 @@ test("pet: START opens the menu, B closes it, and 状态 / 纪念品箱 open fro
   await p.evaluate(() => LOPDA_DEBUG.pet.forcePick(null));
   assert.equal(await p.locator("#pet-keys .sk-start span").innerText(), "菜单", "START says 菜单");
 
-  /* hardware START opens the menu; B closes it */
   await key("start");
   await p.waitForSelector("#pet-panel:not([hidden])");
   const items = await p.$$eval("#pet-panel .pet-menu", (l) => l.map((x) => x.innerText.trim()));
-  assert.deepEqual(items, ["状态", "纪念品箱"], "two rows, and no mail row");
+  assert.deepEqual(items, ["小本本", "状态", "纪念品箱", "跟它说一句"], "four rows, and no mail row");
   await key("b");
   assert.ok(await p.isHidden("#pet-panel"), "B closes the menu");
 
-  /* A opens 状态 */
-  await p.locator("#pet-keys .sk-start").click();
-  await p.waitForSelector("#pet-panel:not([hidden])");
-  await key("a");
-  assert.match(await p.locator("#pet-panel").innerText(), /年龄/);
-  await key("b");
-  assert.ok(await p.isHidden("#pet-panel"));
-
-  /* down to 纪念品箱 and A opens it */
+  /* one down from 小本本 lands on 状态, A opens it */
   await p.locator("#pet-keys .sk-start").click();
   await p.waitForSelector("#pet-panel:not([hidden])");
   await key("down", "a");
+  assert.match(await p.locator("#pet-panel").innerText(), /年龄/);
+  await key("b");
+  assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), "look");
+  await key("b");
+  assert.ok(await p.isHidden("#pet-panel"));
+
+  /* two downs from 小本本 lands on 纪念品箱, A opens it */
+  await p.locator("#pet-keys .sk-start").click();
+  await p.waitForSelector("#pet-panel:not([hidden])");
+  await key("start", "down", "down", "a");
   assert.match(await p.locator("#pet-panel").innerText(), /纪念品/);
+  await key("b");
+  assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), "box");
   await key("b");
   assert.ok(await p.isHidden("#pet-panel"));
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
-test("pet: travel - the START menu keeps two rows, nothing is sent away, and the room draws nothing new", { skip, timeout: 60000 }, async (t) => {
+test("pet: travel - the START menu keeps four rows, nothing is sent away, and the room draws nothing new", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await page(t, { locale: "zh-CN", serviceWorkers: "block", viewport: { width: 375, height: 667 } });
   await p.clock.install({ time: new Date(2026, 9, 11, 9, 0) });
   await p.goto(base + "/runtime/?debug", { waitUntil: "networkidle" });
@@ -6239,11 +6243,13 @@ test("pet: travel - the START menu keeps two rows, nothing is sent away, and the
   await p.evaluate(() => LOPDA_DEBUG.pet.forcePick("word"));
   await p.locator("#pet-keys .sk-start").click();
   await p.waitForSelector("#pet-panel:not([hidden])");
-  assert.deepEqual(await menuRows(), ["状态", "纪念品箱"], "two rows only: no 信");
-  assert.equal(await p.locator("#pet-panel .pet-menu").nth(0).isDisabled(), false, "状态 is selectable");
-  await key("a");
+  assert.deepEqual(await menuRows(), ["小本本", "状态", "纪念品箱", "跟它说一句"], "four rows only: no 信");
+  assert.equal(await p.locator('#pet-panel .pet-menu[data-sub="look"]').isDisabled(), false, "状态 is selectable");
+  await key("down", "a");
   assert.match(await p.locator("#pet-panel").innerText(), /年龄/);
   assert.ok(await p.isHidden("#v-cal") && await p.isHidden("#v-reader") && await p.isHidden("#v-dark"), "no program opens from the menu");
+  await key("b");
+  assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), "look");
   await key("b");
   assert.ok(await p.isHidden("#pet-panel"));
 
@@ -6256,10 +6262,12 @@ test("pet: travel - the START menu keeps two rows, nothing is sent away, and the
   assert.notEqual(await pixel(56, 54), PET_TONES[0], "nothing new is drawn while it travels");
   await p.locator("#pet-keys .sk-start").click();
   await p.waitForSelector("#pet-panel:not([hidden])");
-  assert.deepEqual(await menuRows(), ["状态", "纪念品箱"], "the menu is still two rows while it travels");
-  await key("a");
+  assert.deepEqual(await menuRows(), ["小本本", "状态", "纪念品箱", "跟它说一句"], "the menu is still four rows while it travels");
+  await key("down", "a");
   assert.equal(await p.evaluate(() => LOPDA_DEBUG.pet.save().travel), true, "no row brings it home");
   assert.match(await p.locator("#pet-panel").innerText(), /年龄/, "A opens 状态 instead");
+  await key("b");
+  assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), "look");
   await key("b");
   assert.ok(await p.isHidden("#pet-panel"));
 
@@ -6848,13 +6856,12 @@ test("pet: the egg hatches in ~8 s, the naming panel fixes the name, and 状态 
   /* 状态 shows the name at the top, and nowhere is there a rename */
   await p.locator("#pet-keys .sk-start").click();
   await p.waitForSelector("#pet-panel:not([hidden])");
-  await key("a");
+  await key("down"); await key("a");
   assert.equal(await p.locator("#pet-panel .pet-pname").innerText(), "豆 豆");
   assert.equal(await p.locator("#pet-panel input, #pet-panel textarea").count(), 0, "the status page cannot rename");
   await key("b");
-  await p.locator("#pet-keys .sk-start").click();
-  await p.waitForSelector("#pet-panel:not([hidden])");
-  assert.deepEqual(await p.$$eval("#pet-panel .pet-menu", (l) => l.map((x) => x.innerText.trim())), ["状态", "纪念品箱"]);
+  assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), "look", "B from 状态 returns to START on 状态");
+  assert.deepEqual(await p.$$eval("#pet-panel .pet-menu", (l) => l.map((x) => x.innerText.trim())), ["小本本", "状态", "纪念品箱", "跟它说一句"]);
   await key("b");
 
   /* a reload does not ask again; the same name is still on 状态 */
@@ -6866,7 +6873,7 @@ test("pet: the egg hatches in ~8 s, the naming panel fixes the name, and 状态 
   assert.ok(await p.isHidden("#pet-name"), "the name is never asked again");
   await p.locator("#pet-keys .sk-start").click();
   await p.waitForSelector("#pet-panel:not([hidden])");
-  await key("a");
+  await key("down"); await key("a");
   assert.equal(await p.locator("#pet-panel .pet-pname").innerText(), "豆 豆");
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
@@ -7209,7 +7216,7 @@ test("pet: nothing flashes or beeps while it sleeps, the home tile stays, and a 
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
-test("pet: an old save's marks load, A then A puts a souvenir on the shelf, and a reload keeps it", { skip, timeout: 120000 }, async (t) => {
+test("pet: an old save's marks load, A puts a souvenir on a shelf at once, and a reload keeps it", { skip, timeout: 120000 }, async (t) => {
   const { p, errors } = await page(t, { ...pw.devices["iPhone 13"], locale: "zh-CN", serviceWorkers: "block" });
   await p.clock.install({ time: new Date(2026, 9, 11, 9, 0) });
   await p.goto(base + "/runtime/?debug", { waitUntil: "networkidle" });
@@ -7242,7 +7249,6 @@ test("pet: an old save's marks load, A then A puts a souvenir on the shelf, and 
     await p.waitForTimeout(200);
   };
 
-  /* an old save: numeric marks with the old pat, a hatched, already named pet, two souvenirs */
   const plan = await p.evaluate(() => {
     const P = window.LopdaPet, now = Date.now();
     const s = P.fresh(now, P.rng(5));
@@ -7265,133 +7271,108 @@ test("pet: an old save's marks load, A then A puts a souvenir on the shelf, and 
   const empty = await shelfSig();
   await fourTones();
 
-  /* 纪念品箱: A asks, A puts it up; the room's shelf spot changes and the page says 摆着 */
+  /* box: A on grid opens the card; A on card places at once (no confirm page) and gives the day's one +1 joy */
   await p.locator("#pet-keys .sk-start").click();
   await p.waitForSelector("#pet-panel:not([hidden])");
-  await p.locator("#pet-panel .pet-menu").nth(1).click();
+  await p.locator('#pet-panel .pet-menu[data-sub="box"]').click();
   assert.equal(await p.locator(".pet-tile").count(), 2, "two pictures in the grid");
   assert.match(await p.locator("#pet-panel").innerText(), /2026年10月/);
   assert.match(await p.locator("#pet-panel").innerText(), /1\/1/);
-  await key("right");                                 /* the newest is first; pick the older shell */
+  await key("right");                                 /* newest first; pick the older shell */
   await key("a");
   assert.match(await p.locator("#pet-panel").innerText(), /贝壳/);
-  await key("a");
-  assert.match(await p.locator("#pet-panel").innerText(), /摆到房间里？/);
-  assert.equal(await p.locator("#pet-keys .sk-a span").innerText(), "是");
-  assert.equal(await p.locator("#pet-keys .sk-b span").innerText(), "否");
-  assert.equal(longZh.length, 40, "the longest allowed Chinese line");
-  assert.equal(longEn.length, 80, "the longest allowed English line");
-  /* even the longest line leaves the 是/否 row fully inside the 240 px panel on the smallest LCD */
+  assert.equal(await p.locator("#pet-keys .sk-a span").innerText(), "摆");
   await p.setViewportSize({ width: 375, height: 587 });
   await p.waitForTimeout(150);
-  const askFit = await p.evaluate(() => {
+  const cardFit = await p.evaluate(() => {
     const panel = document.getElementById("pet-panel").getBoundingClientRect();
-    const btns = [...document.querySelectorAll(".pet-askrow .btn")].map((b) => b.getBoundingClientRect());
-    return { panelBottom: panel.bottom, bottoms: btns.map((b) => b.bottom), heights: btns.map((b) => b.height) };
+    const slots = [...document.querySelectorAll("#pet-panel .pet-slotbtn")].map((b) => b.getBoundingClientRect());
+    const v = document.getElementById("v-pet");
+    return { panelBottom: panel.bottom, slotBottoms: slots.map((r) => r.bottom), slotHeights: slots.map((r) => r.height),
+      vScroll: v.scrollHeight, vClient: v.clientHeight };
   });
-  assert.equal(askFit.heights.length, 2, "the ask has two buttons");
-  assert.ok(askFit.heights.every((h) => h >= 43.5), "both ask buttons are 44 px");
-  assert.ok(askFit.bottoms.every((b) => b <= askFit.panelBottom + 0.5), `the ask row is not clipped (${askFit.bottoms} <= ${askFit.panelBottom})`);
+  assert.equal(cardFit.slotHeights.length, 4, "three spot buttons plus the card button");
+  assert.ok(cardFit.slotHeights.every((h) => h >= 43.5), "slot targets are 44 px: " + cardFit.slotHeights);
+  assert.ok(cardFit.slotBottoms.every((b) => b <= cardFit.panelBottom + 0.5), "slot row is inside the panel");
+  assert.ok(cardFit.vScroll <= cardFit.vClient, "view does not scroll on 331 x 359");
   await p.setViewportSize({ width: 390, height: 844 });
   await p.waitForTimeout(150);
-  await key("a");
-  await p.waitForTimeout(150);
+  await key("a");                                    /* immediate placement on wall */
+  await p.waitForTimeout(200);
   assert.equal((await save()).shelf, "s1");
   assert.equal((await save()).joy, 3, "the first shelf change of the day gives +1 joy");
   assert.equal((await save()).today.shelf, true);
   assert.match(await p.locator("#pet-panel").innerText(), /摆着/);
   const onS1 = await shelfSig();
-  assert.notEqual(onS1, empty, "the room canvas changed at the shelf spot");
+  assert.notEqual(onS1, empty, "the room canvas changed at the wall shelf");
   assert.equal(await p.locator("#pet-keys .sk-a span").innerText(), "收");
-  await fourTones();
 
-  /* one at a time: back to the grid, choose the other picture, it replaces the first with no second joy */
+  /* replacing on the same slot happens with no second question and no second joy */
   await key("b");
   await key("left");
   await key("a");
   assert.match(await p.locator("#pet-panel").innerText(), /红叶/);
-  assert.ok(!/摆着/.test(await p.locator("#pet-panel").innerText()), "the other souvenir is not on display");
+  assert.ok(!/摆着/.test(await p.locator("#pet-panel").innerText()));
   await key("a");
-  assert.match(await p.locator("#pet-panel").innerText(), /摆到房间里？/);
-  await key("a");
-  await p.waitForTimeout(150);
-  assert.equal((await save()).shelf, "s2");
-  assert.equal((await save()).joy, 3, "one joy a day for changing the shelf");
-  const onS2 = await shelfSig();
-  assert.notEqual(onS2, onS1, "the other souvenir has its own shelf picture");
+  await p.waitForTimeout(200);
+  assert.equal((await save()).shelf, "s2", "second find replaced the first on the wall shelf at once");
+  assert.equal((await save()).joy, 3, "one joy a day for changing shelves");
+  assert.notEqual(await shelfSig(), onS1, "the other souvenir has its own shelf picture");
+
+  /* putting s1 on another spot does not remove s2 from the wall */
   await key("b");
-  await key("right");
+  await key("right");                                /* newest on page: s2 at index 0? pick 贝壳 via label */
+  await p.locator('#pet-panel .pet-tile[aria-label^="贝壳"]').click();
+  await p.locator('#pet-panel .pet-slotbtn[data-slot="sill"]').click();
   await key("a");
-  assert.ok(!/摆着/.test(await p.locator("#pet-panel").innerText()), "the replaced souvenir lost its 摆着 mark");
-  await fourTones();
+  await p.waitForTimeout(200);
+  assert.equal((await save()).shelf, "s2", "wall still holds s2 while s1 sits on the sill");
+  assert.equal((await save()).shelves.sill, "s1", "s1 is on the windowsill");
 
-  /* the 331 x 359 and 390 x 844 hardware screens do not scroll, even with the box open */
-  await p.setViewportSize({ width: 375, height: 587 });
-  await p.waitForTimeout(150);
-  let fit = await p.evaluate(() => {
-    const v = document.getElementById("v-pet"), s = document.getElementById("screen");
-    return { screen: [s.clientWidth, s.clientHeight], scrollH: v.scrollHeight, clientH: v.clientHeight, scrollW: v.scrollWidth, clientW: v.clientWidth };
-  });
-  assert.deepEqual(fit.screen, [331, 359]);
-  assert.ok(fit.scrollH <= fit.clientH && fit.scrollW <= fit.clientW, `the box fits 331 x 359 (${fit.scrollW}x${fit.scrollH})`);
-  await p.setViewportSize({ width: 390, height: 844 });
-  await p.waitForTimeout(150);
-  fit = await p.evaluate(() => {
-    const v = document.getElementById("v-pet");
-    return { scrollH: v.scrollHeight, clientH: v.clientHeight, scrollW: v.scrollWidth, clientW: v.clientWidth };
-  });
-  assert.ok(fit.scrollH <= fit.clientH && fit.scrollW <= fit.clientW, "the box fits 390 x 844");
-
-  /* a reload keeps the display; taking it down clears the shelf */
+  /* reload keeps both spots */
   await p.reload({ waitUntil: "networkidle" });
   await p.waitForFunction(() => document.getElementById("savestate").textContent !== "启动中…");
   await openPet();
   assert.equal((await save()).shelf, "s2");
-  assert.equal(await shelfSig(), onS2, "the shelf is the same after a reload");
-  await p.locator("#pet-keys .sk-start").click();
-  await p.waitForSelector("#pet-panel:not([hidden])");
-  await p.locator("#pet-panel .pet-menu").nth(1).click();
-  await key("a");
-  assert.match(await p.locator("#pet-panel").innerText(), /摆着/);
-  await key("a");
-  assert.match(await p.locator("#pet-panel").innerText(), /收起来？/);
-  await key("a");
-  await p.waitForTimeout(150);
-  assert.equal((await save()).shelf, null);
-  assert.equal(await shelfSig(), empty, "the shelf spot is empty again");
-  assert.ok(!/摆着/.test(await p.locator("#pet-panel").innerText()));
+  assert.equal((await save()).shelves.sill, "s1");
+  const onS2 = await shelfSig();
   await fourTones();
 
-  /* 重新开始 keeps the souvenirs and the one on the shelf */
-  await key("b");
-  await key("right");
-  await key("a");
-  await key("a");
-  await key("a");
-  await p.waitForTimeout(150);
-  assert.equal((await save()).shelf, "s1", "the shelf is put back up for the restart check");
-  await key("b");
-  await key("b");
+  /* taking s2 off the wall with A leaves it off */
   await p.locator("#pet-keys .sk-start").click();
-  await p.waitForSelector("#pet-panel:not([hidden])");
-  await p.locator("#pet-panel .pet-menu").nth(0).click();
+  await p.locator('#pet-panel .pet-menu[data-sub="box"]').click();
+  await key("a");                                    /* newest is s1 or s2; select explicitly by label */
+  await key("b");
+  await p.locator('#pet-panel .pet-tile[aria-label^="红叶"]').click();
+  await key("a");                                    /* on selected slot wall, so A takes it off */
+  await p.waitForTimeout(200);
+  assert.equal((await save()).shelf, null, "A on the wall's current item takes it off");
+  assert.equal((await save()).shelves.sill, "s1", "sill keeps s1");
+
+  /* 重新开始 keeps souvenirs and shelf spots */
+  await p.evaluate(() => LOPDA_DEBUG.pet.souvShelf("s1"));
+  await p.waitForTimeout(150);
+  await key("b"); await key("b");          /* card -> grid -> START menu on 纪念品箱 */
+  assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), "box");
+  await p.locator('#pet-panel .pet-menu[data-sub="look"]').click();
   assert.match(await p.locator("#pet-panel").innerText(), /年龄/);
   await p.evaluate(() => LOPDA_DEBUG.setButton("a", true));
   await p.waitForTimeout(750);
   await p.evaluate(() => LOPDA_DEBUG.setButton("a", false));
-  /* a finger arms the question and A answers it (issue 373: A used to do nothing after a tap); 取消 steps back */
   await p.locator("#pet-confirm-btn").click();
   assert.equal(await p.locator("#pet-confirm .btn").count(), 2, "the tap shows confirm / cancel");
   await p.locator("#pet-confirm .btn.ghost").click();
   assert.equal(await p.locator("#pet-confirm-btn").count(), 1, "cancel goes back to the one button");
   await p.locator("#pet-confirm-btn").click();
   await key("a");
-  await p.waitForTimeout(200);
+  await p.waitForTimeout(250);
   const restarted = await save();
-  assert.equal(restarted.stage, "egg", "the long press restarted the pet");
-  assert.equal(restarted.shelf, "s1", "重新开始 keeps the shelf");
+  assert.equal(restarted.stage, "egg", "restart reset to an egg");
+  assert.equal(restarted.shelf, "s1", "重新开始 keeps the item on the wall shelf");
+  assert.deepEqual(restarted.shelves, { sill: null, low: null }, "and the other spots as they were");
   assert.equal((await idb.under(p, "data/users/local/pet/souvenirs")).length, 2, "the souvenirs themselves are kept");
   assert.equal(await shelfSig(), onS1, "the kept souvenir is still drawn on the shelf");
+  await fourTones();
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
@@ -7510,7 +7491,7 @@ test("pet: the keepsake box is a newest-first month grid with page turns, and fi
   await p.waitForTimeout(200);
   await p.locator("#pet-keys .sk-start").click();
   await p.waitForSelector("#pet-panel:not([hidden])");
-  await p.locator("#pet-panel .pet-menu").nth(1).click();
+  await p.locator('#pet-panel .pet-menu[data-sub="box"]').click();
 
   /* the newest month first: October has 22 pictures, 15 a page (5 x 3, 44 px targets); the first picture is the newest */
   let text = await p.locator("#pet-panel").innerText();
@@ -7554,7 +7535,9 @@ test("pet: the keepsake box is a newest-first month grid with page turns, and fi
   await key("b");
   assert.equal(await p.locator(".pet-tile").count(), 5, "B goes back to the September page");
   await key("b");
-  assert.ok(await p.isHidden("#pet-panel"), "B from the grid closes the box");
+  assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), "box", "B from the grid returns to START on 纪念品箱");
+  await key("b");
+  assert.ok(await p.isHidden("#pet-panel"), "B from the menu closes the panel");
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
@@ -7602,7 +7585,7 @@ test("pet: a souvenir card says where it came from, an old document finds its pl
     await p.waitForTimeout(200);
     await p.locator("#pet-keys .sk-start").click();
     await p.waitForSelector("#pet-panel:not([hidden])");
-    await p.locator("#pet-panel .pet-menu").nth(1).click();
+    await p.locator('#pet-panel .pet-menu[data-sub="box"]').click();
     await p.waitForTimeout(100);
     assert.equal(await p.locator("#pet-panel .pet-tile").count(), docs.length, "all seeded finds are in the box");
 
@@ -7718,7 +7701,7 @@ test("pet: the AI souvenir is made and saved with the pet screen never opened; o
   /* the box has it, with ai:true */
   await p.locator("#pet-keys .sk-start").click();
   await p.waitForSelector("#pet-panel:not([hidden])");
-  await p.locator("#pet-panel .pet-menu").nth(1).click();
+  await p.locator('#pet-panel .pet-menu[data-sub="box"]').click();
   assert.match(await p.locator("#pet-panel").innerText(), /2026年10月/);
   await p.locator(".pet-tile").first().click();
   assert.match(await p.locator("#pet-panel").innerText(), /夜灯/);

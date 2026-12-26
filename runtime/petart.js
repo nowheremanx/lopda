@@ -801,12 +801,25 @@ function homeForm(form,rows16){
   }
   return join(g);
 }
+/* Awake and nothing to beg for, but a gift has come home that has not been opened: the chip holds a tiny parcel up. */
+function homeParcelGrid(){
+  var base=homeChip("face"), g=[];
+  for(var i=0;i<base.length;i++) g.push(String(base[i]).split(""));
+  /* parcel body x 4..11, y 9..14, with a ribbon cross and two little paws at its corners */
+  for(var y=9;y<=14;y++) for(var x=4;x<=11;x++){
+    var b=(x===4||x===11||y===9||y===14);
+    g[y][x]=b ? "k" : ((x===7||x===8||y===11)?"d":"m");
+  }
+  g[10][3]="k"; g[10][12]="k"; g[11][3]="k"; g[11][12]="k";
+  return g.map(function(r){ return r.join(""); });
+}
 var HOME_ICONS={
   egg:homeEgg(),
   sleep:homeChip("sleep"),
   face:homeChip("face"),
   need:homeChip("need"),
-  away:homeChip("away")
+  away:homeChip("away"),
+  parcel:homeParcelGrid()
 };
 
 /* ---------- row icons: 8 x 8 DOM glyphs, unchanged (the five the pet's row shows plus old names) -- */
