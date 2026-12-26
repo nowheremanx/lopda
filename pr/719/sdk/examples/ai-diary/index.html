@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>今天一句</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#a3ad7e;color:#1f2a14;font-family:monospace}
+body{display:flex;flex-direction:column}
+h1{flex:none;font-size:18px;margin:8px 12px 6px}
+main{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 12px 8px}
+textarea{display:block;width:100%;box-sizing:border-box;min-height:72px;font:16px monospace;padding:6px 8px;color:#1f2a14;background:#a3ad7e;border:2px solid #1f2a14;border-radius:0;resize:none}
+textarea::placeholder{color:#4a5a32}
+button{display:block;width:100%;box-sizing:border-box;margin:8px 0 0;padding:0 8px;font:inherit;font-size:16px;color:#1f2a14;background:#a3ad7e;border:2px solid #1f2a14;min-height:44px;touch-action:manipulation;cursor:pointer}
+button.primary{background:#1f2a14;color:#a3ad7e}
+button:disabled{color:#4a5a32;background:#a3ad7e}
+button:focus,textarea:focus{outline:2px solid #1f2a14;outline-offset:1px}
+#line{text-align:left;border-width:0 0 1px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#answer{font-size:16px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0;min-height:22px}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<h1 id="title"></h1>
+<main>
+  <textarea id="day" maxlength="200"></textarea>
+  <button id="ask" class="primary" type="button"></button>
+  <button id="line" type="button"></button>
+  <div id="answer" role="status"></div>
+</main>
+<script>
+/*
+ * One Line (MIT): PAD.ai in an app that sends what the player wrote about themselves (SPEC.md 6.12, "aiSends").
+ * - The manifest says what is sent, when, and what never is. The runtime shows it before the first call and the player picks
+ *   the line, or none. The app draws no question of its own: it calls chat() from a press, and takes no for an answer.
+ * - A runtime without PAD.ai.choose knows nothing of aiSends and would use the default line: no AI there.
+ * - The app is whole without AI: the line is kept, the button is an extra.
+ */
+(function () {
+  var TXT = {
+    zh: { title: '今天一句', ph: '今天怎么样？写一句就好', ask: '听听 AI 怎么说', wait: '正在问…', to: '发给 {name}', pick: 'AI 线路：还没选', off: 'AI 线路：不用 AI',
+      none: 'AI 线路：还没接上', over: '这个 app 的 AI 额度用完了', no: '好，没有发。', fail: '没问成，过一会再试。',
+      sys: '用户写了一句今天的事。用中文回一句不超过 30 个字的话：像老朋友，接住这件事，不说教，不提问，不打分。' },
+    en: { title: 'One Line', ph: 'How was today? One line will do', ask: 'Ask the AI', wait: 'Asking...', to: 'Goes to {name}', pick: 'AI line: not picked', off: 'AI line: no AI',
+      none: 'AI line: not connected', over: 'This app has used its AI budget', no: 'All right, nothing was sent.', fail: 'That did not work. Try again in a while.',
+      sys: 'The user wrote one line about their day. Answer in one sentence of at most 20 words, like an old friend: take it as it is, no advice, no question, no score.' }
+  };
+  var T = TXT[PAD.lang === 'en' ? 'en' : 'zh'], $ = function (id) { return document.getElementById(id); };
+  var AI = PAD.ai && typeof PAD.ai.choose === 'function' ? PAD.ai : null, state = '', busy = false, timer = 0;
+  $('title').textContent = T.title; $('day').placeholder = T.ph; $('ask').textContent = T.ask;
+  $('ask').hidden = $('line').hidden = !AI;
+
+  /* the row says who gets the text: lines() holds the one line the player picked, or nothing */
+  function show(s) {
+    state = s.state;
+    return AI.lines().then(function (l) {
+      $('line').textContent = (l.length ? T.to.replace('{name}', l[0].name) : state === 'off' ? T.off : state === 'nokey' ? T.none : state === 'over' ? T.over : T.pick) + ' →';
+    });
+  }
+  function refresh() { return AI ? AI.status().then(show) : null; }
+  function draw() { $('ask').disabled = busy || !$('day').value.trim(); }
+  function choose() { return AI.choose().then(show, function () {}); }
+
+  function ask() {
+    var said = $('day').value.trim();
+    if (busy || !said) return;
+    /* the player said no AI before, or has no line: a press here is a change of mind, so show the sheet again */
+    if (state === 'off' || state === 'nokey') { choose(); return; }
+    busy = true; draw(); $('answer').textContent = T.wait;
+    AI.chat({ messages: [{ role: 'system', content: T.sys }, { role: 'user', content: said }], max: 120, quick: true,
+      onText: function (piece, all) { $('answer').textContent = all; if (state !== 'ready') refresh(); } })
+      .then(function (r) { $('answer').textContent = r.text; },
+        function (e) { $('answer').textContent = e.code === 'denied' || e.code === 'off' ? T.no : e.code === 'over' ? T.over : T.fail; })
+      .then(function () { busy = false; draw(); return refresh(); });
+  }
+  $('ask').addEventListener('click', ask);
+  $('line').addEventListener('click', choose);
+  $('day').addEventListener('input', function () {
+    draw(); clearTimeout(timer);
+    timer = setTimeout(function () { PAD.save('day', $('day').value); }, 300);
+  });
+  PAD.load('day').then(function (v) { if (typeof v === 'string' && !$('day').value) $('day').value = v; draw(); });
+  draw(); refresh();
+})();
+</script>
+</body>
+</html>
