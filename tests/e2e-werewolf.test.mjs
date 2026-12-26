@@ -137,3 +137,42 @@ test("werewolf: after a game export and share are one row, and a tap in the talk
   assert.equal(await app.locator("#shareBtn").isVisible(), true);
   assert.deepEqual(errors, []);
 });
+
+/* the owner, 2026-12-26: the rules without leaving the game, from the "..." at the top right. In the handheld itself: that menu is the runtime's */
+test("werewolf: the handheld's own menu opens the rules over a game, and closing them leaves the talk and the half-typed words as they were", { skip, timeout: 90000 }, async (t) => {
+  const p = await context.newPage(), errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  t.after(() => p.close());
+  await p.goto(`${base}/runtime/?app=werewolf`, { waitUntil: "load" });
+  await p.getByRole("button", { name: /^(安装|Install)$/ }).click({ timeout: 15000 }); /* it asks for the AI line and files */
+  const app = p.frameLocator("#run-frame");
+  await app.locator("#cover[data-acts]").waitFor({ timeout: 20000 });
+  /* no AI line here, so rule bots hold the other seats */
+  await pick(app, "play");
+  await app.locator('#boards [data-v="n6"]').click();
+  await app.locator('#boards [data-v="start"]').click();
+  /* on to your own speech, answering whatever the night or a vote asks, and starting again if you do not live to speak */
+  const say = app.locator("#say"), any = app.locator("#act .panel button");
+  for (let k = 0; k < 300 && !(await say.isVisible()); k++) {
+    if (await any.count()) await any.first().click({ timeout: 1000 }).catch(() => {});
+    else await app.locator("#log").click({ timeout: 1000 }).catch(() => {});
+    if (/赢了|wins?\b/.test(await app.locator("#result").textContent())) await app.locator("#run").click();
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  await say.fill("我觉得三号不对");
+  const log = app.locator("#log"), rules = app.locator("#rulesPage"), was = await place(log), lines = await log.textContent();
+  await p.click("#run-more"); await p.click("#run-help");
+  await rules.waitFor({ state: "visible" });
+  assert.match(await app.locator("#rulesP").textContent(), /^(6 人|Six)/);
+  const [r, b] = [await rules.boundingBox(), await p.locator("#run-frame").boundingBox()];
+  assert.ok(Math.abs(r.width - b.width) < 6 && Math.abs(r.height - b.height) < 6, "over the whole screen");
+  assert.ok((await app.locator("#rulesBack").boundingBox()).height >= 44);
+  assert.equal(await say.evaluate((e) => document.activeElement === e), false, "the phone's keyboard goes");
+  await app.locator("#rulesBack").click();
+  await rules.waitFor({ state: "hidden" });
+  assert.equal(await say.inputValue(), "我觉得三号不对");
+  assert.equal(await log.textContent(), lines);
+  assert.deepEqual(await place(log), was, "the talk stands where it stood");
+  assert.equal(await p.locator("#v-run").isVisible(), true);
+  assert.deepEqual(errors, []);
+});
