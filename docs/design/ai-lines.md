@@ -3,6 +3,7 @@
 状态：**owner 2026-11-21 已批准（第 10 节四条都是「是」），已在 1.1.5 实现（decisions.md 第 61 节）**。基于 main `7220dd0` / runtime 1.1.2。只动文档；实现清单见第 9 节。
 **2026-12-23 改了一条**（decisions.md 第 122 节，1.22.4）：可以加「自定义」线路，自己填地址；同时加了 OpenAI。下面第 1、8、10 节里「用户不能填地址」是当时的决定。
 **同一天又改了一条**（decisions.md 第 124 节，1.22.6）：自定义线路可以填自己电脑上的模型（Ollama、LM Studio），走 http，不用 key。
+**2026-12-26 加了 Ollama 一行**（decisions.md 第 147 节，1.22.19）：自动找本机的 Ollama，勾几个模型就加几条线路，线路名就是模型名。
 要改 decisions.md 第 34 节「只接 OpenRouter、一个地址」的规定，实现时写一个新的小节说明为什么改。
 
 背景：现在设置里的「AI 线路」只有一条：OpenRouter 的 key 加一个模型名（`data/users/local/ai` {v:1, key, model, scoreModel}）。
