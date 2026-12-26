@@ -427,7 +427,12 @@ test("the wishes: a roof, a phone, ten suppers for ten thousand, and home once t
       assert.equal(k.goal, i + 1); assert.equal(cash - k.cash, CK.GOALS[i].price); assert.equal(heard.saves.at(-1).goal, i + 1); assert.equal(S().fresh, true);
       key("a"); run(0.5); assert.equal(k.goal, i + 1, "one press pays one"); assert.equal(k.gear.mood, i + 1 >= CK.LOVE ? 1 : 0);
     }
-    assert.equal(k.cash, 40000 - 13200); key("a"); assert.equal(S().phase, "ready"); assert.equal(k.goal, n);
+    /* the last one leads to the account of all the years, and from there out again, for as long as you like */
+    assert.equal(k.cash, 40000 - 13200); assert.equal(S().phase, "end"); assert.equal(S().fin, true); assert.equal(k.goal, n);
+    const g = app.ctx.get("game").g, E = app.ctx.get("THEEND"); k.sum = { from: 1, orders: 99999, km: 199999, earned: 999999, cut: 99999, crashes: 9999, doctor: 99999 }; k.book = 9999999; k.wins = 9999; k.day = 9999;
+    for (const r of app.ctx.get("whole")()) assert.ok(g.measure(r[0]) + g.measure(r[1]) <= 140, r.join(" ")); for (const t of ["title", "since", "road", "home", "you"]) assert.ok(g.measure(E[t][lang]) <= 152, t);
+    key("a"); assert.equal(S().phase, "end", "the first press shows all of it"); key("a"); assert.equal(S().phase, "ready"); assert.equal(k.goal, n);
+    app.ctx.get("goHome")(); S().phase = "room"; S().sel = 7; run(0.1); key("a"); assert.equal(S().phase, "end"); assert.equal(S().fin, false); key("b"); assert.equal(S().phase, "room");
   }
   assert.equal(CK.warmer(0, 100, 99, true), 2); assert.equal(CK.warmer(0, 10, 99, true), -1);
 });
@@ -451,6 +456,13 @@ test("a year ends every ten days: the bankbook, the house and what has worn out 
     const again = start(331, 359, lang, { ...heard.saves.find((x) => x.last), test: null }); await settle(); assert.equal(again.S().phase, "year"); assert.equal(again.app.ctx.get("SAVE").book, last.left);
     const Y = app.ctx.get("YEAREND"); for (const t of Object.values(Y)) assert.ok(g.measure(t[lang]) <= 152, t[lang]);
   }
+});
+
+test("every day goes into the account of all the days, once", async () => {
+  const { S, app, slide, run, heard } = start(331, 473, "zh", { v: 4, day: 20, cash: 100, wins: 2, year: 1, gear: {}, sum: { from: 1, orders: 500, km: 1500.5, earned: 6000, cut: 300, crashes: 8, doctor: 90 } }); await settle(); app.ctx.get("fresh")(); run(0.2); slide(); run(182);
+  const a = heard.saves.at(-1).sum, B = S().bill, me = S().run.me; assert.equal(S().phase, "over"); assert.equal(a.orders, 500 + me.done); assert.equal(a.crashes, 8 + me.crashes); assert.equal(a.earned, 6000 + B.inn.reduce((x, r) => x + r.n, 0)); assert.ok(a.km > 1501);
+  let km = 0; for (let seed = 1; seed < 9; seed++) km += play(seed, { err: 0.1, think: 0.35, day: 9 }).me.px / 800; assert.ok(km > 50 && km < 130, `${km} km a day`);
+  const old = start(331, 473, "zh", { v: 4, day: 33, gear: {}, year: 3 }); await settle(); assert.equal(old.app.ctx.get("SAVE").sum.from, 33);
 });
 
 test("a save from before the bankbook: the steps of the house stay paid, the years ridden count, and the page says where the money went", async () => {

@@ -34,3 +34,11 @@ var YEAREND = {
   motor: T0("电机旧了一级", "Motor, a year older"), helmet: T0("安全帽旧了，要换", "Helmet worn out"), food: T0("一顿饭涨价", "A dinner costs"), rent: T0("房租涨价", "The room costs"),
   see: T0("看看房子", "See the house"), paid: T0("存折付了 ￥{n}", "From the bank: ${n}")
 };
+/* the end of the story, all the days in ten lines: [what, how much]. The ten million riders are the same news as 2024's */
+var THEEND = {
+  title: T0("十年总账", "Ten years, in all"), since: T0("总账，从第 {n} 天记起", "In all, since day {n}"),
+  days: [T0("骑了", "Days"), T0("{n} 天", "{n}")], orders: [T0("送到", "Delivered"), T0("{n} 单", "{n}")], km: [T0("路程", "Distance"), T0("{n} 公里", "{n} km")],
+  earned: [T0("挣了", "Earned"), T0("￥{n}", "${n}")], cut: [T0("平台抽走", "The app took"), T0("￥{n}", "${n}")], king: [T0("当单王", "King"), T0("{n} 次", "{n} times")],
+  crashes: [T0("撞了", "Crashes"), T0("{n} 次", "{n}")], doctor: [T0("看病花了", "The doctor"), T0("￥{n}", "${n}")], house: [T0("老家的房子", "The house"), T0("￥{n}", "${n}")], book: [T0("存折里", "In the bank"), T0("￥{n}", "${n}")],
+  road: T0("还有一千多万人在路上", "Ten million still ride"), home: T0("你到家了", "You are home"), you: T0("你也还在", "And so do you")
+};

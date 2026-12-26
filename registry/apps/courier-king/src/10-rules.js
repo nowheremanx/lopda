@@ -99,6 +99,12 @@
     row(out, "bike", (o.own ? 0 : y.rental || CK.RENTAL) + CK.BATTERY); row(out, "insure", CK.INSURE); row(out, "room", CK.rent(o.day, o.wins));
     return { inn: inn, out: out, total: total };
   };
+  /* the account of all the days, for the end of the story: a day R and its bill go into `s`. A pixel of road is ten metres, which
+     makes a day of about 80 kilometres, as it is in life */
+  CK.count = function (s, R, B) {
+    function get(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i].n; return 0; }
+    s.orders += R.me.done; s.km += R.me.px / 100; s.crashes += R.me.crashes; s.doctor += R.bills; s.cut += get(B.out, "cut"); B.inn.forEach(function (r) { s.earned += r.n; });
+  };
   /* `test`: what the cheats asked for, to try one thing without riding up to it: map, kind (the mood or the bus of the day), secs */
   CK.day = function (n, heat, test) {
     test = test || {}; n = Math.max(1, Math.floor(n) || 1); if (test.kind && n < 7) n = 7; heat = Math.max(CK.HEAT[0], Math.min(CK.HEAT[1], heat || 0));
@@ -170,7 +176,7 @@
     function rider(from, to, d, who) {
       var x = G.exit(from, to);
       return { who: who, from: from, to: to, d: d || 0, len: x.len, hx: x.x, hy: x.y, x: 0, y: 0, v: 0, flow: 0, boost: 0, braking: false,
-        wish: null, down: 0, safe: 0, bag: [], done: 0, earn: 0, late: 0, chain: 0, best: 0, lastDrop: -99, crashes: 0 };
+        wish: null, down: 0, safe: 0, bag: [], done: 0, earn: 0, late: 0, chain: 0, best: 0, lastDrop: -99, crashes: 0, px: 0 };
     }
     function put(m) { var p = G.nodes[m.from]; m.x = p[0] + m.hx * m.d; m.y = p[1] + m.hy * m.d; }
     function take(m, x, d) { m.walk = x.walk; m.to = x.to; m.len = x.len; m.hx = x.x; m.hy = x.y; m.d = d; }
@@ -182,7 +188,7 @@
       return best;
     }
     function ride(m, dt, choose) {
-      m.d += m.v * dt;
+      m.d += m.v * dt; m.px += m.v * dt;
       var guard = 0;
       while (m.d >= m.len && guard++ < 4) { var over = m.d - m.len, back = m.from, off = G.exit(back, m.to).ave, hx = m.hx, hy = m.hy; m.from = m.to; take(m, choose(m, m.from, back), over); m.free = off && !G.exit(m.from, m.to).ave; m.straight = dot(m.hx, m.hy, hx, hy) > 0.8; }
       if (m.d > 14) m.free = false;
