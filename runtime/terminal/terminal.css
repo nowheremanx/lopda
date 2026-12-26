@@ -17,17 +17,20 @@
   -webkit-user-select:text;user-select:text;-webkit-overflow-scrolling:touch}
 .term-line{min-height:1.25em}
 
-/* input row: prompt, the real input (16 px so iOS does not zoom), Stop, Done */
-.term-row{flex:none;display:flex;align-items:center;gap:4px;min-height:44px;padding:0 4px 0 8px;
+/* input row: prompt, the real input (16 px so iOS does not zoom; it grows with pasted lines), Run, or Stop while a
+   command runs */
+.term-row{flex:none;display:flex;align-items:flex-end;gap:4px;min-height:44px;padding:0 4px 0 8px;
   border-top:2px solid var(--ink);background:var(--lcd)}
-.term-prompt{flex:none;font-family:var(--f-pix);font-size:18px;line-height:1;color:var(--ink)}
-#term-input{flex:1;min-width:0;height:44px;font-family:var(--f-pix);font-size:16px;line-height:1;color:var(--ink);
-  background:var(--lcd);border:0;border-radius:0;padding:0 2px;-webkit-appearance:none;appearance:none}
+.term-prompt{flex:none;align-self:flex-start;font-family:var(--f-pix);font-size:18px;line-height:44px;color:var(--ink)}
+#term-input{flex:1;min-width:0;height:44px;box-sizing:border-box;display:block;resize:none;overflow:hidden;font-family:var(--f-pix);font-size:16px;line-height:20px;color:var(--ink);
+  background:var(--lcd);border:0;border-radius:0;margin:0;padding:12px 2px;-webkit-appearance:none;appearance:none}
 #term-input::placeholder{color:var(--ink-2)}
 #term-input:focus,#term-input:focus-visible{outline:none}
 
-/* 44 px targets: Stop shows only while a command runs; Done drops the keyboard so HOME returns */
+/* 44 px targets: Run is the return key, Stop stands in its place while a command runs */
 .term-key{flex:none;width:44px;height:44px;min-height:44px;padding:0;display:flex;align-items:center;justify-content:center;
   font-family:var(--f-lcd);font-size:13px;line-height:1;background:transparent;color:var(--ink);
   border:2px solid var(--ink);border-radius:0;cursor:pointer}
 .term-key:disabled{color:var(--ink-2);border-color:var(--ink-2);cursor:default}
+.term-run{background:var(--ink);color:var(--lcd)}
+.term-key[hidden]{display:none}
