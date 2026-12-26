@@ -74,6 +74,10 @@ const pick = (app, act) => {
 };
 /* the setup's rows of keys: 0 the AI's level, 1 how many undercovers; k: which key */
 const seg = (app, row, k) => { const rows = app.els.setRows.children.filter((r) => r.children[1] && r.children[1].className === "seg"); click(rows.slice(-2)[row].children[1].children[k]); };
+/* your vote: the row of numbered keys at the foot and, under it, the line to type and the key that casts it (the newest children) */
+const voteKeys = (app) => app.els.act.children[app.els.act.children.length - 2].children;
+const voteRow = (app) => app.els.act.children[app.els.act.children.length - 1].children;
+const seatsOf = (app) => app.els.seats.children.slice(-6);
 /* over: won, and the AI have had their word after the game (none in the recording) */
 const over = (p) => p.saves.game && p.saves.game.phase === "over" && !!p.saves.game.posted;
 
@@ -176,13 +180,17 @@ test("with you at the table: a clue with your word is refused, your clue and vot
       }
       input.value = "我每天都会碰到。";
       click(say);
-    } else if (/投票：/.test(app.els.hint.textContent)) {
-      /* a vote is a tap on a face: the six newest seats, the pickable ones marked */
-      const seats = app.els.seats.children.slice(-6), pick = seats.find((d) => d.classList.contains("pick"));
-      if (pick) { assert.ok(!seats.some((d, i) => d.classList.contains("pick") && p.saves.game.seats[i].human)); click(pick); }
-    } else if (/^投给 .+？/.test(app.els.hint.textContent) && act.length) {
-      /* the second step: a jab (too long first, refused), then the vote button */
-      const row = act[act.length - 1], input = row.children[0], cast = row.children[1];
+    } else if (/把谁投出去/.test(app.els.hint.textContent) && act.length) {
+      /* a vote: a key with a number and a name for each seat you may vote for, never your own; nothing is cast before one is
+         picked; then a jab (too long first, refused) and the key that casts it, which says whom */
+      const g = p.saves.game, keys = voteKeys(app), [input, cast] = voteRow(app), me = g.seats.findIndex((s) => s.human);
+      const may = g.seats.map((s, i) => i).filter((i) => i !== me && g.seats[i].alive && (!g.pk || g.pk.includes(i)));
+      assert.deepEqual(keys.map((k) => k.children.map((c) => String(c.textContent)).join(" ")), may.map((i) => i + 1 + " " + g.seats[i].name));
+      assert.equal(cast.disabled, true); (input.listeners.keydown || []).forEach((f) => f({ key: "Enter", preventDefault() {} }));
+      assert.match(app.els.hint.textContent, /先选一个人/); assert.equal(p.saves.game.votes[me], undefined);
+      click(keys[0]); click(keys[keys.length - 1]);
+      assert.deepEqual(keys.map((k) => k.classList.contains("primary")), may.map((x, k) => k === may.length - 1), "one at a time, the last one pressed");
+      assert.equal(cast.textContent, "投给 " + g.seats[may[may.length - 1]].name); assert.equal(cast.disabled, false);
       input.value = "这句嘴炮写得实在是太长太长太长了根本放不下啊".repeat(2); click(cast);
       assert.match(app.els.hint.textContent, /32 字以内/);
       input.value = "就是你"; click(cast); voted++;
@@ -201,7 +209,7 @@ test("with you at the table: a clue with your word is refused, your clue and vot
   const g = p.saves.game;
   assert.equal(g.phase, "over");
   assert.ok(refused);
-  assert.ok(voted > 0, "voted by tapping a face");
+  assert.ok(voted > 0, "voted by the keys at the foot");
   assert.ok(talked > 0 && g.log.some((e) => e.k === "talk" && g.seats[e.s].human), "your view is in the discussion");
   assert.ok(g.log.some((e) => e.k === "talk" && !g.seats[e.s].human), "the AI talk too");
   assert.ok(g.log.some((e) => e.k === "vote" && e.s === g.seats.findIndex((s) => s.human) && e.t === "就是你"), "your jab is in the log");
@@ -585,8 +593,7 @@ test("a clue too short is sent back; your going out says so, opens the words and
     if (/轮到你了/.test(h) && act.length) { const r = act[act.length - 1]; r.children[0].value = "好"; click(r.children[1]); assert.match(app.els.hint.textContent, /太短了/); r.children[0].value = "我每天都会碰到。"; click(r.children[1]); }
     else if (/说说你的看法/.test(h) && act.length) click(act[act.length - 1].children[2]);
     else if (/你平票了/.test(h) && act.length) { const r = act[act.length - 1]; r.children[0].value = "我是好人"; click(r.children[1]); }
-    else if (/投票：/.test(h)) { const pick = app.els.seats.children.slice(-6).find((d) => d.classList.contains("pick")); if (pick) click(pick); }
-    else if (/^投给 .+？/.test(h) && act.length) click(act[act.length - 1].children[1]);
+    else if (/把谁投出去/.test(h) && act.length) { click(voteKeys(app)[0]); click(voteRow(app)[1]); }
     else if (/你出局了，说句遗言/.test(h) && act.length) {
       /* nothing is open yet while you say them: only your own word, no marks, no thoughts, no "you are out" line */
       const r = act[act.length - 1], g = p.saves.game, me = g.seats.findIndex((s) => s.human);
@@ -1169,4 +1176,167 @@ test("with the runtime's ⋯ menu the table has no 菜单 key: 说明 shows the 
   pick(app, "watch"); await run(app, () => false, 3); click(app.els.go); await run(app, () => false, 3);
   assert.deepEqual(rows, ["export:导出这局", "home:回主菜单"]);
   chose("export"); await flush(); assert.equal(files, 1);
+});
+
+/* ---------- one player's page and your own marks (the owner, 2026-12-26: "票人用下方选择按钮，而不是点头像。点头像显示说的话和标记") ---------- */
+const textIn = (el) => [String(el.textContent || ""), ...(el.children || []).map(textIn)].join(" ");
+/* the fake DOM keeps old children: a page's own rows are those added by the last drawing */
+const openPage = (app, i) => { const n = app.els.whoLog ? app.els.whoLog.children.length : 0; click(seatsOf(app)[i]); return app.els.whoLog.children.slice(n).map(textIn).join("\n"); };
+const markKey = (app, m) => app.els.whoMarks.children[app.els.whoMarks.children.length - 1].children.find((b) => b.getAttribute("data-v") === "mark-" + m);
+const guessOn = (app, i) => { const c = seatsOf(app)[i].children.find((x) => x.classList.contains("guess")); return c ? c.textContent : ""; };
+const atVote = (app) => /把谁投出去/.test(app.els.hint.textContent) && app.els.act.children.length > 1;
+/* play your own seat plainly up to stop() */
+async function playTo(app, p, stop, before = () => {}) {
+  for (let i = 0; i < 14000 && !stop(); i++) {
+    app.advance(100); await flush();
+    const h = app.els.hint.textContent, act = app.els.act.children; if (!act.length || stop()) continue;
+    before(); const r = act[act.length - 1];
+    if (/轮到你了/.test(h)) { r.children[0].value = "我每天都会碰到" + p.saves.game.round; click(r.children[1]); }
+    else if (/说说你的看法/.test(h)) { r.children[0].value = "我再想想看" + p.saves.game.round; click(r.children[1]); }
+    else if (/你平票了/.test(h)) { r.children[0].value = "真的不是我"; click(r.children[1]); }
+    else if (/把谁投出去/.test(h)) { click(voteKeys(app)[0]); click(voteRow(app)[1]); }
+    else if (/说句遗言/.test(h)) { r.children[0].value = "冤枉啊"; click(r.children[1]); }
+  }
+}
+
+test("a tap on a face opens that player's page: what they said and the votes, no word, no side, no thought, no vote still open; the vote waits under it", async () => {
+  const p = pad({ ai: smartAi }), app = bootDom(FILE, { pad: p, seed: 3 });
+  await run(app, () => false, 5); pick(app, "play"); await run(app, () => false, 3); click(app.els.go);
+  await playTo(app, p, () => atVote(app) && p.saves.game.round === 1);
+  await run(app, () => Object.keys(p.saves.game.votes).length === 5, 100);
+  const g = p.saves.game, me = g.seats.findIndex((s) => s.human), other = g.seats.findIndex((s) => !s.human);
+  assert.equal(Object.keys(g.votes).length, 5, "the AI's votes are in, and nobody has been told");
+  const [input] = voteRow(app); input.value = "先打一半"; click(voteKeys(app)[1]);
+  const calls = p.calls.length, lines = g.log.length, cast = voteRow(app)[1].textContent;
+  let page = openPage(app, other);
+  assert.equal(app.els.whoPage.hidden, false); assert.equal(app.els.foot.inert, true, "nothing under it can be pressed");
+  assert.equal(p.saves.game.votes[me], undefined, "a tap on a face is no vote any more");
+  assert.equal(app.els.whoH.textContent, other + 1 + " " + g.seats[other].name); assert.match(app.els.whoSt.textContent, /在场$/);
+  assert.ok(seatsOf(app)[other].classList.contains("look") && !seatsOf(app)[other].classList.contains("me"), "its name is turned over; the frame is yours alone");
+  g.seats.forEach((s, i) => {
+    if (i !== other) page = openPage(app, i);
+    for (const e of g.log.filter((e) => e.s === i && ["desc", "talk"].includes(e.k))) assert.ok(page.includes(e.t), "what " + s.name + " said is there");
+    for (const e of g.log.filter((e) => e.t && e.s >= 0 && e.s !== i)) assert.ok(!page.includes(e.t), "and nobody else's words");
+    const all = page + app.els.whoSt.textContent + app.els.whoH.textContent;
+    for (const w of [...g.pair, "投给", "被投", "就你了", "先说得稳一点", "最含糊", "旁边", "怀疑度", "Line A"]) assert.ok(!all.includes(w), s.name + ": " + w);
+  });
+  await run(app, () => false, 300);
+  assert.equal(p.calls.length, calls); assert.equal(p.saves.game.log.length, lines, "the game waits");
+  p.handlers.press.forEach((f) => f("b"));
+  assert.equal(app.els.whoPage.hidden, true); assert.equal(app.els.foot.inert, false);
+  assert.equal(voteRow(app)[0], input); assert.equal(input.value, "先打一半"); assert.equal(voteRow(app)[1].textContent, cast, "the vote picked is still picked");
+  click(voteRow(app)[1]); await run(app, () => p.saves.game.log.some((e) => e.k === "vote"), 200);
+  const v = p.saves.game.log.filter((e) => e.k === "vote" && e.r === 1);
+  assert.ok(v.some((e) => e.s === me && e.t === "先打一半"));
+  /* counted: the page has their vote and who voted for them */
+  const to = v[0].v; page = openPage(app, to);
+  const by = v.filter((e) => e.v === to).map((e) => e.s + 1 + " " + g.seats[e.s].name).join("、");
+  assert.ok(page.includes("被投 " + v.filter((e) => e.v === to).length + " 票：" + by), page);
+  assert.ok(page.includes("投给 " + g.seats[v.find((e) => e.s === to).v].name));
+  p.handlers.back.forEach((f) => f());
+  assert.equal(app.els.whoPage.hidden, true, "◂ closes the page"); assert.equal(app.els.sheet.hidden !== false, true, "and not the game");
+});
+
+test("an answer that was under way when the page opened is kept and said once it closes; nobody else is asked meanwhile", async () => {
+  const p = slowPad((req) => /\.d1$/.test(req.who)), app = bootDom(FILE, { pad: p, seed: 5 });
+  await run(app, () => false, 5); pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => p.held.length === 1, 50);
+  click(seatsOf(app)[0]); assert.equal(app.els.whoPage.hidden, false);
+  p.held[0].answer(); await run(app, () => false, 200);
+  assert.ok(!p.saves.game.log.some((e) => e.k === "desc"), "held"); assert.equal(p.held.length, 1);
+  click(seatsOf(app)[0]); assert.equal(app.els.whoPage.hidden, true, "the same face closes it");
+  await run(app, () => p.held.length === 2, 200);
+  assert.equal(p.saves.game.log.filter((e) => e.k === "desc").length, 1, "said once"); assert.equal(p.held.length, 2, "and the next is asked");
+});
+
+test("marks: one tap sets one, another takes its place, the same takes it off; kept with the game, in no prompt and in no export; a side that is told takes its place", async () => {
+  const play = async (marking) => {
+    const p = pad({ ai: smartAi }); let file = null; p.exportFile = (o) => { file = o.data; return Promise.resolve("saved"); };
+    const app = bootDom(FILE, { pad: p, seed: 3 }); let done = 0;
+    await run(app, () => false, 5); pick(app, "play"); await run(app, () => false, 3); click(app.els.go);
+    await playTo(app, p, () => over(p), () => {
+      if (!marking || done++) return;
+      const g = p.saves.game, me = g.seats.findIndex((s) => s.human), ai = g.seats.map((s, i) => i).filter((i) => i !== me);
+      openPage(app, me); assert.equal(app.els.whoMarks.hidden, true, "none on yourself");
+      openPage(app, ai[0]); assert.equal(app.els.whoMarks.hidden, false);
+      click(markKey(app, "odd")); assert.equal(guessOn(app, ai[0]), "卧"); assert.equal(p.saves.game.marks[ai[0]], "odd");
+      click(markKey(app, "same")); assert.equal(guessOn(app, ai[0]), "同");
+      click(markKey(app, "same")); assert.equal(guessOn(app, ai[0]), ""); assert.deepEqual(p.saves.game.marks, {});
+      for (const i of [...ai.slice(1), ai[0]]) { openPage(app, i); click(markKey(app, "unsure")); }
+      click(app.els.whoBack); assert.equal(app.els.whoPage.hidden, true);
+    });
+    return { p, app, file: () => file };
+  };
+  const a = await play(true), b = await play(false), g = a.p.saves.game;
+  assert.equal(g.phase, "over");
+  assert.deepEqual(a.p.calls.map((r) => r.messages), b.p.calls.map((r) => r.messages), "every prompt is the same, marks or none");
+  assert.ok(Object.values(g.marks).every((m) => m === "unsure") && Object.keys(g.marks).length === 5, "kept with the game");
+  assert.ok(g.seats.every((s, i) => guessOn(a.app, i) === ""), "the cards are open: the game's own marks only");
+  const out = g.log.find((e) => (e.k === "out" || e.k === "odd") && !g.seats[e.s].human);
+  const page = openPage(a.app, out.s);
+  assert.match(a.app.els.whoSt.textContent, new RegExp("第 " + out.r + " 轮出局，是" + (out.k === "odd" ? "卧底" : "平民") + " · 你标过：可疑"));
+  assert.ok(page.includes(out.t));
+  assert.equal(a.app.els.whoMarks.hidden, true); click(a.app.els.whoBack);
+  click(a.app.els.stop); click(a.app.els.sheetBtns.children.slice(-4).find((x) => x.textContent.startsWith("导出这局"))); await flush();
+  assert.ok(a.file()); assert.doesNotMatch(a.file(), /"marks": \{\s*"\d": "/);
+  assert.equal(JSON.parse(a.file()).game.marks, undefined); assert.deepEqual(JSON.parse(a.file()).game.log, g.log);
+});
+
+test("a saved game comes back with its marks; the faces wait for a finger that is down", async () => {
+  const p = pad({ ai: smartAi }), app = bootDom(FILE, { pad: p, seed: 3 });
+  await run(app, () => false, 5); pick(app, "play"); await run(app, () => false, 3); click(app.els.go);
+  await playTo(app, p, () => /轮到你了/.test(app.els.hint.textContent));
+  const i = p.saves.game.seats.findIndex((s) => !s.human);
+  openPage(app, i); click(markKey(app, "civ")); click(app.els.whoBack);
+  const p2 = pad({ ai: smartAi, saved: JSON.parse(JSON.stringify(p.saves.game)) }), app2 = bootDom(FILE, { pad: p2, seed: 3 });
+  await run(app2, () => false, 5); pick(app2, "resume"); await run(app2, () => /轮到你了/.test(app2.els.hint.textContent), 200);
+  assert.equal(guessOn(app2, i), "平");
+  const n = app2.els.seats.children.length;
+  app2.els.seats.listeners.pointerdown.forEach((f) => f({}));
+  const r = app2.els.act.children[app2.els.act.children.length - 1]; r.children[0].value = "我每天都会碰到"; click(r.children[1]);
+  await flush(); assert.equal(app2.els.seats.children.length, n, "not redrawn under the finger");
+  click(seatsOf(app2)[i]); assert.equal(app2.els.whoPage.hidden, false); assert.equal(app2.els.whoH.textContent, i + 1 + " " + p2.saves.game.seats[i].name);
+});
+
+test("watching, and in the recording, a page has the thoughts and no marks", async () => {
+  const p = pad({ ai: smartAi }), app = bootDom(FILE, { pad: p, seed: 4 });
+  await run(app, () => false, 5); pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => p.saves.game && p.saves.game.log.some((e) => e.k === "vote"));
+  const page = openPage(app, 0);
+  assert.match(page, /先说得稳一点/); assert.match(page, /怀疑度/); assert.equal(app.els.whoMarks.hidden, true);
+  p.handlers.press.forEach((f) => f("a")); assert.equal(p.saves.game.marks, undefined, "A marks nothing here");
+  const h = app.els.whoH.textContent; p.handlers.press.forEach((f) => f("right")); assert.notEqual(app.els.whoH.textContent, h, "right goes on to the next player");
+  const q = pad({}), rec = bootDom(FILE, { pad: q, seed: 2 });
+  await run(rec, () => false, 5); pick(rec, "demo"); await run(rec, () => /老周 出局/.test(rec.els.log.children.map(textIn).join()));
+  const lao = openPage(rec, 1); assert.match(lao, /一个人吃也行/); assert.match(lao, /被投 4 票/); assert.match(rec.els.whoSt.textContent, /第 1 轮出局，是平民/);
+  await run(rec, () => false, 200); assert.ok(!/赢了/.test(rec.els.result.textContent));
+  click(rec.els.whoBack); await run(rec, () => /平民赢了/.test(rec.els.result.textContent)); assert.match(rec.els.result.textContent, /平民赢了/);
+});
+
+test("voted out: the pages stay closed until your last words are said, then the words, the thoughts and the export open, and marks stop", async () => {
+  let p = null;
+  const ai = (req) => {
+    const may = /You may vote for seats ([\d, ]+)\./.exec(lastMsg(req)), g = p.saves.game, me = g ? g.seats.findIndex((s) => s.human) + 1 : 0;
+    if (may && may[1].split(",").map(Number).includes(me)) return JSON.stringify({ think: "他的描述最含糊", vote: me, jab: "就你了" });
+    return smartAi(req);
+  };
+  for (const seed of [2, 3, 4]) { /* a seat with the common word leaves words behind; one with the odd word ends the game at once */
+    p = pad({ ai }); const app = bootDom(FILE, { pad: p, seed });
+    await run(app, () => false, 5); pick(app, "play"); await run(app, () => false, 3); click(app.els.go);
+    await playTo(app, p, () => over(p) || /说句遗言/.test(app.els.hint.textContent));
+    const g = p.saves.game, me = g.seats.findIndex((s) => s.human); if (g.phase === "over") continue;
+    assert.equal(g.seats[me].alive, false);
+    const input = voteRow(app)[0]; input.value = "我还没说完";
+    for (let i = 0; i < 6; i++) {
+      const all = openPage(app, i) + app.els.whoSt.textContent;
+      for (const w of [...g.pair, "先说得稳一点", "最含糊", "怀疑度"]) assert.ok(!all.includes(w), w);
+      if (i === me) assert.match(app.els.whoSt.textContent, /第 1 轮出局，是平民/);
+    }
+    click(app.els.whoBack); assert.equal(input.value, "我还没说完");
+    click(voteRow(app)[1]); await run(app, () => p.saves.game.round === 2, 300);
+    const i = g.seats.findIndex((s) => !s.human);
+    assert.match(openPage(app, i), /先说得稳一点/); assert.equal(app.els.whoMarks.hidden, true);
+    return;
+  }
+  assert.fail("no seed had you out with the common word");
 });
