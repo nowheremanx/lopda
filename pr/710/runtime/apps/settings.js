@@ -700,7 +700,7 @@ function connectOllama(){
     },function(){ return 0; }).then(function(n){
       if(stopped()) return;
       OLL.busy=false;
-      OLL.end=(!n ? "" : n>=all.length ? tr("ai.oll.fit",{n:n})+"\n" : tr("ai.oll.swap",{n:n, s:fmtSec(slow)})+"\n")+tr("ai.oll.mix");
+      OLL.end=!n ? "" : n>=all.length ? tr("ai.oll.fit",{n:n}) : tr("ai.oll.swap",{n:n, s:fmtSec(slow)});
       renderAi(); sfx("ok");
     });
   }
