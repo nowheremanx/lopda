@@ -20,7 +20,8 @@ one photo taken by the player (`"permissions": ["camera"]`, `PAD.camera.snap`), 
 dictionary's words and entries (`PAD.dict`) and the player's word book (`"permissions": ["wordbook"]`), see section 6.7;
 the save's metadata and schema (`PAD.saveInfo`, `PAD.setSchema`), see sections 6 and 8; 说明 / Help in the runtime's
 ⋯ menu (`PAD.on("help")`, runtime 1.8.0), see section 6.9; the runtime's ◂ as the app's back key and HOME held while
-progress would be lost (`PAD.on("back")`, `PAD.guard`, runtime 1.9.0), see section 6.10. One more is **experimental**:
+progress would be lost (`PAD.on("back")`, `PAD.guard`, runtime 1.9.0), see section 6.10; the app's own rows and its sound
+switch in the runtime's bar (`PAD.menu`, runtime 1.22.20), see section 6.13. One more is **experimental**:
 a message link to another handheld (`"permissions": ["link"]`, `PAD.link`), see section 6.8. It is part of `lopda/1`
 but not frozen with it, and may still change. So is the forum residents' roster (`PAD.roster`, runtime 1.21.3), see
 section 6.11, and AI through the player's own AI line (`"permissions": ["ai"]`, `PAD.ai`, runtime 1.22.0), see section 6.12.
@@ -278,6 +279,10 @@ PAD.on("help", fn)                    // fn() when the player picks 说明 / Hel
 // lopda/1, optional, runtime 1.9.0 and later (section 6.10); check typeof PAD.guard === "function"
 PAD.on("back", fn)                    // while listening, the runtime's ◂ calls fn() instead of closing the app
 PAD.guard(text)                       // text: a string while progress would be lost (shown when HOME is tapped; a ◂ is held too), null to end
+
+// lopda/1, optional, runtime 1.22.20 and later (section 6.13); check typeof PAD.menu === "function"
+PAD.menu([{id, text, on}])            // the app's own rows in the runtime's ⋯ menu, at most 4; {id: "sound", on} is the speaker beside it
+PAD.on("menu", fn)                    // fn({id, on}) when the player picks one; on: a switch's new state
 
 // lopda/1, experimental, no permission (section 6.11); undefined on runtimes before 1.21.3
 PAD.roster                            // frozen array of {v, id, look, lines, npc?, k}, in the order people joined
@@ -803,8 +808,9 @@ so an app needs no spec or permission change to use it.
 - **Listen only when help can open.** The item appears with the first listener and goes with the last `PAD.off("help", fn)`.
   An app whose help cannot open at some moment (a link game mid-pairing, say) can call `PAD.off` meanwhile, or ignore
   the event; a game pauses before it shows help.
-- **Keep your own way in.** The ⋯ menu is touch only and older runtimes have no item, so the help screen stays
-  reachable from the app itself as well (a title menu row, a help key). The ⋯ item is the shortcut every app shares.
+- **Keep your own way in.** Older runtimes have no item, so the help screen stays reachable from the app itself as well
+  (a title menu row, a help key). The ⋯ item is the shortcut every app shares. A touch opens the menu, and since runtime
+  1.22.20 so do Escape and a controller's ⋯ key (section 6.13).
 - In `sdk/dev.html` the **Help** button sends the same event; it is enabled while the app listens.
 
 ### 6.10 Back and leaving
@@ -901,13 +907,22 @@ const call = PAD.ai.chat({
 });
 call.stop();
 const r = await call;  // {text, json?, usage: {in, out, cached, est}}
-await PAD.ai.usage("g7");   // -> {calls, in, out} of one game, or of today without an argument
-await PAD.ai.lines();       // -> [{id, name, model, def, pictures}]: the player's lines that are on, the runtime's own pick first
+await PAD.ai.usage("g7");   // -> {calls, in, out, cached?, est?, cost?} of one game, or {calls, in, out} of today without an argument
+await PAD.ai.lines();       // -> [{id, name, model, def, pictures, price}]: the player's lines that are on, the runtime's own pick first
                             //    (def: true). Names and models only, never a key. Let the player choose; don't store an
                             //    id for long: a line can be turned off or deleted (then the call fails as `noline`).
 PAD.ai.endGame("g7");       // the game is over: its total is closed on the player's usage page
 PAD.ai.openSettings();      // runtime 1.22.1: leave for Settings -> AI line; its back key starts the app again
 ```
+
+- **What it costs** (runtime 1.22.21). `lines()[i].price` is what that line's model costs now, for a million tokens:
+  `{of, at, peak, CNY: {cached, in, out}, USD: {...}}`. `of` names whose price list it is (a relay may charge something else, so say
+  the name), `at` the day it was read, `peak` that this is that provider's dearer hour. It is all 0 with `of: ""` for a model on the
+  player's own computer, and `null` for a model whose price the runtime does not know (only DeepSeek's are listed so far) or on
+  an older runtime (undefined): then speak of tokens, never guess. After a game `usage(game)` also has `cached` (the part of `in` the
+  provider read from its cache; 0 may only mean that it does not say), `est` (how many calls came back without counts and were
+  estimated) and `cost: {CNY, USD, of}`, which is there only while the price of every call in the game was known. These are
+  words for the player, not a bill. `LoAgents.estimate()` and `LoAgents.money()` do the sums (sdk/LO-AGENTS.md).
 
 - **`openSettings()`** (runtime 1.22.1; check `typeof PAD.ai.openSettings === "function"`) takes the player straight to the
   runtime's Settings → AI line page, where they connect a line, turn this app's AI back on or raise its budget. The app
@@ -983,6 +998,50 @@ PAD.ai.openSettings();      // runtime 1.22.1: leave for Settings -> AI line; it
   game to copy (`sdk/AI-GAME.md`). `sdk/examples/ai-echo` is the smallest example, `sdk/examples/ai-picture` the smallest with a picture, `sdk/examples/ai-duel` a two-fighter
   game on lo-agents. The fake AI says how many pictures came, how large, and where the first is dark; its second line cannot
   see. On a phone, `runtime/?example=ai-picture` runs an example in the handheld itself, with the player's own line.
+
+### 6.13 The app's own rows in the ⋯ menu
+
+A phone's screen is small, and a row of keys over a game costs it 50 px. What the player does not press all the time (a
+switch, the way to a settings page, an export) can lie in the runtime's ⋯ menu instead, above 说明, 分享 and 卸载. Added in
+runtime 1.22.20; no permission, and nothing to add to the manifest.
+
+```js
+var MENU = typeof PAD.menu === "function";     // an older runtime: keep your own keys
+if (MENU) {
+  PAD.menu([
+    {id: "sound", on: true},                   // the shared sound switch
+    {id: "hints", text: "Hints", on: false},   // a switch
+    {id: "settings"},                          // an action; "settings" has its word from the runtime
+    {id: "home", text: "Main menu"}            // an action
+  ]);
+  PAD.on("menu", function (m) {
+    if (m.id === "sound") setSound(m.on);
+    else if (m.id === "hints") setHints(m.on);
+    else if (m.id === "settings") openSettings();
+    else if (m.id === "home") toTitle();
+  });
+}
+```
+
+- **Two kinds.** A row without `on` is an action: the menu closes, the app gets the focus and `fn({id})`. A row with
+  `on: true | false` is a switch: the menu stays, the runtime shows the new state at once and sends `fn({id, on})`. An app that
+  will not have the change calls `PAD.menu` again with the state as it is.
+- **Sound is shared.** `{id: "sound", on}` is not a row: the runtime draws it as a speaker beside the ⋯, one tap away and the
+  same in every app. It does not count towards the four. The runtime keeps no sound setting for the app: save it yourself and
+  hand it over at the start. It is for an app's own mute; `PAD.sfx` and `PAD.music` follow the handheld's volume already.
+  A tap on the speaker is not a tap in your page, so an app with a Web Audio context of its own must have resumed it on an
+  earlier tap or resume it on the next.
+- **At most four rows**, in your order; the runtime drops the rest. An `id` is 1 to 24 of `a-z A-Z 0-9 _ -`, once each. A
+  `text` is one plain line of at most 16 characters, in the player's language; two to six read best. No markup, no emoji.
+- **Call it whenever the rows change**, on every screen: the list replaces the one before, `PAD.menu([])` takes it away. While
+  the menu is open, words and states follow, but no row comes, goes or moves until it is opened again.
+- **What is pressed every round stays on your own screen**: a pause, the next line, an undo. The menu costs a tap more.
+- **Do not repeat what the runtime has**: help is `PAD.on("help")` (section 6.9), leaving is ◂ and HOME.
+- **By keys.** Escape on a keyboard opens the menu in every app, unless the app takes the key itself (`preventDefault`) or a
+  text field has the focus; a controller's right stick press does too (Settings → Controller). Then the arrows walk over the
+  speaker and the rows, A picks, B closes, and the app gets no key meanwhile. The app is not paused: it goes on under the menu, as
+  it always did.
+- `sdk/dev.html` shows the rows as buttons beside **Help**.
 
 ## 7. Size and quality
 

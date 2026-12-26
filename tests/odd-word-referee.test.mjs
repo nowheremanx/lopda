@@ -73,3 +73,16 @@ test("the screen: your own game opens the cards after your last words or at the 
   assert.deepEqual({ ...R.card(g, 0) }, { word: "蜜蜂", odd: true });
   assert.deepEqual({ ...R.card(g, 1) }, { word: "马蜂", odd: false });
 });
+
+test("a player's page: what they said and the votes for them; the hidden cards, the thoughts and the votes still being cast change nothing", () => {
+  const a = game(), cast = game({ phase: "vote", votes: { 0: { v: 1, t: "嘴炮", w: "心里话" }, 2: { v: 1, t: "" } }, marks: { 1: "odd" }, read: { 0: { r: 2, v: { w: "秘密" } } } });
+  for (let i = 0; i < 6; i++) {
+    const want = [...R.page(a, i)], es = want.map((k) => a.log[k]);
+    assert.ok(es.length && es.every((e) => e.k !== "note" && e.k !== "pass" && (e.s === i || (e.k === "vote" && e.v === i))));
+    assert.equal(es.filter((e) => e.k === "desc").length, i === 5 ? 1 : 2);
+    for (const deal of [game({ odd: [1] }), game({ odd: [4], pair: ["咖啡", "奶茶"] }), cast]) assert.deepEqual([...R.page(deal, i)], want);
+  }
+  assert.equal(R.page(a, 5).filter((k) => a.log[k].k === "vote" && a.log[k].v === 5).length, 4);
+  assert.ok([...R.page(game({ mode: "watch" }), 1)].some((k) => a.log[k].k === "note"), "with the cards open the private read is on it");
+  assert.equal(R.told(a, 0), null); assert.deepEqual({ ...R.told(a, 5) }, { r: 1, odd: false });
+});

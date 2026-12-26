@@ -1,4 +1,4 @@
-// Pet upgrade M0-M3 (docs/design/pet-ai-upgrade.md, decisions.md section 149): AI recipe gifts with one retry, item state
+// Pet upgrade M0-M3 (docs/design/pet-ai-upgrade.md, decisions.md section 153): AI recipe gifts with one retry, item state
 // and first-person notes; the once-a-day call and privacy whitelist; notebook + taught memories; three display spots with
 // immediate placement; the little stove and favourite dish; four-tone card export; the home parcel icon. Uses a fake LP.ai,
 // never a real network call. Needs Playwright (skipped without it):

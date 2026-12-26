@@ -952,6 +952,77 @@ test("the running app's ⋯ menu shares a link straight to it, and closes on a t
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
+/* an app with a sound switch, a switch and an action; it writes down what it hears */
+const MENU_PROBE = '<!doctype html><body style="height:100%;margin:0"><p id="log" style="min-height:24px"></p><input id="t"><script>var L=[];function w(x){L.push(x);document.getElementById("log").textContent=L.join(" ");}' +
+  'PAD.on("menu",function(m){w(m.id+(m.on===undefined?"":m.on?"+":"-"));});PAD.on("press",function(b){w("key:"+b);});' +
+  'PAD.menu([{id:"sound",on:true},{id:"think",text:"想法 \ud83d\ude00",on:true},{id:"go",text:"<b>回主菜单</b>"},{id:"settings"},{id:"x",text:"四"},{id:"y",text:"第五项"}]);<\/script></body>';
+
+test("an app's own rows in the ⋯ menu: plain text, switches that stay, actions that close, the speaker beside it", { skip, timeout: 30000 }, async (t) => {
+  const { p, errors } = await page(t, { locale: "zh-CN", viewport: { width: 375, height: 667 } });
+  await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
+  await p.waitForFunction(() => window.LP && LP.S.apps.some((a) => a.id === "calculator"));
+  await p.evaluate((h) => LP.runApp({ id: "menu-probe", name: "Probe", version: "1.0.0", buttons: true, html: h }), MENU_PROBE);
+  await p.waitForSelector("#run-sound:not([hidden])");
+  const said = p.frameLocator("#run-frame").locator("#log"), heard = (re) => said.filter({ hasText: re }).waitFor({ timeout: 5000 });
+  await p.click("#run-more");
+  assert.deepEqual(await p.$$eval("#run-items button", (l) => l.map((b) => b.textContent)), ["想法开", "<b>回主菜单</b>", "设置", "四"]);
+  const box = await p.locator("#run-menu").boundingBox(), app = await p.locator("#run-frame").boundingBox();
+  assert.ok(box.y + box.height <= app.y + app.height, "a full menu stays inside the app's screen, " + JSON.stringify([box, app]));
+  await p.click('#run-items [data-id="think"]'); await heard(/think-/);
+  assert.equal(await p.isHidden("#run-menu"), false, "a switch leaves the menu open");
+  assert.equal(await p.textContent('#run-items [data-id="think"]'), "想法关");
+  await p.click('#run-items [data-id="go"]'); await heard(/think- go/);
+  assert.equal(await p.isHidden("#run-menu"), true, "an action closes it");
+  await p.click("#run-sound"); await heard(/go sound-/);
+  assert.equal(await p.getAttribute("#run-sound", "aria-pressed"), "false");
+
+  /* the next app starts without them */
+  await p.evaluate(() => LP.runApp(LP.S.apps.find((a) => a.id === "calculator")));
+  assert.equal(await p.isHidden("#run-sound"), true);
+  await p.click("#run-more");
+  assert.equal(await p.isHidden("#run-items"), true); assert.equal(await p.isHidden("#run-line"), true);
+  /* a script of the player's own has the ⋯ for its rows, without 分享 and 卸载 */
+  await p.evaluate((h) => LP.runApp({ id: "menu-script", name: "Script", local: true, html: h }), MENU_PROBE);
+  await p.waitForFunction(() => !document.getElementById("run-more").hidden);
+  await p.click("#run-more");
+  assert.equal(await p.isHidden("#run-share"), true);
+  assert.equal(await p.$$eval("#run-items button", (l) => l.length), 4);
+  assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
+});
+
+test("the ⋯ menu by keys: Escape opens and closes it, arrows walk it, A picks, and the app hears none of them", { skip, timeout: 30000 }, async (t) => {
+  const { p, errors } = await page(t, { locale: "zh-CN" });
+  await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
+  await p.waitForFunction(() => window.LP && LP.S.apps.some((a) => a.id === "calculator"));
+  /* no chin pad and no "keys": a touch app has the menu by keys all the same */
+  await p.evaluate((h) => LP.runApp({ id: "menu-probe", name: "Probe", version: "1.0.0", html: h }), MENU_PROBE);
+  await p.waitForSelector("#run-sound:not([hidden])");
+  const f = p.frameLocator("#run-frame"), heard = (re) => f.locator("#log").filter({ hasText: re }).waitFor({ timeout: 5000 });
+  const at = () => p.evaluate(() => { const a = document.activeElement; return a.getAttribute("data-id") || a.id || a.textContent; });
+  const open = () => p.waitForSelector("#run-menu:not([hidden])"), shut = () => p.waitForSelector("#run-menu", { state: "hidden" });
+  await f.locator("#log").click();   /* the keyboard is the app's, inside its frame */
+  await p.keyboard.press("Escape"); await open();
+  assert.equal(await at(), "think", "on the first row");
+  await p.keyboard.press("ArrowUp"); assert.equal(await at(), "run-sound");
+  await p.keyboard.press("x"); await heard(/^sound-$/);
+  await p.keyboard.press("ArrowDown"); await p.keyboard.press("ArrowDown"); assert.equal(await at(), "go");
+  await p.keyboard.press("Enter"); await shut(); await heard(/^sound- go$/);
+  assert.equal(await at(), "run-frame", "the keyboard is the app's again");
+  await p.keyboard.press("Escape"); await open(); await p.keyboard.press("z"); await shut();
+  await p.keyboard.press("Escape"); await open(); await p.keyboard.press("Escape"); await shut();
+  /* 卸载 asks again, standing on 取消 */
+  await p.keyboard.press("Escape"); await open();
+  await p.keyboard.press("ArrowUp"); await p.keyboard.press("ArrowUp"); assert.equal(await at(), "run-del");
+  await p.keyboard.press("x"); assert.equal(await at(), "取消");
+  await p.keyboard.press("x"); assert.equal(await at(), "run-del");
+  await p.keyboard.press("Escape"); await shut();
+  /* in a text field Escape is the field's */
+  await f.locator("#t").click(); await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+  assert.equal(await p.isHidden("#run-menu"), true);
+  assert.equal(await f.locator("#log").textContent(), "sound- go", "no key of the menu's reached the app");
+  assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
+});
+
 test("the ⋯ menu offers 说明 only while the app listens to PAD.on(\"help\"), and sends it the event", { skip, timeout: 30000 }, async (t) => {
   const { p, errors } = await page(t, { locale: "zh-CN" });
   await p.goto(base + "/runtime/", { waitUntil: "networkidle" });

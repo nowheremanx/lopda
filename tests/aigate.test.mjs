@@ -471,3 +471,30 @@ test("gate: models on the player's own computer take turns by model; lines elsew
   await Promise.all(all);
   assert.deepEqual(out.map((o) => o.line).filter((l) => l !== "l9"), ["l1", "l1", "l1", "l2", "l2", "l2", "l3", "l3", "l3"]);
 });
+
+test("a game's total keeps what came from the cache and what it cost, only while every call's price was known", async () => {
+  const led = G.emptyLedger(), P = { of: "DeepSeek", CNY: { cached: 0.02, in: 1, out: 4 }, USD: { cached: 0.003, in: 0.15, out: 0.6 } };
+  const free = { of: "", CNY: { cached: 0, in: 0, out: 0 }, USD: { cached: 0, in: 0, out: 0 } };
+  const g = G.gate({ now: () => NOW, ledger: () => led, budget: () => G.loadBudget(null), price: (r) => (r.line === "l9" ? null : r.line === "l2" ? free : P),
+    ask(q) { q.onUsage({ in: 100000, out: 10000, cached: 50000 }); const p = Promise.resolve("ok"); p.stop = () => {}; return p; } });
+  await g.chat("wolf", { ...msg("a"), game: "g1" });
+  await g.chat("wolf", { ...msg("a"), game: "g1", line: "l2" });
+  const u = plain(G.gameUse(led, "wolf", "g1"));
+  assert.deepEqual([u.calls, u.in, u.out, u.cached, u.est, u.cost.of], [2, 200000, 20000, 100000, 0, "DeepSeek"]);
+  assert.ok(Math.abs(u.cost.CNY - 0.091) < 1e-9 && Math.abs(u.cost.USD - 0.01365) < 1e-9, JSON.stringify(u.cost));
+  /* kept over a reload, to the last hundredth of a cent */
+  assert.deepEqual(plain(G.gameUse(G.loadLedger(plain(G.toDoc(led))), "wolf", "g1")), u);
+  /* one call at an unknown price: a sum would be short, so there is none, and none comes back later */
+  await g.chat("wolf", { ...msg("a"), game: "g1", line: "l9" });
+  await g.chat("wolf", { ...msg("a"), game: "g1" });
+  const v = G.gameUse(led, "wolf", "g1");
+  assert.deepEqual([v.calls, v.cached, v.cost], [4, 200000, undefined]);
+  /* all on the player's own computer: a cost, and it is nothing */
+  await g.chat("wolf", { ...msg("a"), game: "g2", line: "l2" });
+  assert.deepEqual(plain(G.gameUse(led, "wolf", "g2").cost), { CNY: 0, USD: 0, of: "" });
+  /* a game begun under an older runtime has no such counts, and what comes after must not pass for the whole */
+  const old = G.loadLedger({ v: 1, days: {}, games: [{ app: "wolf", game: "g3", start: NOW, last: NOW, calls: 5, in: 9000, out: 100 }] });
+  G.record(old, "app:wolf", { in: 1000, out: 10, cached: 900, est: false, cost: { CNY: 1, USD: 1, of: "DeepSeek" } }, NOW, "wolf", "g3");
+  assert.deepEqual(plain(G.gameUse(old, "wolf", "g3")), { calls: 6, in: 10000, out: 110 });
+  assert.deepEqual(plain(G.gameUse(old, "wolf", "none")), { calls: 0, in: 0, out: 0 });
+});

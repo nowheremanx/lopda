@@ -1,4 +1,4 @@
-/* lo-agents.js 0.2.1: the harness kit for Lo-PDA apps whose characters are played by AI. MIT License. See sdk/LO-AGENTS.md.
+/* lo-agents.js 0.3.0: the harness kit for Lo-PDA apps whose characters are played by AI. MIT License. See sdk/LO-AGENTS.md.
  *
  * The rule it is built around: the model proposes, the app's engine decides. Every turn an agent is asked one question
  * with the legal answers spelled out, its JSON is checked by the app's own validate(), a wrong answer is sent back once
@@ -11,6 +11,8 @@
  *   LoAgents.quote(s, n)   outside text (a player's words, a name) made safe to put inside a prompt
  *   LoAgents.checkLine(s, rules)  a spoken line checked: length, banned words, one line, no emoji
  *   LoAgents.status()      Promise of the PAD.ai state ("none" when the runtime has no PAD.ai)
+ *   LoAgents.estimate(lines, use)  roughly what a game costs on the player's lines, where the runtime knows their prices
+ *   LoAgents.money(cost, words, up)  that amount, or what PAD.ai.usage(game) says it came to, in your own words
  *   LoAgents.recorder(chat)    a chat that records every answer, for a replay of the game that costs nothing
  *   LoAgents.replay(tape)  a chat that answers from such a recording, in order
  *   LoAgents.fake(fn)      a chat from a plain function (tests, sdk/dev.html, a demo with no key)
@@ -20,7 +22,7 @@
  */
 var LoAgents = (function () {
   "use strict";
-  var VERSION = "0.2.1";
+  var VERSION = "0.3.0";
   /* the codes after which asking again cannot help this turn: the app's own move is used at once */
   var GIVE_UP = ["off", "nokey", "denied", "over", "big", "bad", "key", "credit", "http", "server", "offline", "timeout", "empty", "busy", "rate"];
 
@@ -267,7 +269,40 @@ var LoAgents = (function () {
     return null;
   }
 
-  return { VERSION: VERSION, GIVE_UP: GIVE_UP, ask: ask, prompt: prompt, memory: memory, quote: quote, checkLine: checkLine, status: status,
+  /* Roughly what a game costs, before it is played (0.3.0; the prices need runtime 1.22.21). lines: the ones that will play, from
+     PAD.ai.lines(), each taking an even share; use: {in, out, cached}, the tokens a game takes by your own measuring.
+     -> {CNY, USD, of, peak}: of is whose price list it goes by ("" for models on the player's own computer, which cost 0),
+     peak that it is that provider's dearer hour. null as soon as one line's price is not known: say the tokens then. */
+  function estimate(lines, use) {
+    var r = { CNY: 0, USD: 0, of: "", peak: false }, cached = Math.min(use.cached || 0, use["in"] || 0);
+    if (!lines || !lines.length) return null;
+    for (var i = 0; i < lines.length; i++) {
+      var p = lines[i].price;
+      if (!p || (r.of && p.of && p.of !== r.of)) return null;
+      r.of = r.of || p.of; r.peak = r.peak || p.peak;
+      ["CNY", "USD"].forEach(function (k) {
+        r[k] += (cached * p[k].cached + ((use["in"] || 0) - cached) * p[k]["in"] + (use.out || 0) * p[k].out) / 1e6 / lines.length;
+      });
+    }
+    return r;
+  }
+  /* cost: from estimate(), or PAD.ai.usage(game).cost. words: {cur: "CNY" | "USD", small, dime?, whole}: small is said of less
+     than the smallest step, dime of tenths under one (with {n}), whole of the rest. up rounds up, for a promise made
+     before the game. "" for nothing at all, so the app says that in its own way. */
+  function money(cost, words, up) {
+    var x = cost ? cost[words.cur] || 0 : 0;
+    if (!(x > 0)) return "";
+    function round(v) { return up ? Math.ceil(v - 1e-6) : Math.round(v); }
+    if (words.dime) {
+      var d = round(x * 10);
+      if (!d) return words.small;
+      return d < 10 ? words.dime.replace("{n}", d) : words.whole.replace("{n}", String(d / 10));
+    }
+    var c = round(x * 100);
+    return c ? words.whole.replace("{n}", (c / 100).toFixed(2)) : words.small;
+  }
+
+  return { VERSION: VERSION, GIVE_UP: GIVE_UP, ask: ask, prompt: prompt, memory: memory, quote: quote, checkLine: checkLine, status: status, estimate: estimate, money: money,
     recorder: recorder, replay: replay, fake: fake, firstJson: firstJson };
 })();
 if (typeof window !== "undefined") window.LoAgents = LoAgents;

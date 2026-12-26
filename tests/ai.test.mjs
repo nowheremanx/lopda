@@ -691,3 +691,22 @@ test("models({via: ollama}) asks its own list, or what is in memory", async () =
   await h.models({ ...OLL }); await h.models({ ...OLL, loaded: true });
   assert.deepEqual(calls.map((c) => c.url), ["http://localhost:11434/api/tags", "http://localhost:11434/api/ps"]);
 });
+
+test("priceOf: DeepSeek's models by name on any line, double in its busy hours, nothing for a model near by, null for the rest", () => {
+  const night = Date.UTC(2026, 11, 25, 5, 0), noon = Date.UTC(2026, 11, 25, 2, 0); /* a Friday: 13:00 and 10:00 in Beijing */
+  const p = plain(AI.priceOf("deepseek-flash", false, night));
+  assert.deepEqual(p, { of: "DeepSeek", at: AI.PRICES.at, peak: false, CNY: { cached: 0.02, in: 1, out: 4 }, USD: { cached: 0.003, in: 0.15, out: 0.6 } });
+  assert.match(AI.PRICES.at, /^\d{4}-\d\d-\d\d$/);
+  const busy = AI.priceOf("deepseek-flash", false, noon);
+  assert.deepEqual([busy.peak, busy.CNY.in, busy.CNY.out, busy.USD.in], [true, 2, 8, 0.3]);
+  for (const m of ["deepseek-ai/DeepSeek-V4-Flash", "deepseek/deepseek-v4-flash", "deepseek-v4.1-flash-1214"]) assert.equal(AI.priceOf(m, false, night).CNY.in, 1, m);
+  assert.equal(AI.priceOf("deepseek-v4-pro", false, night).CNY.in, 4.5);
+  for (const m of ["", "openrouter/auto", "kimi-k3.1-pro", "deepseek/deepseek-v4-flash:free", "my-deepseek-flash-lite", "deepseek-v3"]) assert.equal(AI.priceOf(m, false, night), null, m);
+  const near = AI.priceOf("qwen3:8b", true, noon);
+  assert.deepEqual([near.of, near.CNY.in, near.USD.out], ["", 0, 0]);
+  assert.equal(AI.priceOf("gpt-oss:120b-cloud", true, noon), null, "Ollama's cloud models are not on the player's computer");
+  /* Beijing: 9-12 and 14-18, Monday to Friday */
+  const at = (day, h, m = 0) => AI.busyHour(Date.UTC(2026, 11, day, h - 8, m));
+  assert.deepEqual([at(25, 8, 59), at(25, 9), at(25, 11, 59), at(25, 12), at(25, 14), at(25, 18), at(26, 10), at(27, 10), at(28, 10)],
+    [false, true, true, false, true, false, false, false, true]);
+});

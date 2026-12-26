@@ -32,12 +32,12 @@ async function run(app, until, steps = 4000) { for (let i = 0; i < steps && !unt
 function pad(opts = {}) {
   const saves = {}, calls = [], ended = [], handlers = {};
   const p = {
-    lang: "zh", saves, calls, ended, handlers,
+    lang: opts.lang || "zh", saves, calls, ended, handlers,
     save: (k, v) => { saves[k] = JSON.parse(JSON.stringify(v)); }, remove: (k) => { delete saves[k]; },
     load: (k) => Promise.resolve(k === "game" ? opts.saved || null : null),
     sfx() {}, guards: [], guard(t) { this.guards.push(t); }, on(ev, f) { (handlers[ev] = handlers[ev] || []).push(f); }, off() {}, exit() {},
     ai: {
-      lines: () => Promise.resolve([{ id: "l1", name: "Line A", model: "m", def: true }]),
+      lines: () => Promise.resolve([{ id: "l1", name: "Line A", model: "m", def: true, price: opts.price }]),
       status: () => Promise.resolve({ state: "ready", left: { day: 1e6, month: 1e7 } }),
       chat(req) {
         calls.push(req);
@@ -54,7 +54,7 @@ function pad(opts = {}) {
         pr.stop = () => {};
         return pr;
       },
-      usage: () => Promise.resolve({ calls: calls.length, in: calls.length * 1000, out: calls.length * 40 }),
+      usage: () => Promise.resolve(opts.used || { calls: calls.length, in: calls.length * 1000, out: calls.length * 40 }),
       endGame: (g) => ended.push(g),
     },
     exports: [],
@@ -1883,4 +1883,221 @@ test("from the cover the rules show every board and close back to it, and a paus
   await run(app, () => false, 300);
   assert.equal(p.saves.game.w.events.length, n);
   assert.equal(app.els.run.textContent, "继续");
+});
+
+test("with the runtime's ⋯ menu the bar keeps the day and 暂停: sound is the shared switch, 想法 and 回主菜单 are rows", async () => {
+  const p = pad(), rows = []; p.menu = (l) => rows.push(JSON.parse(JSON.stringify(l)));
+  const app = bootDom(FILE, { pad: p }), last = () => rows[rows.length - 1], chose = (m) => p.handlers.menu.forEach((f) => f(m));
+  await run(app, () => false, 5);
+  assert.deepEqual(last(), [{ id: "sound", on: true }], "on the cover only the sound");
+  pick(app, "watch");
+  await run(app, () => p.saves.game && p.saves.game.w.events.some((e) => e.k === "dawn"));
+  assert.ok(["thinkBtn", "soundBtn", "menuBtn"].every((k) => app.els[k].hidden), "their keys are off the bar");
+  assert.equal(app.els.run.hidden, false);
+  assert.deepEqual(last(), [{ id: "sound", on: true }, { id: "think", text: "想法", on: true }, { id: "export", text: "导出这局" }, { id: "home", text: "回主菜单" }]);
+  assert.equal(app.els.exportBtn.hidden, true, "its key is not at the foot while the game is on");
+  const n = rows.length;
+  await run(app, () => false, 100);
+  assert.equal(rows.length, n, "sent only when they change");
+  chose({ id: "sound", on: false });
+  assert.equal(app.get("WWS").on(), false); assert.deepEqual(p.saves.sound, { on: false });
+  chose({ id: "think", on: false });
+  assert.deepEqual(last(), [{ id: "sound", on: false }, { id: "think", text: "想法", on: false }, { id: "export", text: "导出这局" }, { id: "home", text: "回主菜单" }]);
+  chose({ id: "export" }); await flush(); assert.equal(p.exports.length, 1);
+  chose({ id: "home" }); await run(app, () => false, 5);
+  assert.equal(app.els.menu.hidden, false);
+  assert.deepEqual(last(), [{ id: "sound", on: false }]);
+});
+test("a player still in the game is offered no 想法 row, and it comes once the cards are open", async () => {
+  const p = pad(); let now = []; p.menu = (l) => { now = l.map((x) => x.id); };
+  const app = bootDom(FILE, { pad: p });
+  await run(app, () => false, 5);
+  pick(app, "play");
+  await run(app, () => !!p.saves.game, 50);
+  assert.deepEqual(now, ["sound", "home"]);
+});
+
+/* one player's page and the player's own marks (the owner, 2026-12-26: "点头像可以审视所有event，然后方便做标记") */
+const seatBtn = (app, i, n) => app.els.seats.children.slice(-n)[i];
+/* the fake DOM keeps what was drawn before: what doing f drew on the page */
+const drawn = (app, f) => { const n = app.els.whoLog ? app.els.whoLog.children.length : 0; f(); return app.els.whoLog.children.slice(n).map(text).join("\n"); };
+const markKeys = (app) => { const row = app.els.whoMarks.hidden ? null : app.els.whoMarks.children[app.els.whoMarks.children.length - 1]; return row ? row.children : []; };
+const mark = (app, m) => click(markKeys(app).find((b) => b.getAttribute("data-v") === "mark-" + m));
+const guessOf = (app, i, n) => walk(seatBtn(app, i, n)).filter((e) => /\bguess\b/.test(e.className || "")).map(text).join("");
+test("a tap on a face opens that player's page over your own turn: the question and the half-typed words stay, and it costs no call", async () => {
+  /* a seat with two speakers before it */
+  let s; for (const role of ["villager", "witch", "hunter", "idiot", "seer"]) { s = await seated(role, { seats: 12 }); if (s.p.saves.game.me > 1) break; }
+  const { p, app } = s;
+  const input = () => walk(app.els.act).filter((e) => e.id === "say").pop();
+  for (let n = 0; n < 3000 && !input(); n++) { app.advance(100); await flush(); const bs = actButtons(app); if (bs.length && !input()) click(bs[0]); }
+  const inp = input(), panel = app.els.act.children[app.els.act.children.length - 1], g = p.saves.game, calls = p.calls.length, music = app.get("WWS").trace.length;
+  inp.value = "我觉得三号"; inp.listeners.input.forEach((f) => f({}));
+  const press = (b) => p.handlers.press.forEach((f) => f(b)), other = [...Array(12).keys()].filter((k) => k !== g.me && g.w.events.some((e) => e.k === "speak" && e.s === k)), [a, b] = other;
+  const t = drawn(app, () => click(seatBtn(app, a, 12)));
+  assert.equal(app.els.whoPage.hidden, false); assert.equal(app.els.table.hidden, false);
+  assert.equal(app.els.whoH.textContent, `${a + 1} 号${g.names[a]}`);
+  assert.match(t, /第 1 天/); assert.match(t, /我先听听/);
+  for (const k of ["bar", "logBox", "foot"]) assert.equal(app.els[k].inert, true, k + " cannot be pressed under it");
+  assert.match(seatBtn(app, a, 12).className, /look/);
+  click(seatBtn(app, b, 12));
+  assert.equal(app.els.whoH.textContent, `${b + 1} 号${g.names[b]}`, "another face goes on to that player");
+  click(seatBtn(app, b, 12));
+  assert.equal(app.els.whoPage.hidden, true, "the same face closes it");
+  press("right"); assert.equal(app.els.whoH.textContent, `${b + 1} 号${g.names[b]}`, "a key opens whoever was looked at last");
+  press("right"); assert.equal(app.els.whoH.textContent, `${(b + 1) % 12 + 1} 号${g.names[(b + 1) % 12]}` + ((b + 1) % 12 === g.me ? "（你）（" + app.get("WW_TEXT").zh.roleName[g.w.roles[g.me]] + "）" : ""));
+  press("left"); press("down"); press("b");
+  assert.equal(app.els.whoPage.hidden, true); assert.equal(app.els.table.hidden, false);
+  click(seatBtn(app, a, 12)); p.handlers.back.forEach((f) => f());
+  assert.equal(app.els.whoPage.hidden, true, "back closes the page"); assert.equal(app.els.table.hidden, false, "not the game");
+  await run(app, () => false, 50);
+  assert.equal(p.calls.length, calls, "no AI call");
+  assert.equal(app.els.act.children[app.els.act.children.length - 1], panel, "the same panel");
+  assert.equal(input().value, "我觉得三号");
+  assert.equal(app.get("WWS").trace.length, music);
+  assert.equal(app.els.foot.inert, false);
+});
+test("marks: a tap sets one, another takes its place, the same takes it off; they are kept with the game, reach no prompt and no export", async () => {
+  const play = async (marking) => {
+    const p = pad(), app = bootDom(FILE, { pad: p, seed: 11 });
+    await run(app, () => false, 3); pick(app, "play", 9);
+    await run(app, () => p.saves.game && p.saves.game.w.events.some((e) => e.k === "dawn") || actButtons(app).length);
+    const g = () => p.saves.game, me = g().me, known = (k) => k === me || (g().w.roles[me] === "wolf" && g().w.roles[k] === "wolf");
+    const others = [...Array(9).keys()].filter((k) => !known(k));
+    if (marking) {
+      const [a, b] = others, first = g().w.roles[me] === "wolf" ? "seer" : "wolf";
+      click(seatBtn(app, a, 9)); mark(app, first);
+      assert.deepEqual({ ...g().marks }, { [a]: first }); assert.equal(guessOf(app, a, 9), first === "wolf" ? "狼" : "预");
+      mark(app, "witch"); assert.deepEqual({ ...g().marks }, { [a]: "witch" });
+      mark(app, "witch"); assert.deepEqual({ ...g().marks }, {}); assert.equal(guessOf(app, a, 9), "");
+      mark(app, "hunter"); click(seatBtn(app, b, 9));
+      assert.ok(!markKeys(app).some((k) => /idiot/.test(k.getAttribute("data-v"))), "no idiot at a table of nine");
+      p.handlers.press.forEach((f) => f("a")); /* A steps through them */
+      assert.ok(g().marks[b]); mark(app, "odd");
+      click(seatBtn(app, me, 9)); assert.equal(app.els.whoMarks.hidden, true, "none for yourself");
+      click(seatBtn(app, me, 9));
+      assert.equal(guessOf(app, a, 9) + guessOf(app, b, 9), "猎?");
+    }
+    await playThrough(p, app);
+    return { p, app, me, others };
+  };
+  const [plain, marked] = [await play(false), await play(true)];
+  assert.equal(marked.p.calls.length, plain.p.calls.length);
+  assert.deepEqual(marked.p.calls.map((r) => r.messages), plain.p.calls.map((r) => r.messages), "every prompt the same, marks or none");
+  const { p, app, others: [a] } = marked;
+  assert.equal(p.saves.game.marks[a], "hunter", "kept with the game");
+  assert.equal(guessOf(app, a, 9), "", "once every card is open the real one stands there");
+  drawn(app, () => click(seatBtn(app, a, 9)));
+  assert.match(app.els.whoSt.textContent, /你标过：猎人/); assert.equal(app.els.whoMarks.hidden, true);
+  click(app.els.whoBack); click(app.els.exportBtn); await flush();
+  assert.ok(p.exports.length); assert.doesNotMatch(JSON.stringify(p.exports), /marks|hunter"\s*:/);
+});
+for (const role of ["villager", "wolf", "witch", "seer"]) test(`the pages tell the ${role} no more than the talk does`, async () => {
+  const { p, app } = await seated(role, { seats: 12 }), g = () => p.saves.game, me = g().me;
+  let looks = 0;
+  for (let n = 0; n < 2500 && !g().w.winner; n++) {
+    app.advance(100); await flush();
+    const bs = actButtons(app); if (!bs.length) continue;
+    const w = g().w, all = w.alive[me] || lastDue(g()) ? [...Array(12).keys()] : [];
+    for (const i of all) {
+      const t = drawn(app, () => click(seatBtn(app, i, 12))) + app.els.whoH.textContent, known = (k) => k === me || (w.flip || []).includes(k) || (role === "wolf" && w.roles[k] === "wolf");
+      click(app.els.whoBack); looks++;
+      for (let k = 0; k < 12; k++) if (!known(k)) assert.ok(!t.includes(`${k + 1} 号${g().names[k]}（`), `seat ${k + 1}'s role on seat ${i + 1}'s page`);
+      if (role !== "wolf") assert.doesNotMatch(t, /狼人刀了/);
+      if (role !== "witch") assert.doesNotMatch(t, /女巫(用解药|毒了|没有用药)|今晚狼人刀的是/);
+      if (role !== "seer") assert.doesNotMatch(t, /预言家查验/);
+      assert.doesNotMatch(t, /想一想|规则机器人代打|查了：/);
+    }
+    const inp = walk(actPanel(app)).find((e) => e.id === "say");
+    if (inp) { inp.value = "我先听听。"; click(bs.find(sayKey)); } else click(bs.find((b) => b.getAttribute("data-v") === "none") || bs[0]);
+  }
+  assert.ok(looks > 24, "pages looked at: " + looks);
+});
+test("watching, a player's page has their nights and thoughts and no marks, and the game waits under it", async () => {
+  const p = pad(), app = bootDom(FILE, { pad: p });
+  await run(app, () => false, 5); pick(app, "watch", 9);
+  await run(app, () => p.saves.game && p.saves.game.w.events.some((e) => e.k === "votes"));
+  const g = p.saves.game, seer = g.w.roles.indexOf("seer"), wolf = g.w.roles.indexOf("wolf");
+  assert.match(drawn(app, () => click(seatBtn(app, seer, 9))), /预言家查验/);
+  assert.equal(app.els.whoMarks.hidden, true);
+  assert.match(drawn(app, () => click(seatBtn(app, wolf, 9))), /狼人刀了[\s\S]*想一想[\s\S]*投票：(投给|弃票|被投)/);
+  await run(app, () => false, 5);
+  const n = p.saves.game.w.events.length, calls = p.calls.length;
+  await run(app, () => false, 600);
+  assert.equal(p.saves.game.w.events.length, n); assert.equal(p.calls.length, calls);
+  /* the rules over the page, and back to it */
+  helpKey(p); assert.equal(app.els.rulesPage.hidden, false); assert.match(app.els.rulesP.textContent, /点头像/);
+  p.handlers.back.forEach((f) => f()); assert.equal(app.els.rulesPage.hidden, true); assert.equal(app.els.whoPage.hidden, false);
+  await run(app, () => false, 200); assert.equal(p.saves.game.w.events.length, n, "still waiting");
+  click(app.els.whoBack);
+  await run(app, () => p.saves.game.w.events.length > n + 2, 900);
+  assert.ok(p.saves.game.w.events.length > n + 2, "and goes on");
+});
+test("a finger on a face while the seats change: they are drawn anew once it is up", async () => {
+  const p = pad(), app = bootDom(FILE, { pad: p });
+  await run(app, () => false, 5); pick(app, "watch");
+  await run(app, () => p.saves.game && p.saves.game.w.phase === "day");
+  app.els.seats.listeners.pointerdown.forEach((f) => f({}));
+  const n = app.els.seats.children.length;
+  await run(app, () => false, 40);
+  assert.equal(app.els.seats.children.length, n, "the face under the finger stays");
+  app.win.pointerup.forEach((f) => f({})); app.advance(10);
+  assert.ok(app.els.seats.children.length > n);
+});
+test("the cover from the runtime's menu while a player's page is open: the page is gone, the game stands, and it comes back clean", async () => {
+  const p = pad(); p.menu = () => {};
+  const app = bootDom(FILE, { pad: p });
+  await run(app, () => false, 5); pick(app, "watch");
+  await run(app, () => p.saves.game && p.saves.game.w.events.some((e) => e.k === "speak"));
+  click(seatBtn(app, 0, 6)); assert.equal(app.els.whoPage.hidden, false);
+  await run(app, () => false, 60);
+  const n = p.saves.game.w.events.length, calls = p.calls.length;
+  p.handlers.menu.forEach((f) => f({ id: "home" }));
+  assert.equal(app.els.whoPage.hidden, true); assert.equal(app.els.table.hidden, true);
+  await run(app, () => false, 200);
+  assert.equal(p.saves.game.w.events.length, n); assert.equal(p.calls.length, calls, "nothing plays on behind the cover");
+  pick(app, "resume");
+  assert.equal(app.els.whoPage.hidden, true); assert.equal(app.els.foot.inert, false);
+  await run(app, () => p.saves.game.w.events.length > n, 900);
+  assert.ok(p.saves.game.w.events.length > n);
+});
+
+/* ---------- what a game costs (decisions.md section 152) ---------- */
+const FLASH = { of: "DeepSeek", at: "2026-12-25", peak: false, CNY: { cached: 0.02, in: 1, out: 4 }, USD: { cached: 0.003, in: 0.15, out: 0.6 } };
+const HERE = { of: "", at: "", peak: false, CNY: { cached: 0, in: 0, out: 0 }, USD: { cached: 0, in: 0, out: 0 } };
+test("the start key says about how much money, by whose prices; free on one's own computer; tokens only where no price is known", async () => {
+  const say = async (opts) => {
+    const p = pad(opts), app = bootDom(FILE, { pad: p });
+    await run(app, () => false, 5);
+    /* the menu only: pick() would start the game */
+    const press = (b) => p.handlers.press.forEach((f) => f(b)), i = acts(app).indexOf("play");
+    for (let k = 0; k < 9; k++) press("left");
+    for (let k = 0; k < i; k++) press("right");
+    press("a");
+    click(setup(app, "n9"));
+    return text(setup(app, "start"));
+  };
+  assert.match(await say({ price: FLASH }), /9 人，AI 初级，约 21 万 token 按 DeepSeek 官方价约 2 毛钱$/);
+  const twice = (r) => ({ cached: r.cached * 2, in: r.in * 2, out: r.out * 2 });
+  assert.match(await say({ price: { ...FLASH, peak: true, CNY: twice(FLASH.CNY), USD: twice(FLASH.USD) } }), /按 DeepSeek 高峰价约 3 毛钱$/);
+  assert.match(await say({ price: HERE }), /自己电脑上的模型，不花钱$/);
+  assert.match(await say({ price: null }), /约 21 万 token$/);
+  assert.match(await say({}), /约 21 万 token$/, "an older runtime");
+  assert.match(await say({ price: FLASH, lang: "en" }), /~210k tokens about \$0\.03 at DeepSeek's prices$/);
+});
+
+test("the end says what came from the cache and what it came to", async () => {
+  const end = async (used, lang) => {
+    const p = pad({ used, lang }), app = bootDom(FILE, { pad: p });
+    await run(app, () => false, 5);
+    pick(app, "watch");
+    await run(app, () => p.saves.game && p.saves.game.w.winner);
+    await run(app, () => /token/.test(app.els.used.textContent), 20);
+    return app.els.used.textContent;
+  };
+  const u = { calls: 63, in: 200000, out: 8000, cached: 104000, est: 0, cost: { CNY: 0.13, USD: 0.0195, of: "DeepSeek" } };
+  assert.match(await end(u), /用了 63 次调用、20\.8 万 token，52% 命中缓存，按 DeepSeek 官方价约 1 毛钱。$/);
+  assert.match(await end(u, "en"), /63 calls and 208k tokens, 52% read from cache, about \$0\.02 at DeepSeek's prices\.$/);
+  assert.match(await end({ ...u, cached: 0, cost: { CNY: 0, USD: 0, of: "" } }), /20\.8 万 token，自己电脑上的模型，没花钱。$/);
+  assert.match(await end({ ...u, cost: undefined }), /20\.8 万 token，52% 命中缓存。$/, "no price known");
+  assert.match(await end({ calls: 63, in: 200000, out: 8000 }), /20\.8 万 token。$/, "an older runtime");
 });
