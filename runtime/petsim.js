@@ -657,14 +657,117 @@ function timeWord(h,zh){
   if(h<22) return zh ? "晚上" : "evening";
   return zh ? "夜里" : "night";
 }
-/* The prompt is assembled field by field from the allowed list; it never walks ctx, so a notes array, a book title
-   or a calendar name that sits in the context cannot slip into the message by accident. The word book contributes
-   at most ctx.word, and the book's own word list (ctx.words) is deliberately never read. */
+/* What the owner types for the pet: emoji and control marks are taken out and <> become their full-width twins, so a
+   sentence is never lost over one of them. "" when nothing readable is left. */
+function tidyWords(v){
+  var out="";
+  Array.from(String(v==null?"":v)).forEach(function(ch){
+    var c=ch.codePointAt(0);
+    if(emojiCp(c)) return;
+    if(c<32 || (c>=0x7f && c<=0x9f) || c===0x2028 || c===0x2029) out+=" ";
+    else out+=c===60 ? "\uFF1C" : c===62 ? "\uFF1E" : ch;
+  });
+  return out.replace(/\s+/g," ").trim();
+}
+/* The Latin words a prompt itself hands to the model (the day's word, the pet's name, what its owner told it...): an
+   answer that uses them is not a mistake. ctx is the one aiPrompt was built from. */
+var LATIN_RUN=/[A-Za-z\u00C0-\u024F]+/g;
+function promptWords(ctx){
+  ctx=ctx||{};
+  var out={};
+  [ctx.word,ctx.petName,ctx.shelfName].concat(ctx.taught||[],ctx.recent||[]).forEach(function(v){
+    (String(v==null?"":v).match(LATIN_RUN)||[]).forEach(function(w){ out[w.toLowerCase()]=1; });
+  });
+  return out;
+}
+/* Models like typographic marks; the LCD's English is plain ASCII, so they are written plainly rather than refused. */
+function plainMarks(s){
+  return s.replace(/[\u2018\u2019]/g,"'").replace(/[\u201C\u201D]/g,'"').replace(/\s*[\u2013\u2014]\s*/g," - ")
+    .replace(/\u2026/g,"...").replace(/\u00A0/g," ");
+}
+/* Single-language text for the recipe path: Chinese needs Chinese characters and may carry a short Latin word or
+   digits (USB, CD, 2026) and any word the prompt itself gave (words, from promptWords); English uses Latin letters
+   and digits. Emoji, markup and control characters are refused by plainText before anything else. Returns the text
+   or null. */
+var EN_GIFT=/^[A-Za-z0-9\u00C0-\u024F"'(][A-Za-z0-9\u00C0-\u024F .,!?'"()\-:;&]*$/;
+function cleanGiftText(v,lang,maxZh,maxEn,words){
+  var s=null;
+  if(typeof v==="string") s=v;
+  else if(v && typeof v==="object" && !Array.isArray(v)){
+    var cand = lang==="zh" ? (v.zh || v.en) : (v.en || v.zh);
+    if(typeof cand==="string") s=cand;
+  }
+  if(typeof s!=="string") return null;
+  if(lang!=="zh") s=plainMarks(s);
+  s=plainText(s, (lang==="zh" ? maxZh : maxEn) + 8);
+  if(s===null) return null;
+  var cp=Array.from(s), limit=lang==="zh"?maxZh:maxEn;
+  if(cp.length>limit) return null;
+  if(lang==="zh"){
+    if(!CJK_TEXT.test(s)) return null;
+    /* a couple of short Latin tokens such as USB or CD are fine, a Latin sentence is not */
+    var runs=(s.match(LATIN_RUN)||[]).filter(function(w){ return !(words && words[w.toLowerCase()]===1); });
+    if(runs.length>2) return null;
+    for(var i=0;i<runs.length;i++) if(runs[i].length>4) return null;
+    return s;
+  }
+  if(!/[A-Za-z]/.test(s) || !EN_GIFT.test(s)) return null;
+  return s;
+}
+/* A string in the current language stored in the existing {zh,en} shape: the other slot stays "" and the readers'
+   textPair fills it in for display, so an older runtime still opens the document without crashing. */
+function pairIn(lang,text){
+  return lang==="zh" ? {zh:text,en:""} : {zh:"",en:text};
+}
+function parseJsonLoose(input){
+  var s=String(input==null?"":input).trim();
+  if(!s) return null;
+  if(s.slice(0,3)==="```"){
+    var nl=s.indexOf("\n");
+    s=(nl>=0 ? s.slice(nl+1) : s.slice(3)).trim();
+    if(s.slice(-3)==="```") s=s.slice(0,-3).trim();
+  }
+  try{ return JSON.parse(s); }catch(e){}
+  var a=s.indexOf("{"), b=s.lastIndexOf("}");
+  if(a>=0 && b>a){
+    try{ return JSON.parse(s.slice(a,b+1)); }catch(e2){}
+  }
+  return null;
+}
+function validPxRows(px){
+  if(!Array.isArray(px) || px.length!==16) return null;
+  var rows=[], i, j, nonPaper=0, tones={}, ntones=0;
+  for(i=0;i<16;i++){
+    var row=px[i];
+    if(typeof row!=="string" || row.length!==16 || !/^[0-3]{16}$/.test(row)) return null;
+    rows.push(row);
+    for(j=0;j<16;j++){
+      var ch=row.charAt(j);
+      if(ch!=="3") nonPaper++;
+      if(!tones[ch]){ tones[ch]=1; ntones++; }
+    }
+  }
+  if(nonPaper<16 || ntones<2) return null;   /* a blank sheet or a solid square is not a gift */
+  return rows;
+}
+function validStrList(v,maxN,maxLen){
+  if(!Array.isArray(v)) return [];
+  var out=[], seen={}, i;
+  for(i=0;i<v.length && out.length<maxN;i++){
+    var s=plainText(v[i],maxLen);
+    if(s && !seen[s]){ seen[s]=1; out.push(s); }
+  }
+  return out;
+}
+/* The one call's prompt: a recipe from the kit's enums plus the pet's first-person note and today's diary.
+   Built field by field from the allowed list; notes, diaries, calendar names, book titles and word lists in ctx
+   are never read. The only things the owner typed that go in are ctx.taught strings the player chose to tell it. */
 function aiPrompt(ctx){
   ctx=ctx||{};
-  var zh=ctx.lang==="zh", form=shortText(ctx.form,24), mood=shortText(ctx.mood,24), season=shortText(ctx.season,24);
+  var lang=ctx.lang==="en" ? "en" : "zh", zh=lang==="zh";
+  var K=window.LopdaPetSouvKit;
+  var form=shortText(ctx.form,24), mood=shortText(ctx.mood,24), season=shortText(ctx.season,24);
   var term=shortText(ctx.term || ctx.holiday,32), word=shortText(ctx.word,40);
-  /* the word book lends one word, never a phrase: a title-like value would carry the book into the prompt */
   if(/\s/.test(word)) word="";
   var time=shortText(ctx.time,24);
   if(!time && isFinite(+ctx.hour)) time=timeWord(int(ctx.hour,0,23),zh);
@@ -676,42 +779,234 @@ function aiPrompt(ctx){
   var recent=[];
   var names=Array.isArray(ctx.recent) ? ctx.recent : (Array.isArray(ctx.recentNames) ? ctx.recentNames : []);
   names.slice(Math.max(0,names.length-5)).forEach(function(n){
-    var s=shortText(n,8);
+    var s=shortText(typeof n==="string"?n:(n && n.zh)||"",10);
     if(s && recent.indexOf(s)<0) recent.push(s);
   });
+  var petName=shortText(ctx.petName,12).replace(/[「」"']/g,"");
+  var shelfName=shortText(ctx.shelfName,16).replace(/[「」"']/g,"");
+  var taught=validStrList(ctx.taught,3,TAUGHT_LEN);
+  var traitMap=zh ? {lively:"活泼好动",sleepy:"爱睡懒觉",curious:"好奇"} : {lively:"lively",sleepy:"sleepy",curious:"curious"};
+  var traitWord=traitMap[ctx.trait]||"";
+  var wMap=zh ? {sun:"晴",cloud:"阴",rain:"雨",snow:"雪",wind:"风"} : {sun:"sun",cloud:"cloud",rain:"rain",snow:"snow",wind:"wind"};
+  var weather=wMap[ctx.weather]||"";
+  var bases=K ? K.BASE_ORDER.join(",") : "stone,bottle,box,card,pot,key,cup,book";
+  var wraps=K ? K.WRAP_LIST.join(",") : "none,ribbon,twine,tag";
+  var decos=K ? K.DECO_LIST.join(",") : "none,star,heart,flower";
   var lines=[];
   if(zh){
+    if(petName) lines.push("你叫："+petName);
+    if(traitWord) lines.push("性格："+traitWord);
     if(form) lines.push("样子："+form);
     if(age!==null) lines.push("年龄："+age+" 天");
     if(mood) lines.push("心情："+mood);
     if(time) lines.push("时间："+time);
     if(season) lines.push("季节："+season);
+    if(weather) lines.push("天气："+weather);
     if(term) lines.push("今天："+term);
-    if(cats.length) lines.push("这周做过："+cats.join("、"));
-    if(recent.length) lines.push("最近带回的纪念品："+recent.join("、"));
+    if(cats.length) lines.push("这周主人做过："+cats.join("、"));
+    if(recent.length) lines.push("最近带回过："+recent.join("、"));
+    if(shelfName) lines.push("家里架子上正摆着："+shelfName);
+    if(taught.length) lines.push("主人亲口告诉过你："+taught.map(function(t){ return "「"+t+"」"; }).join(" "));
     if(word) lines.push("一个词："+word);
-    lines.push("请只输出 JSON：{\"name\":{\"zh\":\"不超过 8 个汉字\",\"en\":\"16 characters at most\"},\"line\":{\"zh\":\"不超过 40 个汉字\",\"en\":\"80 characters at most\"},\"where\":{\"zh\":\"不超过 6 个汉字\",\"en\":\"20 characters at most\"},\"px\":[\"16 行，每行 16 个 0-3 的字符\"]}");
-    lines.push("where 是一个虚构的、普通的地方，比如旧书摊、桥下，不要真实地名或地址。");
+    lines.push("base 只能从这些英文 key 里选："+bases);
+    lines.push("wrap 只能选："+wraps+"（包装/丝带/吊牌/雪顶）");
+    lines.push("deco 只能选："+decos+"（印在身上的小图案）");
+    lines.push("state 只能选：none（普通小物）、sprout（会一点点发芽开花的盆栽）、glow（夜里会发光）、weather（随雨雪变化）、season（随四季变化）");
+    lines.push("请只输出 JSON，不要解释：{\"base\":\"...\",\"wrap\":\"...\",\"deco\":\"...\",\"state\":\"...\",\"name\":\"名字，10个汉字内，可带少量字母数字如USB\",\"line\":\"这东西的来历一句话，30个汉字内\",\"note\":\"你用第一人称对主人说的一句话，40个汉字内\",\"where\":\"捡到的普通小地方（虚构，如旧书摊、桥洞下；不要真实地名或地址），6个汉字内\",\"diary\":\"用你自己的口吻写今天的两三句小日记，80个汉字内，写你出门看见或想起的事\"}");
     return {messages:[
-      {role:"system", content:"你是一台掌上电脑里的小生物。你只会画一张 16×16 的四色像素小画，并给它起个名字、写一句话。名字和这句话都要中文、英文两版：中文只用汉字，英文只用英文字母（可以空格和基本标点）；不要其他语言，不要表情符号。只输出 JSON，不要解释。"},
+      {role:"system", content:"你是住在 1986 年一台四色掌机里的小生物，现在出门散步捡礼物。你的世界只有这台掌机、家里的小房间和外面的街角。说话天真、具体、短短几句，像一个几岁的小生物：不说教、不提建议、不用网络热词、不自称 AI、不用表情符号。base/wrap/deco/state 的值用给定的英文 key，其余文字用中文。只输出 JSON。"},
       {role:"user", content:lines.join("\n")}
-    ], max:768};
+    ], max:560, quick:true, json:true, temperature:0.8};
   }
+  if(petName) lines.push("Your name: "+petName);
+  if(traitWord) lines.push("Nature: "+traitWord);
   if(form) lines.push("Form: "+form);
   if(age!==null) lines.push("Age: "+age+" days");
   if(mood) lines.push("Mood: "+mood);
   if(time) lines.push("Time of day: "+time);
   if(season) lines.push("Season: "+season);
+  if(weather) lines.push("Weather: "+weather);
   if(term) lines.push("Today: "+term);
-  if(cats.length) lines.push("Done this week: "+cats.join(", "));
-  if(recent.length) lines.push("Recent souvenirs: "+recent.join(", "));
+  if(cats.length) lines.push("Owner did this week: "+cats.join(", "));
+  if(recent.length) lines.push("Recent finds: "+recent.join(", "));
+  if(shelfName) lines.push("On the shelf at home: "+shelfName);
+  if(taught.length) lines.push("Owner told you: "+taught.map(function(t){ return '"'+t+'"'; }).join(", "));
   if(word) lines.push("One word: "+word);
-  lines.push("Reply with JSON only: {\"name\":{\"zh\":\"8 Chinese characters at most\",\"en\":\"16 characters at most\"},\"line\":{\"zh\":\"40 Chinese characters at most\",\"en\":\"80 characters at most\"},\"where\":{\"zh\":\"6 Chinese characters at most\",\"en\":\"20 characters at most\"},\"px\":[\"16 rows of 16 characters from 0-3\"]}");
-  lines.push("where is a made-up, ordinary place, like an old book stall or under the bridge; never a real place name or address.");
+  lines.push("base must be one of: "+bases);
+  lines.push("wrap must be one of: "+wraps);
+  lines.push("deco must be one of: "+decos);
+  lines.push("state must be one of: none (ordinary find), sprout (a small potted gift that grows), glow (glows at night), weather (changes with rain or snow), season (changes with the seasons)");
+  lines.push("Reply with JSON only, no explanation: {\"base\":\"...\",\"wrap\":\"...\",\"deco\":\"...\",\"state\":\"...\",\"name\":\"a name, 20 characters at most\",\"line\":\"one line about this thing, 60 characters at most\",\"note\":\"one first-person sentence from you to your owner, 100 characters at most\",\"where\":\"a made-up ordinary little place like an old book stall or bridge arch, never a real place name or address, 20 characters at most\",\"diary\":\"2 or 3 short sentences in your own voice about what you saw or thought on your walk today, 160 characters at most\"}");
   return {messages:[
-    {role:"system", content:"You are a small creature living inside a handheld computer. You draw one 16x16 four-tone pixel picture and give it a name and one line. Both the name and the line must be given in Chinese and in English: Chinese in Chinese characters only, English in Latin letters only (spaces and basic punctuation are fine). Never another language, no emoji. Reply with JSON only, no explanation."},
+    {role:"system", content:"You are a small creature living inside a 1986 four-tone handheld computer, out on a walk to find a little gift. Your whole world is this handheld, its little room and the street outside. Speak plainly and warmly, a young creature's voice: never lecture, never give advice, no internet slang, never call yourself an AI, no emoji. Use only the given English keys for base, wrap, deco and state; write all other text in English. Reply with JSON only."},
     {role:"user", content:lines.join("\n")}
-  ], max:768};
+  ], max:560, quick:true, json:true, temperature:0.8};
+}
+
+/* What the retry tells the model was wrong, with the limits it was judged by. */
+function giftErr(field,lang,maxZh,maxEn){
+  return lang==="zh" ? field+" 要用中文写，"+maxZh+" 个字以内，不要长的英文单词、表情符号和 <>"
+    : "write "+field+" in plain English, "+maxEn+" characters at most, letters and basic punctuation only, no emoji or <>";
+}
+/* Parse and validate one AI answer. Recipe answers render through the kit (deterministic pixels and an optional
+   validated state); legacy freeform {name,line,px} answers with a 16x16 grid are also accepted so old tests and
+   hand-written mocks keep working. opts.ctx is the prompt's own context (its words may come back in the answer).
+   Returns a clean souvenir entry, or {err:"..."} when a retry could fix it. */
+function parseAiGift(input,opts){
+  opts=opts||{};
+  var lang=opts.lang==="en" ? "en" : "zh", words=promptWords(opts.ctx);
+  var o=parseJsonLoose(input);
+  if(!o || typeof o!=="object" || Array.isArray(o)) return {err:"not json"};
+  var name=null, line=null;
+  /* a fully valid bilingual pair (old shape) is kept as a pair so bilingual documents stay bilingual */
+  var bpName=bilingualText(o.name,10,24), bpLine=bilingualText(o.line,40,80);
+  if(bpName && bpLine){ name=bpName; line=bpLine; }
+  else {
+    var n1=cleanGiftText(o.name,lang,10,24,words), l1=cleanGiftText(o.line,lang,40,80,words);
+    if(!n1) return {err:giftErr("name",lang,10,24)};
+    if(!l1) return {err:giftErr("line",lang,40,80)};
+    name=pairIn(lang,n1); line=pairIn(lang,l1);
+  }
+  var note=null, where=null, diary=null, out=null;
+  var nt=cleanGiftText(o.note,lang,60,120,words);
+  if(nt) note=pairIn(lang,nt);
+  else if(o.note && bilingualText(o.note,60,120)) note=bilingualText(o.note,60,120);
+  var wh=cleanGiftText(o.where,lang,8,24,words);
+  if(wh) where=pairIn(lang,wh);
+  var di=cleanGiftText(o.diary,lang,90,180,words);
+  if(di) diary=pairIn(lang,di);
+  if(Array.isArray(o.px)){
+    var rows=validPxRows(o.px);
+    if(!rows) return {err:"px must be 16 strings of 16 characters 0-3, not blank"};
+    out={name:name, line:line, px:rows.join(""), ai:true};
+  } else {
+    var K=window.LopdaPetSouvKit;
+    if(!K || !K.render) return {err:"kit missing"};
+    var r=K.render(o);
+    if(!r || !r.px) return {err:"render failed"};
+    out={name:name, line:line, px:r.px, ai:true, recipe:r.recipe};
+    if(r.state) out.state=r.state;
+  }
+  if(note) out.note=note;
+  if(where) out.where=where;
+  if(diary) out.diary=diary;
+  return out;
+}
+/* The one short message for retry number two, telling the model what was wrong without re-sending context. */
+function retryHint(lang,err){
+  if(lang==="en"){
+    return "The previous answer was rejected ("+String(err||"format")+"). Reply again with JSON only: valid base, wrap, deco, state keys from the lists, name, line, note, where and diary all in English, no markdown fence, no explanation.";
+  }
+  return "上一次回答不合格（"+String(err||"格式不对")+"）。请重新只输出一个合法 JSON 对象：base/wrap/deco/state 用列表里的英文 key，name、line、note、where、diary 都用中文，不要代码块标记，不要解释。";
+}
+
+/* ---------- the little stove (food), taught memories and the pet's notebook ---------- */
+function favDishOf(born){
+  var K=window.LopdaPetSouvKit, list=(K && K.FOOD_SPECIALS)||[];
+  if(!list.length) return "";
+  var r=rng((num(born)^0x3c6ef372)>>>0);
+  return list[Math.min(list.length-1,Math.floor(r()*list.length))].id;
+}
+function cleanFoodList(list){
+  if(!Array.isArray(list) || !list.length) return null;
+  return list.filter(function(x){ return x && typeof x.id==="string"; });
+}
+/* The food panel's four rows: meal first, snack second (a habit and the old layout keep their order), then today's
+   two special dishes from the little stove: one savoury meal special and one sweet snack special, seeded by day. */
+function dailyFoods(born,key,season,weather,opts){
+  var K=window.LopdaPetSouvKit, sp=(K && K.FOOD_SPECIALS)||[];
+  var r=rng((daySeed(born,key)^0x51ab3c77)>>>0);
+  function pickKind(kind){
+    var pool=[], weights=[], total=0;
+    sp.forEach(function(d){
+      if(d.kind!==kind) return;
+      var w=1;
+      if(d.season==="any" || d.season===season) w+=1.5;
+      if(d.weather && d.weather===weather) w+=1.5;
+      if(opts && opts.midAutumn && d.id==="mooncake") w+=20;
+      if(opts && opts.lunarNewYear && d.id==="dumpling") w+=20;
+      total+=w; pool.push(d); weights.push(w);
+    });
+    if(!pool.length) return null;
+    var v=r()*total, i;
+    for(i=0;i<pool.length;i++){ v-=weights[i]; if(v<=0) return pool[i]; }
+    return pool[pool.length-1];
+  }
+  var sm=pickKind("meal"), ss=pickKind("snack");
+  var out=[{id:"meal",kind:"meal",icon:"meal",nameKey:"pet.food.meal"},
+           {id:"snack",kind:"snack",icon:"snack",nameKey:"pet.food.snack"}];
+  if(sm) out.push({id:sm.id,kind:"meal",icon:sm.id,nameKey:sm.nameKey,special:true});
+  if(ss) out.push({id:ss.id,kind:"snack",icon:ss.id,nameKey:ss.nameKey,special:true});
+  return out;
+}
+/* one sentence the owner tells it, and one notebook entry: the longest diary an answer may bring (180) must fit */
+var TAUGHT_LEN=40, NOTE_LEN=200;
+var NOTE_KINDS={ai:1,day:1,taught:1,food:1,gift:1,fest:1};
+function cleanTaught(list){
+  if(!Array.isArray(list)) return [];
+  var out=[], seen={};
+  for(var i=list.length-1;i>=0 && out.length<12;i--){
+    var t=list[i];
+    var text=plainText(t && (typeof t.text==="string"?t.text:""),TAUGHT_LEN);
+    if(!text) continue;
+    var day=typeof (t && t.day)==="string" ? t.day.slice(0,10) : "";
+    if(seen[text]) continue;
+    seen[text]=1;
+    out.unshift({text:text, day:day});
+  }
+  return out;
+}
+function cleanNotes(list){
+  if(!Array.isArray(list)) return [];
+  var out=[];
+  for(var i=list.length-1;i>=0 && out.length<60;i--){
+    var n=list[i];
+    if(!n || typeof n!=="object") continue;
+    var text=plainText(typeof n.text==="string"?n.text:"",NOTE_LEN);
+    if(!text) continue;
+    var day=typeof n.day==="string" && /^\d{4}-\d{2}-\d{2}$/.test(n.day) ? n.day : "";
+    var kind=NOTE_KINDS[n.kind]?n.kind:"day";
+    var e={day:day, kind:kind, text:text}; e.id=(typeof n.id==="string" && n.id) ? n.id.slice(0,40) : ("n"+i);
+    if(typeof n.itemId==="string" && n.itemId) e.itemId=n.itemId.slice(0,40);
+    out.unshift(e);
+  }
+  return out;
+}
+
+/* Lines for a picture's text (the keepsake card), measured by the caller: width(string) -> pixels. Chinese breaks
+   between characters, Latin between words (a word wider than a line is cut), closing marks stay with what they close,
+   and text that does not fit in maxLines ends with an ellipsis. */
+var NO_START=/^[\uFF0C\u3002\uFF01\uFF1F\u3001\uFF1B\uFF1A\u300D\u300F\u201D\u2019\uFF09\u2026,.!?;:)]$/;
+function wrapText(width,text,maxW,maxLines){
+  var parts=[], cur="", lines=[], i=0;
+  Array.from(String(text==null?"":text).replace(/\s+/g," ").trim()).forEach(function(ch){
+    var last=parts.length-1, wide=ch.codePointAt(0)>=0x2E80;
+    if(last>=0 && ch!==" " && NO_START.test(ch) && parts[last]!==" ") parts[last]+=ch;
+    else if(last>=0 && ch!==" " && !wide && parts[last]!==" " && parts[last].codePointAt(0)<0x2E80) parts[last]+=ch;
+    else parts.push(ch);
+  });
+  while(i<parts.length){
+    var p=parts[i];
+    if(!cur && p===" "){ i++; continue; }
+    if(width(cur+p)<=maxW){ cur+=p; i++; continue; }
+    if(!cur){
+      /* one word alone is too wide: keep what fits and leave the rest for the next line */
+      var cp=Array.from(p), n=1;
+      while(n<cp.length && width(cp.slice(0,n+1).join(""))<=maxW) n++;
+      cur=cp.slice(0,n).join(""); parts[i]=cp.slice(n).join("");
+      if(!parts[i]) i++;
+    }
+    lines.push(cur.replace(/ +$/,"")); cur="";
+    if(lines.length===maxLines) break;
+  }
+  if(cur && lines.length<maxLines) lines.push(cur.replace(/ +$/,""));
+  while(i<parts.length && parts[i]===" ") i++;
+  if(i<parts.length && lines.length){
+    var tail=Array.from(lines[lines.length-1]);
+    while(tail.length>1 && width(tail.join("")+"\u2026")>maxW) tail.pop();
+    lines[lines.length-1]=tail.join("").replace(/[ ,.;:\uFF0C\u3002\u3001]+$/,"")+"\u2026";
+  }
+  return lines;
 }
 
 /* ---------- the AI's small vocabulary ---------- */
@@ -748,6 +1043,8 @@ window.LopdaPet={
   feed:feed, play:play, wash:wash, pat:pat, setLight:setLight, wants:wants,
   outingToday:outingToday, pickOfDay:pickOfDay,
   validateSouvenir:validateSouvenir, builtinSouvenir:builtinSouvenir, aiPrompt:aiPrompt,
+  parseAiGift:parseAiGift, retryHint:retryHint, cleanGiftText:cleanGiftText, tidyWords:tidyWords, wrapText:wrapText,
+  favDishOf:favDishOf, dailyFoods:dailyFoods, cleanTaught:cleanTaught, cleanNotes:cleanNotes,
   pickSouvenir:pickSouvenir, souvenirLocalChance:souvenirLocalChance,
   careScore:careScore, souvenirMood:souvenirMood, aiSouvenirAllowed:aiSouvenirAllowed, updateCare:updateCare,
   moodWord:moodWord, aiCategories:aiCategories
