@@ -1153,3 +1153,27 @@ test("a syntax error is localized when term.syntax.<key> exists, and falls back 
   assert.deepEqual(r.result, { code: 2, aborted: false }, "the fallback is still 2");
   assert.ok(r.err.includes(english), "without term.syntax.dquote the English message is kept: " + JSON.stringify(r.err));
 });
+
+/* ---------- several lines at once (a paste) ---------- */
+test("split: pasted lines become whole commands, in order", () => {
+  const cut = (s) => plain(engine.split(s));
+  assert.deepEqual(cut("cheat a wish 12 --yes\ncheat a house 6 --yes\r\n\n  \ncheat a cash 2000 --yes\n"),
+    ["cheat a wish 12 --yes", "cheat a house 6 --yes", "cheat a cash 2000 --yes"]);
+  assert.deepEqual(cut("for i in a b\ndo\n  echo $i\ndone\necho x"), ["for i in a b\ndo\n  echo $i\ndone", "echo x"]);
+  assert.deepEqual(cut("if test a = a\nthen echo y\nelse\necho n\nfi\necho x"), ["if test a = a\nthen echo y\nelse\necho n\nfi", "echo x"]);
+  assert.deepEqual(cut("echo 'a\nb'\necho \"c\nd\"\necho e \\\nf\necho g"), ["echo 'a\nb'", 'echo "c\nd"', "echo e \\\nf", "echo g"]);
+  assert.deepEqual(cut("echo a |\ncat\necho b &&\necho c\necho d ;\necho e"), ["echo a |\ncat", "echo b &&\necho c", "echo d ;", "echo e"]);
+  /* a line that is simply wrong does not swallow the next one */
+  assert.deepEqual(cut("echo >\nfor\ndone\necho b"), ["echo >", "for", "done", "echo b"]);
+  assert.deepEqual(cut("# a note\necho b"), ["# a note", "echo b"]);
+  assert.deepEqual(cut(" \n\n"), []);
+  assert.equal(cut("for i in a\ndo\n" + "echo x\n".repeat(5000)).length, 1, "a block nobody closes stays one, and does not take for ever");
+});
+
+test("run with script: comments, blocks over lines and a newline after a pipe work; an open block is a syntax error", async () => {
+  const go = async (text) => { let s = ""; const w = { write: (c) => { s += c.kind === "lines" ? c.lines.join("\n") + "\n" : c.text; } }; const r = await engine.run(text, { out: w, err: w, clear() {} }, { script: true }); return [r.code, s]; };
+  assert.deepEqual(await go("# only a note"), [0, ""]);
+  assert.deepEqual(await go("for i in a b\ndo\n  echo $i # each\ndone"), [0, "a\nb\n"]);
+  assert.deepEqual(await go("echo d ;"), [0, "d\n"]);
+  assert.equal((await go("for i in a\ndo echo $i"))[0], 2);
+});
