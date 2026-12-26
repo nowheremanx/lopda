@@ -76,14 +76,26 @@ for (const lang of LANGS) {
     locale: lang === "zh" ? "zh-CN" : "en-US", timezoneId: "Asia/Shanghai", serviceWorkers: "block" });
   await ctx.route("https://**", (r) => r.fulfill({ status: 404, body: "" }));   /* the films never reach another site */
   const a = await ctx.newPage();
-  await a.goto(base + "/runtime/", { waitUntil: "load" });
-  await a.waitForFunction(() => window.LP && LP.S && LP.S.db && document.getElementById("toast"));
-  await a.waitForTimeout(800);
+  const open = async () => {
+    await a.goto(base + "/runtime/", { waitUntil: "load" });
+    await a.waitForFunction(() => window.LP && LP.S && LP.S.db && document.getElementById("toast"));
+    await a.waitForTimeout(800);
+  };
+  await open();
+  let aiOn = false;
 
   for (const e of entries) {
     const dir = join(work, e.id + "-" + lang), out = join(ROOT, "gallery/media", e.id);
     await rm(dir, { recursive: true, force: true }); await mkdir(dir, { recursive: true }); await mkdir(out, { recursive: true });
     const [man, html] = await Promise.all([readFile(join(ROOT, "registry/apps", e.id, "manifest.json"), "utf8"), readFile(join(ROOT, "registry/apps", e.id, "index.html"), "utf8")]);
+    /* scene.ai: a stand-in AI line, so the app's menu is that of a player who has one. Its key is no key, and no https
+       request leaves (blocked above). The lines are read when the runtime starts, so a change needs a reload. */
+    if (!!e.scene.ai !== aiOn) {
+      aiOn = !!e.scene.ai;
+      await a.evaluate((on) => LP.S.db.doc("data/users/local/ai").set({ v: 2, next: 2, def: on ? "l1" : "", use: {},
+        lines: on ? [{ id: "l1", provider: "deepseek", n: 1, key: "film", model: "", visionModel: "", on: true, added: Date.now() }] : [] }), aiOn);
+      await open();
+    }
     /* scene.kv: the app's saved data for this run only (this browser is thrown away), e.g. tips already seen, so a
        film shows play and not a first-time hint. It replaces whatever the previous scene left. */
     await a.evaluate(([man, html, kv]) => { const x = Object.assign({}, JSON.parse(man), { html });
@@ -143,6 +155,7 @@ for (const lang of LANGS) {
     done = true; await loop; const t1 = Date.now() / 1000;
     if (!frames.length) throw new Error(e.id + ": no frames");
     let list = "ffconcat version 1.0\n";
+    if (e.scene.lead && cover) { const f = join(dir, "lead.png"); await writeFile(f, cover); list += `file '${f}'\nduration ${(e.scene.lead / 1000).toFixed(4)}\n`; }
     frames.forEach((fr, i) => { const end = i + 1 < frames.length ? frames[i + 1].t : Math.max(fr.t + 0.05, t1);
       list += `file '${fr.f}'\nduration ${Math.max(0.001, end - fr.t).toFixed(4)}\n`; });
     list += `file '${frames.at(-1).f}'\n`;

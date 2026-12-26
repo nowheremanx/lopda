@@ -265,7 +265,7 @@ footer{padding-block:32px;color:var(--on-case-dim);font-size:14px}
     var facts = el("dl", "facts");
     (wy.facts || []).forEach(function (f) {
       var dd = el("dd", null, L(f.v));
-      if (f.pic) { var img = put(dd, el("img")); img.src = L(f.pic.src); img.alt = L(f.pic.alt); img.loading = "lazy"; img.width = 780; img.height = 830; }
+      if (f.pic) { var img = put(dd, el("img")); img.src = L(f.pic.src); img.alt = L(f.pic.alt); img.loading = "lazy"; img.width = 780; img.height = 1180; }
       add(facts, el("dt", null, L(f.k)), dd);
     });
     var screen = null;
