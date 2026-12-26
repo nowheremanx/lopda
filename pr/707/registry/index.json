@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-12-25",
+  "generated": "2026-12-26",
   "apps": [
     {
       "spec": "lopda/1",
@@ -1714,9 +1714,9 @@
         "03330.....03330.",
         ".000.......000.."
       ],
-      "version": "0.13.1-beta",
+      "version": "0.14.0-beta",
       "released": "2026-12-24",
-      "updated": "2026-12-25",
+      "updated": "2026-12-26",
       "description": "从 2017 骑到 2026：一根拇指，三分钟午高峰，在国贸、外滩、华强北、春熙路抢单，扣完抽成和房租，攒钱回老家盖房。",
       "i18n": {
         "en": {
@@ -1768,12 +1768,63 @@
           "arg": {
             "type": "int",
             "min": 0,
-            "max": 19
+            "max": 13
           },
           "ops": [
             {
               "op": "set",
               "path": "save.goal",
+              "value": "$arg"
+            }
+          ]
+        },
+        {
+          "id": "tens",
+          "zh": "这十天已经挣了 N 元，第十天骑完就年底结算",
+          "en": "N earned in these ten days so far",
+          "arg": {
+            "type": "int",
+            "min": 0,
+            "max": 99999
+          },
+          "ops": [
+            {
+              "op": "set",
+              "path": "save.tens",
+              "value": "$arg"
+            }
+          ]
+        },
+        {
+          "id": "book",
+          "zh": "存折里有 N 元",
+          "en": "N in the bank",
+          "arg": {
+            "type": "int",
+            "min": 0,
+            "max": 999999
+          },
+          "ops": [
+            {
+              "op": "set",
+              "path": "save.book",
+              "value": "$arg"
+            }
+          ]
+        },
+        {
+          "id": "house",
+          "zh": "老家的房子盖了 N 步",
+          "en": "N steps of the house are built",
+          "arg": {
+            "type": "int",
+            "min": 0,
+            "max": 6
+          },
+          "ops": [
+            {
+              "op": "set",
+              "path": "save.house",
               "value": "$arg"
             }
           ]
@@ -1870,8 +1921,8 @@
         }
       ],
       "path": "apps/courier-king/index.html",
-      "sha256": "8f7e1a4e59d4d2eb60f576ec43d54126a2ec273400d3dd187d359af82724034f",
-      "bytes": 207993
+      "sha256": "8fe8b42adefab87e111d48d40dbcf220e09c92c02a3bfc18d1016b3f695de987",
+      "bytes": 214758
     },
     {
       "spec": "lopda/1",

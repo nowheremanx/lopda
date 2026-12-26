@@ -80,6 +80,7 @@
     { time: 1.12, cover: 0.5, price: 1.3, more: 2, bonus: 1.5 },    /* 2025: the big apps' war, milk tea for nothing */
     { time: 1.12, cover: 0.5, price: 0.8, fine: false }             /* 2026: the war is over, and late is points, not money */
   ];
+  CK.turn = function (n) { return Math.floor((Math.max(1, n) - 1) / CK.YEAR); };       /* which ten days these are, for as long as you ride */
   CK.year = function (n) { return Math.min(CK.YEARS.length - 1, Math.floor((Math.max(1, n) - 1) / CK.YEAR)); };
   /* what the day takes back, whoever won it. The app's cut, the bike and its batteries, the insurance: about what they are in life,
      and together with the room close to the third of the pay that riders say it is */
@@ -117,27 +118,40 @@
   };
   /* the other buses: one long as a house, one that does not slow for the stop, and two nose to tail with a gap a brave rider can use */
   CK.BUSES = ["long", "fast", "pair"];
-  /* what the room costs: nothing on the first evening, and more each time the landlord hears you were king. */
-  CK.rent = function (n, wins) { return n < 2 ? 0 : Math.min(120, 20 + 3 * (wins || 0)); };
-  /* what it is all for, one after the other and only ever added to at the end (a save counts how many are paid): the roof
-     that leaks at home, a phone for the parents, ten midnight suppers with the host of the livestream, a house in the
-     village in six payments, 300 000 in all, and two tickets home. The second number is the prize for being king from then
-     on: the more people know you, the more it is, so the money for the next one is always some dozen days away at most. */
-  CK.GOALS = [["roof", 500, 120], ["phone", 1500, 200]]
-    .concat([300, 400, 500, 650, 800, 1000, 1200, 1400, 1700, 2500].map(function (prize) { return ["supper", 1000, prize]; }))
-    .concat([["base", 10000, 3600], ["ground", 30000, 5000], ["upper", 50000, 6500], ["top", 60000, 8000], ["tiles", 70000, 9900], ["yard", 80000, 9900], ["home", 1200, 9900]])
-    .map(function (g, i) { return { id: g[0], price: g[1], prize: g[2], nth: g[0] === "supper" ? i - 1 : 0 }; });
+  /* what the room costs: nothing on the first evening, more each time the landlord hears you were king, and more every year */
+  CK.ROOM = 80;
+  CK.rent = function (n, wins) { return n < 2 ? 0 : Math.round(Math.min(CK.ROOM, 20 + 3 * (wins || 0)) * (1 + 0.03 * CK.year(n))); };
+  /* what the money in your pocket is for, one after the other and only ever added to at the end (a save counts how many are
+     paid): the roof that leaks at home, a phone for the parents, ten midnight suppers with the host of the livestream, and,
+     once the house stands, two tickets home. A day stays a day's money, two or three hundred: being king pays a little more
+     as people get to know you, and never over 200 */
+  CK.GOALS = [["roof", 500], ["phone", 1500]].concat([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) { return ["supper", 1000, n]; })).concat([["home", 1200]])
+    .map(function (g) { return { id: g[0], price: g[1], nth: g[2] || 0 }; });
   CK.LOVE = 12;                 /* this many paid: the tenth supper */
-  CK.prize = function (goal) { return goal > 0 ? CK.GOALS[Math.min(goal, CK.GOALS.length) - 1].prize : 50; };
+  CK.prize = function (goal) { return Math.min(200, 50 + 25 * goal); };
   /* a day that somebody else won still has its fans, once the host has said your name on the air */
   CK.fans = function (goal) { return goal > 2 ? Math.round(CK.prize(goal) / 4) : 0; };
-  /* what money buys: the price of the first, the second... as many as there are prices. The guard breaks when it saves
-     you, the meal and the tip last one day: they are where the money keeps going. */
-  CK.SHOP = {
-    guard: { price: [25, 25, 25] }, helmet: { price: [120] }, motor: { price: [120, 260, 480, 800] },
-    early: { price: [100, 240, 450] }, food: { price: [15] }, mood: { price: [20] }
+  /* the house, 300 000 in six payments, is not paid from the pocket. Ten days are a year, so at the end of them the bankbook gets
+     what a year like those ten days puts by: 15 times their money, not 36 times, because a year is also eaten and lived, and
+     some of it is sent home. The book builds by itself, a step as soon as there is enough for it. */
+  CK.HOUSE = [["base", 10000], ["ground", 30000], ["upper", 50000], ["top", 60000], ["tiles", 70000], ["yard", 80000]].map(function (g) { return { id: g[0], price: g[1] }; });
+  CK.SAVES = 15;
+  /* the end of a year for a save {tens, book, house, gear}: what was put by, what was built with it, and what has worn out. A year
+     takes one level off the motor and the whole helmet; the alarm clock lives for ever */
+  CK.settle = function (s) {
+    var o = { earned: s.tens, add: Math.max(0, Math.round(s.tens * CK.SAVES / 100) * 100), built: [], from: s.house, motor: s.gear.motor, helmet: s.gear.helmet };
+    s.tens = 0; s.book += o.add;
+    while (s.house < CK.HOUSE.length && s.book >= CK.HOUSE[s.house].price) { s.book -= CK.HOUSE[s.house].price; o.built.push(s.house++); }
+    s.gear.motor = Math.max(0, s.gear.motor - 1); s.gear.helmet = 0; o.left = s.book;
+    return o;
   };
-  CK.price = function (what, have) { var p = CK.SHOP[what].price; return have >= p.length ? 0 : p[have]; };
+  /* what the pocket buys: the price of the first, the second... as many as there are prices. The guard breaks when it saves you,
+     the meal and the tip last one day, a year wears down the rest. `up`: it costs more every year, two thirds more by 2026 */
+  CK.SHOP = {
+    guard: { price: [25, 25, 25], up: true }, helmet: { price: [120], up: true }, motor: { price: [120, 250, 380, 500] },
+    early: { price: [100, 240, 450] }, food: { price: [15], up: true }, mood: { price: [20], up: true }
+  };
+  CK.price = function (what, have, day) { var s = CK.SHOP[what], p = s.price; return have >= p.length ? 0 : Math.round(p[have] * (s.up ? 1 + CK.year(day || 1) * 0.074 : 1)); };
 
   function rng(seed) {
     var a = seed >>> 0;
