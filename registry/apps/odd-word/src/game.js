@@ -23,7 +23,7 @@
      call each, and twice the rule bot spoke for a seat. */
   function roomy(max) { return Math.round(max * 1.6); }
   var N_SEATS = 6, MAX_ROUNDS = 8;
-  var VERSION = "0.20.0"; /* the manifest's, for the export: which prompts a sent-in game was played on */
+  var VERSION = "0.20.1"; /* the manifest's, for the export: which prompts a sent-in game was played on */
   var S = null, running = false, live = null, aiState = "none", saved = null;
   var lines = [], setup = null, setMode = "watch", bench = OW_BENCH.empty(), pick = -1;
   var $ = function (id) { return document.getElementById(id); };
@@ -1101,12 +1101,27 @@
       });
     }
   }
+  /* what it costs, in money: before a game from the runtime's prices for the lines at the table and what a game takes
+     (tools/odd-word-ai.mjs; half of what is read counted as cached: real games had 47% and 52%), rounded up; after it from
+     the runtime's own count. Nothing is said where the price is not known (decisions.md section 152) */
+  function ofWhom(of) { return LANG === "en" ? " " + (of ? of + "'s " : "list ") : of ? " " + of + " " : ""; }
+  function costAhead(at, tokens, written) {
+    var out = tokens * written, c = LoAgents.estimate(at, { "in": tokens - out, cached: (tokens - out) / 2, out: out }), m = LoAgents.money(c, T.cash, true);
+    return !c ? "" : m ? fmt(c.peak ? T.byPeak : T.byPrice, { of: ofWhom(c.of), m: m }) : T.byFree;
+  }
+  function tokenWords(n) { return n < 10000 ? String(n) : LANG === "en" ? Math.round(n / 1000) + "k" : (n / 10000).toFixed(1).replace(".0", "") + " 万"; }
+  function usedWords(line, u) {
+    var m = LoAgents.money(u.cost, T.cash), all = u["in"] || 0;
+    return fmt(line, { calls: u.calls, tok: tokenWords(all + (u.out || 0)),
+      hit: u.cached > 0 && all ? fmt(T.usedHit, { p: Math.round(u.cached * 100 / all) }) : "",
+      cost: !u.cost || !u.calls ? "" : m ? fmt(T.usedPrice, { of: ofWhom(u.cost.of), m: m }) : T.usedFree });
+  }
   /* what the game used, once its last call is over */
   function closeBooks() {
     var g = S;
     if (!g || g.mode === "demo" || g.mode === "replay" || g.closed || !PAD.ai) return;
     g.closed = 1; PAD.ai.endGame(g.game);
-    PAD.ai.usage(g.game).then(function (u) { if (S === g) $("cost").textContent = fmt(T.cost, { calls: u.calls, tok: u["in"] + u.out }); }, function () {});
+    PAD.ai.usage(g.game).then(function (u) { if (S === g) $("cost").textContent = usedWords(T.cost, u); }, function () {});
   }
   function endGame() {
     running = false;
@@ -1658,6 +1673,11 @@
     /* the start key says what it starts and what that costs (tools/odd-word-ai.mjs) */
     var go = $("go"); go.textContent = T.go;
     go.appendChild(small("goes", fmt(T.goWith, { l: T.levels[lv], k: size.k === 2 ? T.twoOdd : T.oneOdd, t: T.costs[lv] })));
+    /* the undercovers may sit on a line of their own */
+    var kinds = setup.lv || {}, def = lines.filter(function (l) { return l.def; })[0] || lines[0], at = [];
+    for (k = 0; def && k < size.n; k++) at.push(lineById(k < size.k ? kinds.odd : kinds.civ) || def);
+    var c = costAhead(at, T.costs[lv] * (LANG === "en" ? 1000 : 10000), lv === 2 ? 0.15 : 0.05);
+    if (c) go.appendChild(small("goes", c));
     screen("setup");
   }
   var nameBox = null;

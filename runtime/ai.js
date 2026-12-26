@@ -99,6 +99,36 @@ var PROVIDERS=[
 ];
 var ANTHROPIC_VERSION="2026-10-21", ANTHROPIC_MAX=32000;  // max_tokens is required there; this when a caller gives none (a whole program and its thinking; every current model takes it)
 
+/* What a million tokens costs: for the words an app shows its player ("about 0.2 yuan"), never for a bill (decisions.md
+   section 152). Change the figures and the date here and nowhere else. Only DeepSeek's own price list so far: its flash is
+   what most players run, on DeepSeek's line or through a relay, whose own price is not known here, so the words always
+   name whose price it is. A model that is not listed has no price, and the app then speaks of tokens only.
+   Each price is [input read from the cache, input, output]. peak: these figures times this at DeepSeek's busy hours. */
+var PRICES={at:"2026-12-25", list:[
+  /* https://api-docs.deepseek.com/zh-cn/quick_start/pricing (yuan), .../quick_start/pricing (dollars) */
+  {of:"DeepSeek", model:/(^|\/)deepseek-(v4(\.1)?-)?flash(-(vision-exp|\d{4}))?$/i, CNY:[0.02,1,4], USD:[0.003,0.15,0.6], peak:2},
+  {of:"DeepSeek", model:/(^|\/)deepseek-v4-pro(-\d{4})?$/i, CNY:[0.15,4.5,13.5], USD:[0.022,0.66,1.98], peak:2}
+]};
+/* 9:00-12:00 and 14:00-18:00 in Beijing, Monday to Friday. Chinese holidays are cheaper too; they are not looked up, so on
+   those the figure is too high rather than too low. */
+function busyHour(now){
+  var d=new Date(now+8*3600000), h=d.getUTCHours(), w=d.getUTCDay();
+  return w>0 && w<6 && ((h>=9 && h<12) || (h>=14 && h<18));
+}
+/* the price of a model right now -> {of, at, peak, CNY:{cached, in, out}, USD:{...}} a million tokens; near is a model on the
+   player's own computer, which costs nothing (of ""); null when nobody told us */
+function priceOf(model,near,now){
+  function row(p,k){ return {cached:p[0]*k, "in":p[1]*k, out:p[2]*k}; }
+  var m=String(model||"").trim(), i, p, k;
+  /* Ollama passes its "cloud" models on to its own servers, on the player's plan there */
+  if(near) return /[:-]cloud$/i.test(m) ? null : {of:"", at:"", peak:false, CNY:row([0,0,0],1), USD:row([0,0,0],1)};
+  for(i=0;i<PRICES.list.length;i++) if((p=PRICES.list[i]).model.test(m)){
+    k=p.peak && busyHour(now) ? p.peak : 1;
+    return {of:p.of, at:PRICES.at, peak:k>1, CNY:row(p.CNY,k), USD:row(p.USD,k)};
+  }
+  return null;
+}
+
 /* the headers a provider's key goes in: Authorization for the chat completions providers, x-api-key and the version for
    Anthropic */
 function keyHeaders(prov,key){
@@ -671,5 +701,5 @@ function host(env){
 
 window.LopdaAI={host:host, lines:lines, httpCode:httpCode, bodyCode:bodyCode, usageOf:usageOf, anthropicMessages:anthropicMessages,
   anthropicUsage:anthropicUsage, URL:URL_CHAT, MODEL:MODEL, IDLE:IDLE, LIST_MS:LIST_MS,
-  PROVIDERS:PROVIDERS, provider:provider, cleanBase:cleanBase, listed:listed, patience:patience, OLLAMA:OLLAMA, OLLAMA_CTX:OLLAMA_CTX, ollamaModels:ollamaModels, ollamaMessages:ollamaMessages, ollamaCtx:ollamaCtx};
+  PROVIDERS:PROVIDERS, provider:provider, cleanBase:cleanBase, listed:listed, patience:patience, PRICES:PRICES, priceOf:priceOf, busyHour:busyHour, OLLAMA:OLLAMA, OLLAMA_CTX:OLLAMA_CTX, ollamaModels:ollamaModels, ollamaMessages:ollamaMessages, ollamaCtx:ollamaCtx};
 })();

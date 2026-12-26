@@ -7,7 +7,7 @@
  */
 var WWT = (function () {
   "use strict";
-  var VERSION = "0.10.11", KEEP = 8, MAX = 10, recent = [], errors = [], hear = null;
+  var VERSION = "0.10.12", KEEP = 8, MAX = 10, recent = [], errors = [], hear = null;
   function now() { return Date.now(); }
   /* what: a few plain words ("click #run", "ask vote"); the same thing again and again (typing) counts once, at its last time */
   function note(what) {
