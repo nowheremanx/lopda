@@ -1,7 +1,7 @@
 /* 单王: sounds and one short song, all original (MIT). The game reads fine without any of it. */
 var SND = {
   /* the road at work: a bass that gallops between kicks, short riffs with air for the effects. G dorian, 32 bars; `last`,
-     the last minute, is the same piece a whole step up and faster. The kick is a 16th on the triangle that falls two octaves.
+     the last half minute, is the same piece a whole step up and faster. The kick is a 16th on the triangle that falls two octaves.
      Both go round for ever: the last bar never stops, it runs down into the first */
   song: { bpm: 160,
     p1: "@1 v8 l16 @1v6o3ggrggrgrggrgb-rgr | o3ggrggrgr>cr<b-rgr8. | o3ggrggrgrggrgb-rgr | o3ggrggr8.@1v8r>grab-r>cr" +
@@ -88,7 +88,9 @@ var SND = {
   },
   /* the road is yours: a bright climb, under the drop that earned it */
   wave: function () { [0, 1, 2, 3].forEach(function (i) { game.after(0.09 * i, function () { game.sfx({ wave: "triangle", from: [523, 659, 784, 1047][i], to: [523, 659, 784, 1047][i], ms: i === 3 ? 420 : 110, attack: 3, decay: i === 3 ? 410 : 100, vol: 0.8 }); }); }); },
-  /* the last minute comes up the road: air that rises for as long as the old song still has, and three knocks before the new one */
+  /* double pay: a till that opens twice, each time higher */
+  twice: function () { [[0, 784], [0.07, 1047], [0.24, 988], [0.31, 1319]].forEach(function (n, i) { game.after(n[0], function () { game.sfx({ wave: "triangle", from: n[1], to: n[1], ms: i % 2 ? 260 : 70, attack: 2, decay: i % 2 ? 250 : 64, vol: 0.85 }); if (i % 2) game.sfx({ wave: "square", duty: 1, from: n[1] / 2, to: n[1] / 2, ms: 120, attack: 2, decay: 116, vol: 0.2 }); }); }); },
+  /* the last half minute comes up the road: air that rises for as long as the old song still has, and three knocks before the new one */
   lift: function (sec) {
     if (sec < 0.3) return; var ms = Math.min(1500, sec * 1000);
     game.after(sec - ms / 1000, function () { game.sfx({ wave: "noise", from: 300, to: 3200, ms: ms, attack: ms * 0.9, decay: ms * 0.1, vol: 0.3 }); });

@@ -4,8 +4,8 @@
   "name": "单王",
   "glyph": "单",
   "category": "simulator",
-  "version": "0.15.0-beta",
-  "description": "从 2017 骑到 2026：一根拇指，三分钟午高峰，在国贸、外滩、华强北、春熙路抢单，扣完抽成和房租，攒钱回老家盖房。",
+  "version": "0.16.0-beta",
+  "description": "从 2017 骑到 2026：一根拇指，两分钟午高峰，在国贸、外滩、华强北、春熙路抢单，扣完抽成和房租，攒钱回老家盖房。",
   "i18n": {
     "en": {
       "name": "Courier",
@@ -26,7 +26,7 @@
     { "id": "year", "zh": "跳到某一年的头一天", "en": "Jump to the first day of a year", "arg": { "type": "int", "min": 2017, "max": 2026 }, "ops": [{ "op": "set", "path": "save.test.year", "value": "$arg" }] },
     { "id": "map", "zh": "只在这个街区跑，off 是轮着来", "en": "Always this quarter; off: by turns", "arg": { "type": "choice", "choices": ["off", "guomao", "bund", "wudaokou", "shipai", "wujiao", "jiefang", "zhujiang", "xueyuan", "huaqiang", "chunxi", "hubin", "zhonglou", "wuyi"] }, "ops": [{ "op": "set", "path": "save.test.map", "value": "$arg" }] },
     { "id": "weather", "zh": "天天下雨 rain、堵 jam、大促 sale、催命鬼 nags，或指定公交；off 照常", "en": "Every day this weather, mood or bus; off: as usual", "arg": { "type": "choice", "choices": ["off", "rain", "jam", "sale", "nags", "long", "fast", "pair"] }, "ops": [{ "op": "set", "path": "save.test.kind", "value": "$arg" }] },
-    { "id": "secs", "zh": "一局只跑 N 秒，180 是照常", "en": "A run lasts N seconds; 180: as usual", "arg": { "type": "int", "min": 5, "max": 180 }, "ops": [{ "op": "set", "path": "save.test.secs", "value": "$arg" }] }
+    { "id": "secs", "zh": "一局只跑 N 秒，120 是照常", "en": "A run lasts N seconds; 120: as usual", "arg": { "type": "int", "min": 5, "max": 120 }, "ops": [{ "op": "set", "path": "save.test.secs", "value": "$arg" }] }
   ],
   "icon": [
     "0000000.........",

@@ -3,24 +3,26 @@
 (function () {
   "use strict";
   var T = CK.TUNE = {
-    time: 180, bag: 5,
+    time: 120, bag: 5,
     slow: 46, fast: 70, gain: 9,            /* you pick up speed while nothing stops you, px/s and px/s per s */
     boost: 26, accel: 150, brake: 420,
     chain: 5.5,                             /* seconds between two drops that still count as one run */
-    pay: 5,                                 /* day one: every order pays the same */
+    pay: 6,                                 /* day one: every order pays the same */
+    rate: 1.2,                              /* what a run of two minutes puts on every price, so that a day still earns what it did in three */
+    twice: 0.25,                            /* the last part of a run, half a minute: whatever is delivered now pays double, for everyone */
     easy: 0.5, steep: 1.25, big: 0.45,      /* later: what a door on a plain street pays of the price by distance, what the hardest one adds to it,
                                                and from where on an order counts as a hard one */
     look: 80,                               /* how far ahead an order shows its door */
     gone: 22, grace: 8,                     /* an order nobody takes leaves after this; a late one is called off after this */
-    junk: 0.36, full: 3, gold: 20, head: 2, /* how often an order is junk; deliveries of it that earn a gold one; what that pays;
+    junk: 0.36, full: 3, gold: 25, head: 2, /* how often an order is junk; deliveries of it that earn a gold one; what that pays;
                                                and the seconds it is yours alone to see, since you earned it */
-    limits: [34, 27, 21],                   /* the platform's delivery time, minute by minute, on day one */
-    tight: [1.1, 0.95, 0.82], base: 7, per: 3.2,    /* after that it goes by the way: base + per for each 60 px, and shorter by the minute */
-    nag: 0.16, nagPay: 1.7, nagBase: 3.2, nagPer: 1.9, fine: 10,    /* 催命鬼: how often, what they pay, how long they wait, and what a miss costs you */
-    bill: 20,                               /* a crash, from day two */
+    limits: [34, 27, 21],                   /* the platform's delivery time on day one, by thirds of the run */
+    tight: [1.1, 0.95, 0.82], base: 7, per: 3.2,    /* after that it goes by the way: base + per for each 60 px, and shorter with every third */
+    nag: 0.16, nagPay: 1.7, nagBase: 3.2, nagPer: 1.9, fine: 12,    /* 催命鬼: how often, what they pay, how long they wait, and what a miss costs you */
+    bill: 25,                               /* a crash, from day two */
     wave: 6, waveAt: 5,                     /* five drops in a run clear the avenues, for this long */
     crash: 0.9, safe: 1.6, reach: 5,
-    walk: 25, legs: 4,                      /* on foot, px/s; and what an order to a door on foot pays on top */
+    walk: 25, legs: 5,                      /* on foot, px/s; and what an order to a door on foot pays on top */
     note: 0.14,                             /* how often an order comes with a note that matters: a tip, or a slow kitchen */
     bus: 105, busLen: 26, busWarn: 1.3, busFirst: 9     /* a bus: its lane goes dark this long before it comes in sight */
   };
@@ -86,24 +88,24 @@
      and together with the room close to the third of the pay that riders say it is */
   CK.CUT = 0.06; CK.INSURE = 3; CK.BATTERY = 9; CK.RENTAL = 14;
   /* the deliveries prize: so many orders, so much. The money is a real ladder of one lunch, from 2023 (half of it is paid here, for
-     half the pay); the steps are set for how fast this bike is */
-  CK.LADDER = [[15, 21], [25, 59], [33, 87], [42, 126]];
+     half the pay); the steps are set for how many this bike brings in two minutes */
+  CK.LADDER = [[10, 21], [17, 59], [22, 87], [28, 126]];
   CK.ladder = function (done) { var i = 0; while (i < CK.LADDER.length && done >= CK.LADDER[i][0]) i++; return { won: i ? CK.LADDER[i - 1][1] : 0, at: i ? CK.LADDER[i - 1][0] : 0, next: CK.LADDER[i] || null }; };
   /* the evening's bill: what came in, what went out, line by line, and what is left of the day. `o`: day, wins, goal, own (the bike is yours) */
   CK.bill = function (R, won, o) {
     var y = CK.YEARS[CK.year(o.day)], s = R.sum, inn = [], out = [], total = 0;
     function row(list, id, n, k) { if (n > 0) { list.push({ id: id, n: n, k: k }); total += list === inn ? n : -n; } }
-    row(inn, "pay", s.pay, R.me.done); row(inn, "ladder", Math.round(CK.ladder(R.me.done).won * (y.bonus || 1) * 0.5), CK.ladder(R.me.done).at); row(inn, "tips", s.tips);
+    row(inn, "pay", s.pay - s.twice, R.me.done); row(inn, "twice", s.twice); row(inn, "ladder", Math.round(CK.ladder(R.me.done).won * (y.bonus || 1) * 0.5), CK.ladder(R.me.done).at); row(inn, "tips", s.tips);
     row(inn, "prize", won ? CK.prize(o.goal) : 0); row(inn, "fans", won ? 0 : CK.fans(o.goal));
     row(out, "cut", Math.round(s.pay * CK.CUT)); row(out, "late", s.late + s.fines, s.nLate + s.nFines); row(out, "doctor", R.bills);
     row(out, "bike", (o.own ? 0 : y.rental || CK.RENTAL) + CK.BATTERY); row(out, "insure", CK.INSURE); row(out, "room", CK.rent(o.day, o.wins));
     return { inn: inn, out: out, total: total };
   };
-  /* the account of all the days, for the end of the story: a day R and its bill go into `s`. A pixel of road is ten metres, which
+  /* the account of all the days, for the end of the story: a day R and its bill go into `s`. A pixel of road is fifteen metres, which
      makes a day of about 80 kilometres, as it is in life */
   CK.count = function (s, R, B) {
     function get(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i].n; return 0; }
-    s.orders += R.me.done; s.km += R.me.px / 100; s.crashes += R.me.crashes; s.doctor += R.bills; s.cut += get(B.out, "cut"); B.inn.forEach(function (r) { s.earned += r.n; });
+    s.orders += R.me.done; s.km += R.me.px * 0.015; s.crashes += R.me.crashes; s.doctor += R.bills; s.cut += get(B.out, "cut"); B.inn.forEach(function (r) { s.earned += r.n; });
   };
   /* `test`: what the cheats asked for, to try one thing without riding up to it: map, kind (the mood or the bus of the day), secs */
   CK.day = function (n, heat, test) {
@@ -169,7 +171,7 @@
     opt = opt || {};
     var day = CK.day(opt.day, opt.heat, opt.test), long = opt.test && opt.test.secs || T.time, gear = opt.gear || {};
     var G = opt.graph || CK.graph(CK[day.map]), M = G.map, rnd = rng(opt.seed == null ? 1 : opt.seed);
-    var R = { G: G, t: 0, left: long, over: false, events: [], orders: [], bus: null, busIn: T.busFirst, nextId: 1, wave: 0, next: null, rating: 0, gold: 0, day: day, guard: gear.guard || 0, chain: T.chain + (gear.mood ? 1.5 : 0), bills: 0, sum: { pay: 0, late: 0, fines: 0, tips: 0, nLate: 0, nFines: 0 }, notes: 0, spawnIn: 2.2, minute: 0 };
+    var R = { G: G, t: 0, left: long, over: false, events: [], orders: [], bus: null, busIn: T.busFirst, nextId: 1, wave: 0, next: null, rating: 0, gold: 0, day: day, guard: gear.guard || 0, chain: T.chain + (gear.mood ? 1.5 : 0), bills: 0, twice: false, sum: { pay: 0, twice: 0, late: 0, fines: 0, tips: 0, nLate: 0, nFines: 0 }, notes: 0, spawnIn: 2.2, third: 0 };
     function say(type, o) { o = o || {}; o.type = type; R.events.push(o); }
 
     /* ---- riders: always on a road, from one point toward the next ---- */
@@ -266,8 +268,8 @@
         if (!o.on || (o.gold && R.t - o.born < T.head)) return;
         var a = far(m, o.shop), b = far(me, o.shop), c = a;
         if (m.who === "fei" && a < b + 18 && b < 80) c -= 22;
-        if (day.price && m.who === "fei") c -= 5 * (o.pay - 5);                    /* he goes where the money is */
-        if (day.price && m.who === "xue") { if (o.junk || o.nag) return; c -= 3 * (o.pay - 5); }
+        if (day.price && m.who === "fei") c -= 5 * (o.pay / T.rate - 5);                    /* he goes where the money is */
+        if (day.price && m.who === "xue") { if (o.junk || o.nag) return; c -= 3 * (o.pay / T.rate - 5); }
         if (m.who === "zhou") {
           /* on the way, or close by; the rest he leaves to the young */
           var way = best ? a + between(o.shop, best) - far(m, best) : a;
@@ -307,18 +309,21 @@
     }
 
     /* ---- orders ---- */
+    function third() { return Math.min(2, Math.floor(R.t / (long / 3))); }
+    /* what an order pays if it is delivered now: the price on its sign, in the last half minute as before */
+    R.price = function (o) { return R.twice ? o.pay * 2 : o.pay; };
     function limit(o) {
-      var i = Math.min(2, Math.floor(R.t / 60)), d = between(o.shop, o.home) / 60;
+      var i = third(), d = between(o.shop, o.home) / 60;
       return !day.price ? T.limits[i] : o.nag ? T.nagBase + T.nagPer * d + (o.home.walk ? 1 : 0) : (T.base + T.per * d) * T.tight[i] * day.time * (o.slow ? 0.75 : 1);
     }
     /* money goes, but never below nothing */
     function lose(m, n) { n = Math.min(n, m.earn); m.earn -= n; return n; }
     function busy(p) { return R.orders.some(function (o) { return (o.on && o.shop === p) || (!o.on && o.home === p) || (o.on && o.home === p); }); }
     function add(shop, home, kind) {
-      var d = between(shop, home), hard = G.hard(shop, home), pay = !day.price ? T.pay : kind === "gold" ? T.gold : kind === "junk" ? 1 : Math.max(kind === "nag" ? 8 : 3, Math.round(d / 22 * (day.hard ? T.easy + rnd() * 0.35 + T.steep * hard : 0.7 + rnd() * 0.8) * day.price * (kind === "nag" ? T.nagPay : 1))) + (home.walk ? T.legs : 0);
+      var d = between(shop, home), hard = G.hard(shop, home), pay = !day.price ? T.pay : kind === "gold" ? T.gold : kind === "junk" ? 1 : Math.max(kind === "nag" ? 10 : 4, Math.round(d / 22 * T.rate * (day.hard ? T.easy + rnd() * 0.35 + T.steep * hard : 0.7 + rnd() * 0.8) * day.price * (kind === "nag" ? T.nagPay : 1))) + (home.walk ? T.legs : 0);
       if (day.hard && !kind || kind === "nag") pay = Math.min(pay, T.gold - 1);          /* nothing pays like gold */
       var tell = day.price && !kind && R.notes < 4 && rnd() < T.note ? (R.notes++, rnd() < 0.65 ? "tip" : "slow") : null;
-      var o = { tip: tell === "tip" ? 2 + Math.floor(rnd() * 4) : 0, slow: tell === "slow", pay: pay, junk: kind === "junk", gold: kind === "gold", nag: kind === "nag", hard: !!day.hard && hard >= T.big && kind !== "junk", id: R.nextId++, shop: shop, home: home, on: true, born: R.t, by: null, due: 0, limit: 0 };
+      var o = { tip: tell === "tip" ? 3 + Math.floor(rnd() * 4) : 0, slow: tell === "slow", pay: pay, junk: kind === "junk", gold: kind === "gold", nag: kind === "nag", hard: !!day.hard && hard >= T.big && kind !== "junk", id: R.nextId++, shop: shop, home: home, on: true, born: R.t, by: null, due: 0, limit: 0 };
       R.orders.push(o); say(o.gold ? "gold" : "order", { o: o }); return o;
     }
     function pick(list) { return list[Math.floor(rnd() * list.length)]; }
@@ -351,7 +356,7 @@
       add(s, h, kind); R.next = choose(); return true;
     }
     function between(p, q) { return Math.min(G.D[p.a][q.a] , G.D[p.a][q.b], G.D[p.b][q.a], G.D[p.b][q.b]) + p.len / 2 + q.len / 2; }
-    function wanted() { return (R.t < 60 ? 2 : 3) + (rivals.length > 1 && R.t > 30 ? 1 : 0) + (day.junk ? 1 : 0) + (day.more || 0) + R.gold; }
+    function wanted() { return (R.t < long / 3 ? 2 : 3) + (rivals.length > 1 && R.t > long / 6 ? 1 : 0) + (day.junk ? 1 : 0) + (day.more || 0) + R.gold; }
 
     function touch(m, size) {
       for (var i = R.orders.length - 1; i >= 0; i--) {
@@ -366,8 +371,8 @@
           m.bag.splice(m.bag.indexOf(o), 1); R.orders.splice(i, 1); m.done++;
           var late = R.t > o.due; if (late) m.late++;
           /* late, and the app keeps half; from 2026 it keeps its hands off the money and takes a point of your rating instead */
-          var pay = late && day.price && day.fine ? Math.floor(o.pay / 2) : o.pay, tip = late ? 0 : o.tip; m.earn += pay + tip;
-          if (m === me) { R.sum.pay += o.pay; R.sum.late += o.pay - pay; R.sum.tips += tip; if (late) R.sum.nLate++; if (late && !day.fine) R.rating = Math.max(0, R.rating - 1); }
+          var full = R.price(o), pay = late && day.price && day.fine ? Math.floor(full / 2) : full, tip = late ? 0 : o.tip; m.earn += pay + tip;
+          if (m === me) { R.sum.pay += full; R.sum.twice += full - o.pay; R.sum.late += full - pay; R.sum.tips += tip; if (late) R.sum.nLate++; if (late && !day.fine) R.rating = Math.max(0, R.rating - 1); }
           m.chain = !late && R.t - m.lastDrop <= (m === me ? R.chain : T.chain) ? m.chain + 1 : 1; m.lastDrop = R.t;
           m.best = Math.max(m.best, m.chain);
           if (m !== me) m.stop = m.habit.stop;               /* they get off at every door, you throw it from the bike */
@@ -447,6 +452,7 @@
     R.step = function (dt) {
       if (R.over) return;
       R.t += dt; R.left = Math.max(0, long - R.t);
+      if (!R.twice && R.left <= long * T.twice) { R.twice = true; say("twice"); }
       traffic(dt);
       if (me.full > 0) me.full -= dt;
       speed(me, dt, T.slow * kick, T.fast * kick); ride(me, dt, myWay); hit(me); touch(me, T.bag);
@@ -472,8 +478,7 @@
       var open = 0; R.orders.forEach(function (o) { if (o.on) open++; });
       R.spawnIn -= dt;
       if (R.spawnIn <= 0 && open < wanted()) R.spawnIn = spawn() ? (1.6 + rnd() * 1.2) / (1 + 0.25 * (rivals.length - 1)) : 0.3;
-      var minute = Math.floor(R.t / (long / 3));       /* a third of the run: a minute, but for the cheat */
-      if (minute !== R.minute && R.left > 0) { R.minute = minute; say("rush", { minute: minute }); }
+      if (third() !== R.third) { R.third = third(); say("rush", { third: R.third }); }
       if (R.left <= 0) { R.over = true; say("over"); }
     };
     return R;
