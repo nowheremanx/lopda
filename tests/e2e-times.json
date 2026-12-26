@@ -28,6 +28,7 @@
   "e2e-template-ai.test.mjs": 10,
   "e2e-terminal.test.mjs": 27,
   "e2e-tuner.test.mjs": 19,
+  "e2e-two-pies.test.mjs": 20,
   "e2e-werewolf.test.mjs": 22,
   "e2e-whack-a-mole.test.mjs": 9,
   "e2e-zhenyao-frame.test.mjs": 2
