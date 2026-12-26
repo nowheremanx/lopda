@@ -30,12 +30,12 @@ window.LOPDA_EVENTS = [
                 zh: "一句话说你想要什么。AI 写好，掌机上就能跑；想改，再说一句。" },
         facts: [
           { k: { en: "You need", zh: "要准备" },
-            v: { en: "Your phone, and a key for one AI line: DeepSeek, Kimi, Qwen, SiliconFlow or OpenRouter. Or any AI chat.",
-                 zh: "一台手机，一把 AI 线路的 key：DeepSeek、Kimi、通义千问、硅基流动或 OpenRouter，任选一家。或者任意 AI 聊天。" },
+            v: { en: "Your phone, and a key for one AI line: DeepSeek, Kimi, Qwen, SiliconFlow, OpenRouter, Anthropic or OpenAI, or an address of your own. Or any AI chat.",
+                 zh: "一台手机，一把 AI 线路的 key：DeepSeek、Kimi、通义千问、硅基流动、OpenRouter、Anthropic、OpenAI，或者自己填地址，任选一家。或者任意 AI 聊天。" },
             /* the handheld's own Settings, AI line, + Add line page (events/img/) */
             pic: { src: { en: "img/ai-lines-en.png", zh: "img/ai-lines-zh.png" },
-                   alt: { en: "The handheld's Add a line page: OpenRouter, DeepSeek, Kimi, Qwen and SiliconFlow, each with how you pay",
-                          zh: "掌机的「添加线路」页：OpenRouter、DeepSeek、Kimi、通义千问、硅基流动，每家写着怎么付款" } } },
+                   alt: { en: "The handheld's Add a line page: OpenRouter, DeepSeek, Kimi, Qwen, SiliconFlow, Anthropic, OpenAI and Custom, each with a line about it",
+                          zh: "掌机的「添加线路」页：OpenRouter、DeepSeek、Kimi、通义千问、硅基流动、Anthropic、OpenAI、自定义，每家一句说明" } } },
           { k: { en: "Who sees it", zh: "谁能看到" }, v: { en: "Only you", zh: "只有你自己" } },
           { k: { en: "It lives", zh: "放在哪" }, v: { en: "In Scripts, on this phone", zh: "这台手机的「脚本」里" } }
         ],
@@ -44,8 +44,8 @@ window.LOPDA_EVENTS = [
             p: { en: "Open it on your phone and add it to the Home Screen.",
                  zh: "在手机上打开，添加到主屏幕。" } },
           { h: { en: "Connect an AI line", zh: "接一条 AI 线路" },
-            p: { en: "Settings, AI line, + Add line: DeepSeek, Kimi, Qwen, SiliconFlow or OpenRouter, and paste your key. No key? Skip it: Copy AI prompt works with any AI chat.",
-                 zh: "设置 → AI 线路 → ＋ 添加线路：DeepSeek、Kimi、通义千问、硅基流动或 OpenRouter，粘贴 key。没有 key 也行：「复制 AI 提示词」，贴进任意 AI 聊天。" } },
+            p: { en: "Settings, AI line, + Add line: pick a provider and paste your key. No key? Skip it: Copy AI prompt works with any AI chat.",
+                 zh: "设置 → AI 线路 → ＋ 添加线路：选一家，粘贴 key。没有 key 也行：「复制 AI 提示词」，贴进任意 AI 聊天。" } },
           { h: { en: "One line, then Generate", zh: "一句话，按「生成」" },
             p: { en: "In Scripts, tap Have an AI write one: paste a card's one-liner below, or your own. Tap Generate and watch it write.",
                  zh: "进「脚本」，按「让 AI 写一个」：贴一张卡的一句话，或者写你自己的。按「生成」，看它一行一行写出来。" } },
