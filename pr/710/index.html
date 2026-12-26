@@ -7,11 +7,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Lo-PDA</title>
-<meta name="description" content="A four-tone handheld from 1986 that lives on your phone. Games, learning courses, music tools, a diary, Card Box and 30 small community apps. No accounts, works offline.">
+<meta name="description" content="Open a web page, get a handheld: four tones, a D-pad, games, learning courses, music tools, a diary, Card Box and 37 small community apps. No accounts, works offline.">
 <meta name="theme-color" content="#171815">
 <link rel="stylesheet" href="site/site.css">
 <meta property="og:title" content="Lo-PDA">
-<meta property="og:description" content="A handheld from 1986. It lives on your phone.">
+<meta property="og:description" content="Open a web page, get a handheld.">
 <meta property="og:image" content="https://nowheremanx.github.io/lopda/docs/images/readme-hero.png">
 <meta property="og:url" content="https://nowheremanx.github.io/lopda/">
 <meta name="twitter:card" content="summary_large_image">
@@ -39,6 +39,9 @@ a{color:inherit}
 .lcd{font-family:var(--f-lcd);letter-spacing:.08em;text-transform:uppercase}
 h1,h2{font-family:var(--f-display);font-weight:700;letter-spacing:-.035em;line-height:1.02;text-wrap:balance;margin:0}
 h1{font-size:clamp(46px,8.4vw,104px)}
+/* Chinese may break after any character: .p keeps a phrase together, and the size keeps the second one on one line */
+html[lang=zh] h1{font-size:clamp(46px,7vw,80px)}
+h1 .p{display:inline-block}
 h2{font-size:clamp(36px,5.6vw,68px)}
 h3{font:600 20px/1.25 var(--f-display);letter-spacing:-.01em;margin:0 0 6px}
 p{margin:0}
@@ -120,8 +123,8 @@ html[lang=zh] .dev.m{background-image:url(docs/images/zh/more.png)}
 .gal .cv:nth-child(2){transform:translateY(-14px)}
 .gal:hover .cv{transform:translateY(-6px)}.gal:hover .cv:nth-child(2){transform:translateY(-20px)}
 .cv.c0{background-image:url(gallery/media/lost-deck/en-1.png)}html[lang=zh] .cv.c0{background-image:url(gallery/media/lost-deck/zh-1.png)}
-.cv.c1{background-image:url(gallery/media/kana-cards/en-1.png)}html[lang=zh] .cv.c1{background-image:url(gallery/media/kana-cards/zh-1.png)}
-.cv.c2{background-image:url(gallery/media/luck-compass/en-1.png)}html[lang=zh] .cv.c2{background-image:url(gallery/media/luck-compass/zh-1.png)}
+.cv.c1{background-image:url(gallery/media/werewolf/en-1.png)}html[lang=zh] .cv.c1{background-image:url(gallery/media/werewolf/zh-1.png)}
+.cv.c2{background-image:url(gallery/media/kana-cards/en-1.png)}html[lang=zh] .cv.c2{background-image:url(gallery/media/kana-cards/zh-1.png)}
 @media (max-width:760px){.gal{grid-template-columns:1fr}.gal .covers{order:-1}}
 
 /* make an app */
@@ -148,7 +151,7 @@ footer .mark{font-family:var(--f-lcd);font-size:22px;color:var(--on-case);margin
 <header class="hero" id="top"><div class="wrap grid">
   <div class="copy">
     <div class="eyebrow lcd">Model LP-86 &middot; 4-tone LCD &middot; 1986</div>
-    <h1 data-i18n="hero.h">A handheld from 1986. It lives on your phone.</h1>
+    <h1 data-i18n="hero.h">Open a web page, get a handheld.</h1>
     <p class="lede" data-i18n="hero.p">Four shades of green and a D-pad. Games, learning courses, music tools, a diary, and Card Box for .apkg flashcard decks. No accounts, no ads. It works offline.</p>
     <div class="ctas">
       <a class="btn home" href="runtime/" data-i18n="cta.open">Open Lo-PDA</a>
@@ -177,16 +180,16 @@ footer .mark{font-family:var(--f-lcd);font-size:22px;color:var(--on-case);margin
 <section class="band" id="store"><div class="wrap">
   <div class="split">
     <div><div class="eyebrow lcd" data-i18n="st.e">The app store</div><h2 data-i18n="st.h">Small apps, made by people.</h2></div>
-    <p class="lede" data-i18n="st.p">Thirty-five community apps: games, learning courses, music tools and small utilities. Each runs in a sandbox with no internet; a game like Odd Word seats AI players by sending its text through the handheld to your own AI line.</p>
+    <p class="lede" data-i18n="st.p">Thirty-seven community apps: games, learning courses, music tools and small utilities. Each runs in a sandbox with no internet; Werewolf and Odd Word seat AI players by sending their text through the handheld to your own AI line.</p>
   </div>
   <div class="shelf">
     <figure><a href="gallery/?app=lost-deck"><div class="dev a i0" role="img" aria-label="LostDeck, a first-person shooter on a lost space station"></div></a></figure>
     <figure><a href="gallery/?app=fake-yu"><div class="dev a i1" role="img" aria-label="Fake Yu, a rhythm story"></div></a></figure>
-    <figure><div class="dev a i2" role="img" aria-label="Paper Tower, a small dungeon game"></div></figure>
+    <figure><a href="gallery/?app=zhenyao-tower"><div class="dev a i2" role="img" aria-label="Pagoda, a 3D adventure: two demons in the tower"></div></a></figure>
     <figure><div class="dev a i3" role="img" aria-label="The store's list of apps"></div></figure>
   </div>
   <div class="stats">
-    <div class="stat"><div class="n">35</div><div class="u" data-i18n="st.n1">apps in the store today</div></div>
+    <div class="stat"><div class="n">37</div><div class="u" data-i18n="st.n1">apps in the store today</div></div>
     <div class="stat"><div class="n">512 KB</div><div class="u" data-i18n="st.n2">the most an app may weigh</div></div>
     <div class="stat"><div class="n">0</div><div class="u" data-i18n="st.n3">network requests an app can make</div></div>
   </div>
@@ -224,9 +227,10 @@ footer .mark{font-family:var(--f-lcd);font-size:22px;color:var(--on-case);margin
       <h3 data-i18n="in.cam.h">Camera</h3><p data-i18n="in.cam.p">A roll of film and no preview. The viewfinder is four tones; the darkroom develops the roll once, in colour.</p></div>
     <div><h3 data-i18n="in.pad.h">Controllers</h3><p data-i18n="in.pad.p">Pair a Bluetooth gamepad, a Joy-Con or a page-turner remote and its keys become the handheld's buttons: play the games with real buttons, turn the reader's pages from across the room. Rebind any key in Settings.</p></div>
     <div><h3 data-i18n="in.cart.h">Cartridge</h3><p data-i18n="in.cart.p">A Game Boy player. Bring your own ROMs.</p></div>
-    <div><h3 data-i18n="in.scripts.h">Scripts</h3><p data-i18n="in.scripts.p">Ask an AI for a small program, paste it in, run it. Connect your own AI line in Settings (DeepSeek, Kimi, Qwen, SiliconFlow, OpenRouter, Anthropic, OpenAI or your own address) and it writes the program on the spot; Revise changes it with one more sentence, and keeps the old version. Tape4 can arrange with it too.</p></div>
+    <div><h3 data-i18n="in.scripts.h">Scripts</h3><p data-i18n="in.scripts.p">Ask an AI for a small program, paste it in, run it. Connect your own AI line in Settings (DeepSeek, Kimi, Qwen, SiliconFlow, OpenRouter, Anthropic, OpenAI or your own address) and it writes the program on the spot and tries it once for you; Revise changes it with one more sentence, and keeps the old version. Tape4 can write songs with it, and Notes can answer questions about your own notes.</p></div>
     <div><h3 data-i18n="in.backup.h">Backup</h3><p data-i18n="in.backup.p">The whole handheld in one zip file. Restore it on a new phone.</p></div>
     <div><h3 data-i18n="in.cardbox.h">Card Box</h3><p data-i18n="in.cardbox.p">Import .apkg flashcard decks and review them on a five-step schedule. A sample deck is included.</p></div>
+    <div><h3 data-i18n="in.theater.h">Theater</h3><p data-i18n="in.theater.p">Interactive stories written in Ink, played on a four-tone stage or read like a book. Import your own; two samples are included.</p></div>
     <div><h3 data-i18n="in.terminal.h">Terminal</h3><p data-i18n="in.terminal.p">Experimental, in Developer Mode.</p></div>
   </div>
 </div></section>
@@ -257,7 +261,7 @@ PAD.music.play({ bpm: 120,
 <section class="band" id="install"><div class="wrap">
   <div class="split">
     <div><div class="eyebrow lcd" data-i18n="d.e">Your data</div><h2 data-i18n="d.h">It stays on your phone.</h2></div>
-    <p class="lede" data-i18n="d.p">There is no account to make and nothing to sign in to. Notes, photos and saves live in the phone's own storage.</p>
+    <p class="lede" data-i18n="d.p">There is no account to make and nothing to sign in to. Notes, photos and saves live in the phone's own storage. Only if you connect your own AI line does anything go to it, and only what you ask it about.</p>
   </div>
   <div class="three">
     <div><h3 data-i18n="d.off.h">Works offline</h3><p data-i18n="d.off.p">Open it once and it keeps working on a plane or in the hills.</p></div>
@@ -278,9 +282,9 @@ PAD.music.play({ bpm: 120,
 
 <script>
 (function () {
-  // Chinese text, keyed like the data-i18n attributes. Values may hold <b> (the captions).
+  // Chinese text, keyed like the data-i18n attributes. Values may hold <b> (the captions) and <span class="p"> (a phrase that stays on one line).
   var ZH = {
-    "hero.h": "一台 1986 年的掌机，住在你的手机里。",
+    "hero.h": "打开网页，<span class=\"p\"><span class=\"p\">就是一台</span><span class=\"p\">掌机。</span></span>",
     "hero.p": "四种绿色，一个十字键。游戏、学习课程、音乐工具、日记，还有能导入 .apkg 闪卡卡组的卡片盒。不用注册，没有广告，离线也能用。",
     "cta.open": "打开 Lo-PDA", "cta.install": "添加到主屏幕", "hero.fine": "免费，开源，为手机而做。",
     "tones.e": "屏幕", "tones.h": "四种色调，就是全部。",
@@ -295,19 +299,20 @@ PAD.music.play({ bpm: 120,
     "in.cam.h": "相机", "in.cam.p": "一卷胶卷，不能预览。取景器只有四种颜色；拍完一卷，冲洗店冲一次，彩色的。",
     "in.pad.h": "手柄和遥控器", "in.pad.p": "连上蓝牙手柄、Joy-Con 或翻页遥控器，它的键就是掌机的键：用真按键打游戏，隔着屋子给阅读器翻页。每个键都能在设置里重新绑定。",
     "in.cart.h": "卡带机", "in.cart.p": "Game Boy 模拟器，卡带自备。",
-    "in.scripts.h": "脚本", "in.scripts.p": "让 AI 写个小程序，粘贴进来，就能运行。在设置里接一条自己的 AI 线路（DeepSeek、Kimi、通义千问、硅基流动、OpenRouter、Anthropic、OpenAI 或自己填的地址），它就当场写好；「改一改」再说一句就能改，旧版本先存好。四轨机也能和它一起编曲。",
+    "in.scripts.h": "脚本", "in.scripts.p": "让 AI 写个小程序，粘贴进来，就能运行。在设置里接一条自己的 AI 线路（DeepSeek、Kimi、通义千问、硅基流动、OpenRouter、Anthropic、OpenAI 或自己填的地址），它就当场写好，先替你试跑一次；「改一改」再说一句就能改，旧版本先存好。四轨机能和它一起写歌，记事本能用它回答关于你笔记的问题。",
     "in.backup.h": "备份", "in.backup.p": "整台掌机打包成一个 zip，换手机也能恢复。",
     "in.cardbox.h": "卡片盒", "in.cardbox.p": "导入 .apkg 闪卡卡组，按五格节奏复习。内置一套示例卡组。",
+    "in.theater.h": "剧场", "in.theater.p": "用 Ink 写的互动故事，带图的在四色舞台上演，只有文字的像书一样读。可以导入自己的，自带两个示例。",
     "in.terminal.h": "终端", "in.terminal.p": "实验中，仅在开发者模式下显示。",
     "st.e": "应用商店", "st.h": "小小的应用，由人来做。",
-    "st.p": "商店里有 35 款社区应用：游戏、学习课程、音乐工具和小工具，都在不能联网的沙盒里运行；像谁是卧底这样的游戏，靠掌机把文字转给你自己的 AI 线路，请来一桌 AI 玩家。",
+    "st.p": "商店里有 37 款社区应用：游戏、学习课程、音乐工具和小工具，都在不能联网的沙盒里运行；狼人杀和谁是卧底靠掌机把文字转给你自己的 AI 线路，请来一桌 AI 玩家。",
     "st.n1": "个应用已上架", "st.n2": "一个应用的体积上限", "st.n3": "个应用能发出的网络请求", "st.g.e": "精选", "st.g.h": "商店里最好的几个，先看它们动起来。",
     "st.g.p": "每个应用一张封面、一段实机画面，装之前就知道它长什么样。点一下，在手机上打开。", "st.g.b": "看看精选应用",
     "mk.e": "做个 app", "mk.h": "一个 HTML 文件，你的 AI 就能写。",
     "mk.p": "规范很短，1.0 已冻结。把提示词交给你的 AI 助手，在开发台里试，再提一个 pull request。",
     "mk.spec": "阅读规范", "mk.prompt": "AI 提示词", "mk.events": "挑战卡",
     "d.e": "你的数据", "d.h": "数据只留在你的手机上。",
-    "d.p": "不用注册，也没有要登录的地方。笔记、照片和存档都存在手机自己的存储里。",
+    "d.p": "不用注册，也没有要登录的地方。笔记、照片和存档都存在手机自己的存储里。只有你自己接了 AI 线路，才会把你要问的内容发给它。",
     "d.off.h": "离线可用", "d.off.p": "打开一次，之后在飞机上、山里都能用。",
     "d.home.h": "添加到主屏幕", "d.home.p": "在 iPhone 上用 Safari 打开 Lo-PDA，点分享，再点「添加到主屏幕」。它会全屏运行，像一个 app。",
     "d.mit.h": "MIT 许可", "d.mit.p": "全部开源。读它，fork 它，从里面学。",
