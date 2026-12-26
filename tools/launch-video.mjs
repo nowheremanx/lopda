@@ -1,6 +1,6 @@
 // The launch video's clips: drives the runtime in Chromium at a phone's size and records each scene as frames.
 // Needs Playwright (as tools/readme-shots.mjs) and ffmpeg on the PATH. Its work files stay out of the repo. This was the
-// first 34 s launch film; the landing page now shows the two promo films in docs/video/ (intro-<lang>, first-app-<lang>).
+// first 34 s launch film; the two promo films after it are in docs/video/ (intro-<lang>, first-app-<lang>), shown on no page now.
 //
 //   node tools/launch-video.mjs record <outDir> [--lang=en|zh] [--only=boot,camera,...]
 //   node tools/launch-video.mjs edit <outDir> [--lang=en|zh] [--maze=<phone clip>]
@@ -15,6 +15,7 @@
 //
 // Scenes for the promo films, recorded only when named in --only (the edit for those films lives outside the repo):
 //   home-cam, notes2, calendar2   home into the camera and one shot; today's diary with 那年今日; diary corners
+//   theater                       Theater: the sample story from its case, its first lines
 //   cardbox                       Card Box: the sample deck from an empty shelf, three cards turned and answered
 //   tuner                         the tuner's dial swept by a finger and stepped back (silent stand-in streams)
 //   pet-act                       the pet's Run pack;  ai-add  the AI lines' provider list (refuses if any line is stored)
@@ -332,6 +333,23 @@ async function record() {
       await key(q, "x"); await q.waitForTimeout(500);             /* the round starts */
       for (let i = 0; i < 9; i++) { await q.keyboard.down("x"); await q.waitForTimeout(i % 3 ? 120 : 260); await q.keyboard.up("x"); await q.waitForTimeout(520); }
       await q.waitForTimeout(800);
+    });
+    await q.close();
+  }
+  /* ---- the theater: the sample story (Rain Station) taken from its case on the empty shelf, then its first minutes,
+     a line at a time. Recorded only when named (--only=theater); the gallery's built-ins use it. ---- */
+  if (ONLY.includes("theater")) {
+    const q = await newPage("?debug"); await ready(q);
+    const press = async (b, ms) => { await q.evaluate((x) => { LOPDA_DEBUG.setButton(x, true); LOPDA_DEBUG.setButton(x, false); }, b); await q.waitForTimeout(ms); };
+    await q.evaluate(() => LP.builtins.find((x) => x.id === "theater").open());
+    await q.waitForFunction(() => LOPDA_DEBUG.theater && LOPDA_DEBUG.theater.B.loaded);
+    await press("a", 200); await press("down", 600); await press("a", 200);
+    await q.waitForFunction(() => { const b = LOPDA_DEBUG.theater.B; return !b.busy && b.page === "story"; }, null, { timeout: 60000 });
+    await q.waitForTimeout(1200);
+    await film(q, "theater", async () => {
+      await q.waitForTimeout(1200);
+      await press("a", 2600);
+      for (let i = 0; i < 14; i++) await press("a", 1300);
     });
     await q.close();
   }

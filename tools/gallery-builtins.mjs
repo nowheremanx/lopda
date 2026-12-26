@@ -1,8 +1,8 @@
 // The gallery's built-ins: their short films and covers, cut out of the clips tools/launch-video.mjs records, and their
 // home-screen icons. Needs ffmpeg on the PATH, and Playwright for the icons.
 //
-//   node tools/launch-video.mjs record <work> --lang=en --only=camera,pet,studio,reader,tuner,cardbox
-//   node tools/launch-video.mjs record <work> --lang=zh --only=camera,pet,studio,reader,tuner,cardbox
+//   node tools/launch-video.mjs record <work> --lang=en --only=camera,pet,studio,reader,tuner,cardbox,theater
+//   node tools/launch-video.mjs record <work> --lang=zh --only=camera,pet,studio,reader,tuner,cardbox,theater
 //   node tools/gallery-builtins.mjs <work> [--only=<id>,<id>]
 //
 // For each entry of LOPDA_GALLERY_BUILTINS in gallery/gallery.js: the part [from, from + len] of

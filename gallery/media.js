@@ -28,6 +28,7 @@ window.LOPDA_GALLERY_MEDIA = {
   "shanjiao-diner": {"en":{"stills":1},"zh":{"stills":1}},
   "sisyphus": {"en":{"stills":1},"zh":{"stills":1}},
   "string-tuner": {"zh":{"stills":1},"en":{"stills":1}},
+  "werewolf": {"en":{"stills":1},"zh":{"stills":1}},
   "whack-a-mole": {"zh":{"stills":1},"en":{"stills":1}},
   "zhenyao-tower": {"en":{"stills":1},"zh":{"stills":1}}
 };
