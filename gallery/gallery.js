@@ -129,6 +129,8 @@ var KC_SKIP = function (f, sec) { return "P.start-=(P.end*" + f + "+(" + sec + "
    for the English film the lines on screen are put into English (WW_EN, a translation by event: t the speech, m the
    thoughts by seat), the moves and votes stay as they were. */
 var WW_NEXT = function (n) { return "for(var i=0;i<" + n + ";i++)document.querySelector('[data-v=\"rp-next\"]').click()"; };
+/* 想法 开 / 关, the key above the seats */
+var WW_THINK = "document.getElementById('thinkBtn').click()";
 var WW_EN = {
   names: ["Otto", "Hana", "Cleo", "Nia", "Bo", "Jun", "Ash", "Moe", "Dov", "Kit", "Lux", "Gus"],
   at: {
@@ -167,9 +169,12 @@ window.LOPDA_GALLERY = [
       ai: true,
       setup: [["wait", 2400], ["cover"], ["eval", WW_FILM], ["tap", 0.83, 0.713], ["wait", 500], ["tap", 0.83, 0.713], ["wait", 500], ["tap", 0.5, 0.713], ["wait", 700],
         ["tapIn", "[data-v=\"show1\"]", 0.5, 0.5], ["wait", 500], ["eval", "document.querySelector('[data-v=\"rp-pause\"]').click()"], ["wait", 200], ["eval", WW_NEXT(35)], ["wait", 1200]],
-      clip: [["wait", 700], ["eval", WW_NEXT(1)], ["wait", 2600], ["eval", WW_NEXT(1)], ["wait", 2800], ["eval", WW_NEXT(1)], ["wait", 1600],
-        ["eval", WW_NEXT(1)], ["wait", 380], ["eval", WW_NEXT(1)], ["wait", 380], ["eval", WW_NEXT(1)], ["wait", 380], ["eval", WW_NEXT(1)], ["wait", 380], ["eval", WW_NEXT(1)], ["wait", 380],
-        ["eval", WW_NEXT(1)], ["wait", 380], ["eval", WW_NEXT(1)], ["wait", 5200], ["still"], ["eval", WW_NEXT(1)], ["wait", 2800], ["eval", WW_NEXT(1)], ["wait", 1000], ["eval", WW_NEXT(1)], ["wait", 2800]]
+      /* the night with every thought shown; the morning's talk without; then the claim, and a moment later what its speaker
+         thinks; the vote, and the villager's last words */
+      clip: [["wait", 700], ["eval", WW_NEXT(1)], ["wait", 2600], ["eval", WW_NEXT(1)], ["wait", 2800], ["eval", WW_NEXT(1)], ["wait", 1600], ["eval", WW_THINK],
+        ["eval", WW_NEXT(1)], ["wait", 450], ["eval", WW_NEXT(1)], ["wait", 450], ["eval", WW_NEXT(1)], ["wait", 450], ["eval", WW_NEXT(1)], ["wait", 450], ["eval", WW_NEXT(1)], ["wait", 450],
+        ["eval", WW_NEXT(1)], ["wait", 450], ["eval", WW_NEXT(1)], ["wait", 2800], ["eval", WW_THINK], ["wait", 4200], ["still"], ["eval", WW_THINK],
+        ["eval", WW_NEXT(1)], ["wait", 1600], ["eval", WW_NEXT(1)], ["wait", 900], ["eval", WW_NEXT(1)], ["wait", 2800]]
     }
   },
   {
@@ -746,6 +751,15 @@ window.LOPDA_GALLERY_BUILTINS = [
       zh: "看 TXT 和 EPUB，可以用自己的字体，有墨水屏式的全屏刷新。按住一个词就在内置英汉词典里查，也能把一段摘抄进记事本。自带两本公版书。"
     },
     clip: "reader", from: 0, len: 4.7, cover: 3.5
+  },
+  {
+    id: "theater", name: { en: "Theater", zh: "剧场" }, src: "runtime/apps/theater.js",
+    title: { en: "Interactive stories on a four-tone stage", zh: "四色舞台上的互动故事" },
+    note: {
+      en: "Plays stories written in Ink. A story with pictures gets a stage; one of words alone reads like a book, page by page. Import .ink, compiled .json or a .zip with its pictures and sounds. It keeps your place as you go, with nine more saves. Two samples come with it: Rain Station, and inkle's The Intercept.",
+      zh: "演用 Ink 写的故事。带图的上舞台，只有文字的像书一样一页页读。可以导入 .ink、编译好的 .json，或者连图片声音一起打包的 .zip。看到哪里自动记着，另外还有九个存档。自带两个示例：《雨站》，和 inkle 的《截获》。"
+    },
+    clip: "theater", from: 3.4, len: 11, cover: 11
   },
   {
     id: "tuner", name: { en: "Tuner", zh: "收音机" }, src: "runtime/apps/tuner.js",

@@ -403,7 +403,7 @@ const PAPER = "#e9ebdf", INK = "#1f2a14";
 const HERO_COVERS = ["werewolf", "lost-deck", "fake-yu", "kana-cards", "luck-compass", "clockwork", "string-tuner", "zhenyao-tower"];
 const BUILTINS = ["notes", "calendar", "dict", "reader", "pet", "studio"];
 /* [app, second of its gallery film]: a werewolf claims to be the seer, a fight, kana matched by finger, the needle on a string */
-const PLAYING = [["werewolf", 14], ["lost-deck", 1.2], ["kana-cards", 1.8], ["string-tuner", 1.8]];
+const PLAYING = [["werewolf", 15], ["lost-deck", 1.2], ["kana-cards", 1.8], ["string-tuner", 1.8]];
 const galleryPng = (id, lang) => join(ROOT, "gallery/media", id, lang + "-1.png");
 /* draw: [{png (base64), sx, sy, sw, sh (source; null for all), x, y, w, h (where), bezel}] on a w x h paper */
 const compose = (w, h, draw) => p.evaluate(async ([w, h, draw, PAPER, INK]) => {

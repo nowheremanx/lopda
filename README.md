@@ -1,6 +1,6 @@
 # Lo-PDA
 
-A four-tone handheld from a 1986 that never was. It lives in your phone's browser.
+Lo-PDA is a small-app platform in your phone's browser: a four-tone screen, a D-pad, and 37 games and tools, each a single HTML file.
 
 **[中文介绍 / 中文截图 →](README.zh.md)**
 
@@ -8,13 +8,13 @@ A four-tone handheld from a 1986 that never was. It lives in your phone's browse
 
 **Gallery:** [the best store apps, a cover and a short film each](https://nowheremanx.github.io/lopda/gallery/)
 
-![Lo-PDA on its home screen, playing a short tour (the home screen, Fake Yu, Tape4, a roll developed in colour, the pet), beside the title screens of eight store apps: LostDeck, Fake Yu, Kana, Oracle, Mole Bop, Tune Up, Pagoda and DailyBox](docs/images/readme-hero.gif)
+![Lo-PDA on its home screen, playing a short tour (the home screen, Fake Yu, Tape4, a roll developed in colour, the pet), beside the title screens of eight store apps: Werewolf, LostDeck, Fake Yu, Kana, Oracle, Cogfall, Tune Up and Pagoda](docs/images/readme-hero.gif)
 
 - **Open a link, add it to the home screen, done.** No install, no account, no ads, no tracking. It works offline and
   keeps everything on the phone.
-- **A handheld's worth of programs.** 35 small store apps (games, language courses, music tools, a short story, and Odd Word at a table of AI players) and the
-  built-ins: a four-track tape machine, a diary, a calendar, a dictionary, a book reader, flashcards, a pet, internet radio,
-  a film camera and a darkroom. Pair a Bluetooth controller and its buttons become the handheld's.
+- **A handheld's worth of programs.** 37 small store apps (games, language courses, music tools, a short story, and Werewolf and Odd Word at a table of AI players)
+  and the built-ins: a four-track tape machine, a diary, a calendar, a dictionary, a book reader, a story theater, flashcards, a pet,
+  internet radio, a film camera and a darkroom. Pair a Bluetooth controller and its buttons become the handheld's.
 - **An app is one HTML file.** Up to 512 KB, sandboxed with no network, talking to the handheld through a small `PAD`
   object. The spec is frozen at 1.0, the docs are written so a coding agent can follow them, and on the phone itself
   Scripts lets your own AI write a program from one sentence.
@@ -29,13 +29,14 @@ preview, chip music, saves of 1 MB. Every change to it should take a decision aw
 
 | Built-in | 内置 | What it does |
 |---|---|---|
-| Notes | 记事本 | Opens on today's diary, with "on this day" from earlier years. Tags from `#words`, search, pins, a trash kept 30 days, a zip of Markdown files out and back in. |
+| Notes | 记事本 | Opens on today's diary, with "on this day" from earlier years. Tags from `#words`, search, pins, a trash kept 30 days, a zip of Markdown files out and back in. Ask, at the foot of the list, answers questions about your own notes on your own AI line, with your words from that day behind each point. |
 | Calendar | 万年历 | 1900–2100. In English it shows US holidays, worked out offline, with the federal days off marked; in Chinese, the lunar calendar, solar terms, China's public holidays and days off. Your own anniversaries; days with a diary get a folded corner. |
 | Dictionary | 词典 | English–Chinese, built in and offline (abridged ECDICT). Import StarDict dictionaries; a word book for review; A says the word aloud. |
 | Card Box | 卡片盒 | Flashcards in a five-compartment Leitner box. Import .apkg decks; pictures in four tones, sounds on the card; two answers, Forgot and Knew it, at most 20 new cards a day. Hold a word on a card to look it up. An empty shelf offers a sample deck; the same [sample .apkg](https://nowheremanx.github.io/lopda/runtime/samples/cardbox-sample.apkg) is here to try importing. |
 | Reader | 阅读器 | TXT and EPUB books, your own fonts, an e-ink style full refresh. Select text to look it up or quote it into Notes. Two public-domain books included. |
+| Theater | 剧场 | Plays interactive stories written in [Ink](https://www.inklestudios.com/ink/): a four-tone stage when the story has pictures, pages like a book when it is words alone. Import .ink, compiled .json or a .zip with pictures and sounds; it saves as you go. Two sample stories included. |
 | Pet | 宠物 | A small creature that hatches once, gets a name for life and lives in a room on the screen. It eats, plays, sleeps at night, grows up, and some days comes home with a souvenir for its shelf. It never dies. |
-| Tape4 | 四轨机 | A four-track tape machine: drums, bass, chords and melody, 64 patterns chained into a song, swing and tape colour, a mixer, a tape library with a demo tune, WAV export. |
+| Tape4 | 四轨机 | A four-track tape machine: drums, bass, chords and melody, 64 patterns chained into a song, triplets, swing and tape colour, a mixer, a tape library with a demo tune, WAV export. On your own AI line it writes a song with you or changes the one you have, and you listen before you keep it. |
 | Camera | 点阵相机 | Live dithered viewfinder, rolls of film, seven stocks, every lens on the phone. |
 | Darkroom | 冲洗店 | The film box: develop, view in colour, print, export and import negatives. |
 | Cartridge | 卡带机 | Plays black-and-white Game Boy files you supply. Bring your own ROMs; no games are included. Saves can be exported and imported. |
@@ -43,21 +44,21 @@ preview, chip music, saves of 1 MB. Every change to it should take a decision aw
 | Radio | 电波台 | Experimental. Two handhelds talk over sound, like a 1986 modem: both press Link, then send short text and 16 × 16 pictures. Slow on purpose. |
 | Terminal | 终端 | Experimental, in Developer Mode. |
 | Store | 应用商店 | Install, update and run community apps, by category, with search. |
-| Scripts | 脚本 | Your own small HTML/JS programs: one line to an AI line and it writes the program (or copy the prompt into any AI chat and paste the code back), then run it in the sandbox. Revise changes it with one more sentence; the old code is kept first, ten versions per script, and Undo takes you back. |
+| Scripts | 脚本 | Your own small HTML/JS programs: one line to an AI line and it writes the program (or copy the prompt into any AI chat and paste the code back), then run it in the sandbox. New code is tried once before you get it, and repaired once if it breaks. Revise changes it with one more sentence; the old code is kept first, ten versions per script, and Undo takes you back. |
 | Settings | 设置 | Sound, volume, language (中文 / English), app permissions and saves, whole-device backup and restore (imported files are optional), AI lines, controller keys, updates. |
 
 **Controllers.** A Bluetooth controller (Joy-Con, Pro Controller, Xbox, PlayStation), a page turner or a keyboard paired to the phone presses the same keys as the chin buttons, in the built-ins and in store games that use the chin buttons: play with real buttons, or turn the reader's pages with a remote from across the room. Settings → Controller lets you choose which button is which.
 
 ## The app store
 
-![Four store apps in use: a fight in LostDeck, kana pairs matched in Kana, Tune Up on an in-tune low E, and the day's almanac in Oracle](docs/images/readme-apps.png)
+![Four store apps in use: a werewolf claiming to be the seer in Werewolf, a fight in LostDeck, kana pairs matched in Kana, and Tune Up on an in-tune low E](docs/images/readme-apps.png)
 
-Thirty-five apps today, all open source and made for Lo-PDA. Names below match the store:
+Thirty-seven apps today, all open source and made for Lo-PDA. Names below match the store:
 
 | Kind | Apps |
 |---|---|
 | Tools | Calc (business calculator), Paint (four-tone pixel canvas), Tune Up (instrument tuner), Oracle (almanac, fortune slip and compass), VecDream (hand-made 3D renderer) |
-| Games | Odd Word (who's the undercover, at a table of AI players on your own AI line), NightMkt (a night market: stalls, a train, a backyard, fireworks), MidLife (a middle-age hobby simulator), GOLD DIG (hook-and-haul mine), LostDeck (first-person maze shooter), Mole Bop, Pagoda (3D prologue), Foothill (mountain diner), Fake Yu (rhythm story), Paper (tower climb), Cogfall (clocktower tower defense), Sisyphus, DailyBox, Klotski, SnapTile (photo puzzle), Gomoku, Crossing (word crossword), Marble (tilt maze) |
+| Games | Werewolf (6, 9 or 12 seats, you and a table of AI players on your own AI line; two real games to watch without one), Odd Word (who's the undercover, with AI players), NightMkt (a night market: stalls, a train, a backyard, fireworks), MidLife (a middle-age hobby simulator), Courier (a delivery race, beta), GOLD DIG (hook-and-haul mine), LostDeck (first-person maze shooter), Mole Bop, Pagoda (3D prologue), Foothill (mountain diner), Fake Yu (rhythm story), Paper (tower climb), Cogfall (clocktower tower defense), Sisyphus, DailyBox, Klotski, SnapTile (photo puzzle), Gomoku, Crossing (word crossword), Marble (tilt maze) |
 | Learning | Kana (hiragana and katakana), EN Trip (English), CN Trip (Chinese), JP Trip (Japanese, trial 0.1.0), FR Trip (French, trial 0.1.0), Strum (guitar lessons), Algo See (algorithms and data structures), Gold Ear (ear training: chords, intervals, scale degrees) |
 | Music | Chords (guitar chord dictionary), BeatGrid (metronome) |
 | Reading | Rain Stn (short visual novel) |
@@ -91,7 +92,7 @@ and no storage of its own, and talks to the handheld through a small `PAD` objec
 | | What an app can use |
 |---|---|
 | Always | The buttons, 1 MB of saved data, named sounds, chip music in MML, custom sound effects, ambience (rain, waves, fire…), the language, `PAD.say` to speak a line, `PAD.dict` (words and meanings from the built-in English dictionary) |
-| With a permission | `files` (export and import one file), `motion` (tilt and shake), `mic` (loudness and pitch, never the recording), `notes` (write into Notes), `camera` (one four-tone photo through the handheld's own viewfinder), `wordbook` (the player's own word book), and the experimental `link` (messages to the same app on another handheld, over sound; Gomoku's match is the example) and `ai` (text to the player's own AI line and back, within the player's budget; the app never sees the key) |
+| With a permission | `files` (export and import one file), `motion` (tilt and shake), `mic` (loudness and pitch, never the recording), `notes` (write into Notes), `camera` (one four-tone photo through the handheld's own viewfinder), `wordbook` (the player's own word book), and the experimental `link` (messages to the same app on another handheld, over sound; Gomoku's match is the example) and `ai` (text, or a picture for a model that can see, to the player's own AI line and text back, within the player's budget; the app never sees the key) |
 
 Every permission is asked by the handheld itself, not by the app, and the player can say no; apps must still work
 with the keys. The full rules are in [`SPEC.md`](SPEC.md) (spec `lopda/1`, frozen as 1.0: everything in it except `link` and `ai` will
@@ -137,10 +138,12 @@ its Find page sends the words you search for to the radio-browser.info directory
 when it is missing (the tables up to now ship with the app). And if you add your own key in Settings → AI line (off
 until you do; DeepSeek, Kimi, Qwen, SiliconFlow, OpenRouter, Anthropic, OpenAI,
 or an OpenAI-compatible address of your own, which can be Ollama or LM Studio on your computer with no key; each key goes only to its own service), Scripts
-can write and revise a program for you, Tape4 can edit a tape with you, the pet can bring home a souvenir it made up, and
-store apps that ask for AI (Odd Word's table of AI players) can send text down your line. Each request carries only what it needs (the script you asked for, the tape being edited, the
-pet's mood and the season, a game's own lines), never your notes or photos, and the key is not in the backup. Apps cannot reach
-the network themselves: an app's AI text goes through the handheld, which never shows it the key, counts every call and
+can write and revise a program for you, Tape4 can write and edit a tape with you, the pet can bring home a souvenir it made up, Notes can
+answer questions about your own notes, and store apps that ask for AI (the AI players in Werewolf and Odd Word) can use your line. Each
+request carries only what it needs (the script you asked for, the tape being edited, the pet's mood and the season, a game's own lines).
+Your notes go out only when you use Ask: those from the days you pick, and more days if the question needs them. Quotes, notes written by apps and notes tagged
+`#private` stay out. An app's first request that carries a picture shows it to you first. The key is not in the backup. Apps cannot reach
+the network themselves: what an app asks the AI goes through the handheld, which never shows it the key, counts every call and
 holds each app to the budget you set in Settings → AI line → Usage and budgets.
 
 Imported dictionaries and other re-importable files have their own store. Whole-device backups can include them in
