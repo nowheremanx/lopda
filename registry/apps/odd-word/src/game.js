@@ -23,7 +23,7 @@
      call each, and twice the rule bot spoke for a seat. */
   function roomy(max) { return Math.round(max * 1.6); }
   var N_SEATS = 6, MAX_ROUNDS = 8;
-  var VERSION = "0.18.0"; /* the manifest's, for the export: which prompts a sent-in game was played on */
+  var VERSION = "0.19.0"; /* the manifest's, for the export: which prompts a sent-in game was played on */
   var S = null, running = false, live = null, aiState = "none", saved = null;
   var lines = [], setup = null, setMode = "watch", bench = OW_BENCH.empty(), pick = -1;
   var $ = function (id) { return document.getElementById(id); };
@@ -1079,6 +1079,7 @@
     });
     var word = god ? S.phase === "over" ? T.overTag : fmt(T.godView, { k: oddAlive() }) : fmt(T.yourWord, { w: wordOf(human()) });
     $("tag").textContent = (S.mode === "demo" ? T.demoTag : fmt(T.roundOf, { n: S.round, m: MAX_ROUNDS })) + " · " + word;
+    menuRows(); /* out of the game, or the game over: it can be exported now */
   }
   function drawLog() {
     var box = $("log"), was = box.scrollTop, all = showWhy();
@@ -1437,6 +1438,21 @@
   function screen(id) {
     ["menu", "setup", "table", "stats", "linesPage", "rulesPage"].forEach(function (s) { $(s).hidden = s !== id; });
     if (id !== "menu" && cover) { cover.destroy(); cover = null; }
+    menuRows();
+  }
+  /* the table's 菜单 key lies in the runtime's ⋯ menu (PAD.menu, runtime 1.22.20; the owner, 2026-12-26), and the rules in its
+     说明: the bar over the seats is a line of text instead of a row of keys. An older runtime keeps the key. The ◂ opens the
+     app's own sheet either way. */
+  var MENU = typeof PAD.menu === "function", rowsNow = "[]";
+  function menuRows() {
+    if (!MENU) return;
+    var rows = [];
+    if (S && !$("table").hidden) {
+      if (canExport()) rows.push({ id: "export", text: T.exportShort });
+      rows.push({ id: "home", text: T.homeOver });
+    }
+    var s = JSON.stringify(rows);
+    if (s !== rowsNow) { rowsNow = s; PAD.menu(rows); }
   }
   function showMenu() { screen("menu"); refresh(); }
   /* play and watch open the setup first: each AI seat's card and line, remembered for next time */
@@ -1534,8 +1550,12 @@
     var t = !S ? null : free() ? T.guardShow : S.phase !== "over" ? T.guard : S.kept ? T.guardKept : T.guardEnd;
     if (t !== held) { held = t; PAD.guard(t); }
   }
-  /* the menu over the table: resume, the rules, the export, the main menu; the game goes on underneath */
-  function openSheet() {
+  /* 说明 in the runtime's menu: the rules, over the table or on their page */
+  function openHelp() {
+    if (!$("table").hidden) openSheet(true); else if ($("rulesPage").hidden) screen("rulesPage");
+  }
+  /* the menu over the table: resume, the rules, the export, the main menu; the game goes on underneath. help: the rules alone */
+  function openSheet(help) {
     if (!S) return;
     var box = $("sheetBtns"); box.textContent = ""; $("sheetRules").hidden = true;
     var over = S.phase === "over";
@@ -1545,6 +1565,10 @@
       b.addEventListener("click", fn); box.appendChild(b); return b;
     }
     item(T.resumeGame, closeSheet, true);
+    if (help === true) {
+      $("sheetTitle").textContent = T.rules; $("sheetRules").textContent = T.rulesText; $("sheetRules").hidden = false;
+      $("sheet").hidden = false; PAD.sfx("tap"); return;
+    }
     item(T.rules, function () { var r = $("sheetRules"); r.textContent = T.rulesText; r.hidden = !r.hidden; });
     if (canExport()) item(T.exportJson, function () { closeSheet(); exportGame(); });
     item(over || free() ? T.homeOver : T.homeKept, function () { closeSheet(); toMenu(); });
@@ -1681,6 +1705,13 @@
   $("more").setAttribute("aria-label", T.readDown);
   window.addEventListener("resize", function () { if (follow) toEnd(); }); /* the keyboard, or a turned phone */
   $("stop").addEventListener("click", function () { if (sheetOpen()) closeSheet(); else openSheet(); });
+  $("stop").hidden = MENU;
+  PAD.on("help", openHelp);
+  PAD.on("menu", function (m) {
+    if ($("table").hidden) return;
+    if (m.id === "export") { closeSheet(); exportGame(); }
+    else if (m.id === "home") { PAD.sfx("tap"); toMenu(); }
+  });
   PAD.on("press", function (b) { if (cover && !$("menu").hidden) cover.press(b); });
   PAD.on("back", function () {
     if (!$("table").hidden) { if (sheetOpen()) closeSheet(); else openSheet(); }

@@ -255,6 +255,9 @@ node --test                                  # the test suite; must pass
 - `PAD.on("back", fn)` and `PAD.guard(text | null)` (runtime 1.9.0+, SPEC.md 6.10, decisions.md section 90): the runtime's ◂ is the
   app's back key while it listens; HOME leaves an app only when held 0.6 s, unless its manifest has `"quickExit": true` (runtime 1.22.17, section 143), a ◂ the app does not take while guarded
   (core.js holdToLeave). `LoLearn.leave` (lo-learn 0.4.0) wires both for learning apps.
+- `PAD.menu([{id, text, on}])` and `PAD.on("menu", fn)` (runtime 1.22.20+, no permission, SPEC.md 6.13, decisions.md section 149): the app's own rows in the
+  runtime's ⋯ menu, at most four, an action or an on/off switch; `{id: "sound", on}` is the shared speaker key beside the ⋯. Escape, or a controller's right stick
+  press, opens the menu by keys (`LP.menuKey`). lopdaMenuItems in sdk/pad-shim.js checks the list; werewolf and odd-word are the examples.
 - `"cheats"` (runtime 1.21.0+, SPEC.md 2.1, optional): named changes to the app's own save (`set` / `merge` / `add` / `union` ops, an optional int or choice arg) that the Terminal's `cheat <app> <name> [value] --yes` applies; data, never code; checked by runtime/cheats.js.
 - `"ai"` (runtime 1.22.0+, SPEC.md 6.12, experimental: check `PAD.ai` exists): `PAD.ai.status()`, `PAD.ai.chat({messages, max, json,
   temperature, game, who, line, quick, onText, onRetry})` -> {text, json?, usage} with `.stop()` (the runtime itself tries a call that failed on the way up to three times, onRetry hears each, the error carries `tries`), `PAD.ai.usage(game?)`, `PAD.ai.endGame(game)`,

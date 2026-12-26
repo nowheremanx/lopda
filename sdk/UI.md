@@ -202,7 +202,8 @@ Four tones and big pixels are the charm, not an excuse. The models to copy are L
    secondary, and a title if the screen has one) and no others: three sizes at most on one screen.
 6. **One thing per screen**: the first screen shows the game or the tool, not a page of instructions. Teach in one line
    at the moment it matters (a hint the first time, the key legend of section 6), and put the rest behind a help key. Listen to `PAD.on("help")` as well, so the runtime's ⋯ menu opens the same help
-   screen (SPEC.md 6.9).
+   screen (SPEC.md 6.9). What is not pressed every round (a sound switch, settings, an export, a view option) does not need a key on the screen: hand it to the ⋯ menu
+   with `PAD.menu` (SPEC.md 6.13, runtime 1.22.20; keep your own key only where `PAD.menu` is missing). A pause or an undo stays on the screen.
 7. **One way back, and no lost progress**: an app with more than one screen listens to `PAD.on("back")` everywhere but
    its main screen, so the runtime's ◂ goes straight back to the main screen (section 8.1), and drops its own top-left
    back or quit cross when the runtime has it; while a lesson or a level is half done it calls `PAD.guard("...")`, so
