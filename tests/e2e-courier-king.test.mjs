@@ -51,10 +51,13 @@ async function open(t) {
   await p.waitForFunction(() => { const f = document.getElementById("run-frame"); return f && !document.getElementById("v-run").hidden; });
   let f = null;
   for (let i = 0; i < 100 && !f; i++) {
-    for (const x of p.frames()) if (x !== p.mainFrame() && await x.evaluate(() => typeof S !== "undefined" && S && S.phase === "ready").catch(() => false)) f = x;
+    for (const x of p.frames()) if (x !== p.mainFrame() && await x.evaluate(() => typeof S !== "undefined" && S && S.phase === "title" && !!titleMenu).catch(() => false)) f = x;
     if (!f) await p.waitForTimeout(100);
   }
   assert.ok(f, "the game is on its first screen");
+  /* the cover: one press goes on to the street */
+  await p.waitForFunction(() => window.LP.padOn()); for (let i = 0; i < 20 && await f.evaluate(() => S.phase) === "title"; i++) { await p.keyboard.press("x"); await p.waitForTimeout(150); }
+  await f.waitForFunction(() => S.phase === "ready", null, { timeout: 8000 });
   assert.equal(await p.evaluate(() => document.getElementById("gamepad").hidden), true, "no chin pad");
   return { p, f, phase: (want) => f.waitForFunction((w) => S.phase === w, want, { timeout: 8000 }) };
 }
@@ -77,7 +80,7 @@ test("an app that an older runtime stored without its keys gets them back from t
   });
   await p.goto(`${base}/runtime/?app=courier-king&again`);
   await p.waitForFunction(() => window.LP && LP.padOn());
-  await p.waitForTimeout(1500); await p.keyboard.press("ArrowRight");
+  await p.waitForTimeout(1500); await p.keyboard.press("x"); await p.waitForTimeout(500); await p.keyboard.press("ArrowRight");
   let ride = false; for (let i = 0; i < 40 && !ride; i++) { for (const x of p.frames()) ride = ride || await x.evaluate(() => typeof S !== "undefined" && S && S.phase === "ride").catch(() => false); await p.waitForTimeout(100); }
   assert.ok(ride);
 });

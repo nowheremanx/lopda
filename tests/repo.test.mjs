@@ -214,7 +214,7 @@ test("the only other sites a runtime script names are the calendar's holiday add
   assert.deepEqual(found.sort(), [
     /* a custom AI line's address is the user's own (decisions.md section 122): the script only names the scheme it adds */
     'runtime/ai.js "http://"',
-    /* where Ollama listens on the player's own computer, asked only when its row is pressed (section 144) */
+    /* where Ollama listens on the player's own computer, asked only when its row is pressed (section 145) */
     'runtime/ai.js "http://localhost:11434"',
     'runtime/ai.js "https://api.openai.com/v1/chat/completions"', 'runtime/ai.js "https://api.openai.com/v1/models"',
     'runtime/ai.js "https://api.anthropic.com/v1/messages"', 'runtime/ai.js "https://api.anthropic.com/v1/models"', 'runtime/ai.js "https://api.deepseek.com/chat/completions"', 'runtime/ai.js "https://api.deepseek.com/models"',

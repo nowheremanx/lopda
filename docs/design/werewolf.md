@@ -803,4 +803,4 @@ Run over the 167 speeches of the witches and werewolves in fifteen real games, i
 ## Who sits at the table (0.10.8)
 
 The lines page has a tick for every AI line instead of one list (one line for all, or every line in turn): the ticked ones take the seats in turn, kept in `lines` {on: [ids]}. Until the player ticks
-one, the default line alone plays, since another may cost money. At a table of several models each line of talk names its model where the cards are open anyway (watching, after the game, a replay). decisions.md section 144.
+one, the default line alone plays, since another may cost money. At a table of several models each line of talk names its model where the cards are open anyway (watching, after the game, a replay). decisions.md section 145.

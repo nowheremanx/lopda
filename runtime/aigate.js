@@ -335,7 +335,7 @@ function limiter(){
    q.line, which ask checks) and is the only way out.
    near(line) -> is that line ("" for the runtime's own pick) a model on the player's own computer? Those take turns by
    model: a vote of twelve seats over three models that do not fit in memory together loaded a model twelve times, and
-   three times this way (decisions.md section 144). Lines elsewhere are never held up by it.
+   three times this way (decisions.md section 145). Lines elsewhere are never held up by it.
    For a call with pictures, env also has sees(r) -> null or the code that refuses it before anything is opened ("blind":
    the line cannot read pictures) and pictures(list) -> Promise<[{url, w, h}]> (pictures.js ready). consent(ready) ->
    Promise<boolean> is the caller's question to the player, asked with the very pictures that would go out; without one the

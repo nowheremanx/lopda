@@ -286,7 +286,7 @@ test("eyes(): the provider's own vision model can, a typed one is unknown until 
   assert.equal(L.eyes(null, "m", P), "no");
 });
 
-/* ---- the Ollama page (decisions.md section 144) ---- */
+/* ---- the Ollama page (decisions.md section 145) ---- */
 test("ollama lines are called by their model, numbered apart from the custom ones, and found again", () => {
   const st = L.load(null), url = "http://localhost:11434/v1";
   const a = L.add(st, "custom", "", "qwen3:4b", 1, "", url, "ollama"), b = L.add(st, "custom", "", "gemma4", 2, "", url, "ollama"), c = L.add(st, "custom", "sk", "m", 3, "", "https://r.example/v1");

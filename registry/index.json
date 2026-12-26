@@ -1714,14 +1714,14 @@
         "03330.....03330.",
         ".000.......000.."
       ],
-      "version": "0.10.0-beta",
+      "version": "0.15.0-beta",
       "released": "2026-12-24",
       "updated": "2026-12-25",
-      "description": "三分钟午高峰，一根拇指骑电驴：看价挑单、送上门、抢当单王，赚的钱升级电驴、请主播吃夜宵、回老家盖房。",
+      "description": "从 2017 骑到 2026：一根拇指，三分钟午高峰，在国贸、外滩、华强北、春熙路抢单，扣完抽成和房租，攒钱回老家盖房。",
       "i18n": {
         "en": {
           "name": "Courier",
-          "description": "One thumb, a lunch rush, three rivals: ride, be king, build a life back home."
+          "description": "Ten years on a delivery bike in nine Chinese cities. One thumb."
         }
       },
       "author": "Haowei Wu",
@@ -1768,7 +1768,7 @@
           "arg": {
             "type": "int",
             "min": 0,
-            "max": 19
+            "max": 13
           },
           "ops": [
             {
@@ -1777,11 +1777,152 @@
               "value": "$arg"
             }
           ]
+        },
+        {
+          "id": "tens",
+          "zh": "这十天已经挣了 N 元，第十天骑完就年底结算",
+          "en": "N earned in these ten days so far",
+          "arg": {
+            "type": "int",
+            "min": 0,
+            "max": 99999
+          },
+          "ops": [
+            {
+              "op": "set",
+              "path": "save.tens",
+              "value": "$arg"
+            }
+          ]
+        },
+        {
+          "id": "book",
+          "zh": "存折里有 N 元",
+          "en": "N in the bank",
+          "arg": {
+            "type": "int",
+            "min": 0,
+            "max": 999999
+          },
+          "ops": [
+            {
+              "op": "set",
+              "path": "save.book",
+              "value": "$arg"
+            }
+          ]
+        },
+        {
+          "id": "house",
+          "zh": "老家的房子盖了 N 步",
+          "en": "N steps of the house are built",
+          "arg": {
+            "type": "int",
+            "min": 0,
+            "max": 6
+          },
+          "ops": [
+            {
+              "op": "set",
+              "path": "save.house",
+              "value": "$arg"
+            }
+          ]
+        },
+        {
+          "id": "year",
+          "zh": "跳到某一年的头一天",
+          "en": "Jump to the first day of a year",
+          "arg": {
+            "type": "int",
+            "min": 2017,
+            "max": 2026
+          },
+          "ops": [
+            {
+              "op": "set",
+              "path": "save.test.year",
+              "value": "$arg"
+            }
+          ]
+        },
+        {
+          "id": "map",
+          "zh": "只在这个街区跑，off 是轮着来",
+          "en": "Always this quarter; off: by turns",
+          "arg": {
+            "type": "choice",
+            "choices": [
+              "off",
+              "guomao",
+              "bund",
+              "wudaokou",
+              "shipai",
+              "wujiao",
+              "jiefang",
+              "zhujiang",
+              "xueyuan",
+              "huaqiang",
+              "chunxi",
+              "hubin",
+              "zhonglou",
+              "wuyi"
+            ]
+          },
+          "ops": [
+            {
+              "op": "set",
+              "path": "save.test.map",
+              "value": "$arg"
+            }
+          ]
+        },
+        {
+          "id": "weather",
+          "zh": "天天下雨 rain、堵 jam、大促 sale、催命鬼 nags，或指定公交；off 照常",
+          "en": "Every day this weather, mood or bus; off: as usual",
+          "arg": {
+            "type": "choice",
+            "choices": [
+              "off",
+              "rain",
+              "jam",
+              "sale",
+              "nags",
+              "long",
+              "fast",
+              "pair"
+            ]
+          },
+          "ops": [
+            {
+              "op": "set",
+              "path": "save.test.kind",
+              "value": "$arg"
+            }
+          ]
+        },
+        {
+          "id": "secs",
+          "zh": "一局只跑 N 秒，180 是照常",
+          "en": "A run lasts N seconds; 180: as usual",
+          "arg": {
+            "type": "int",
+            "min": 5,
+            "max": 180
+          },
+          "ops": [
+            {
+              "op": "set",
+              "path": "save.test.secs",
+              "value": "$arg"
+            }
+          ]
         }
       ],
       "path": "apps/courier-king/index.html",
-      "sha256": "228034d8fcad52a07d803a34410633796c97ca6c97ea7e9168793341ba7326ac",
-      "bytes": 134971
+      "sha256": "373c9ee59b106d04fd948e0d62fe9186730e83308d55efcbda90fadb1d2ad06f",
+      "bytes": 217780
     },
     {
       "spec": "lopda/1",
@@ -2098,7 +2239,7 @@
       ],
       "version": "0.10.8",
       "released": "2026-12-23",
-      "updated": "2026-12-25",
+      "updated": "2026-12-26",
       "description": "狼人杀，6 人局、9 人局（加猎人）或 12 人局（再加白痴）：你和 AI 一桌，身份随机；也能看全 AI 对局，夜里的刀、药、查验和每人的想法都看得到。",
       "i18n": {
         "en": {

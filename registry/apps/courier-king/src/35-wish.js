@@ -1,16 +1,16 @@
-/* 单王: what the money is for. The wishes come one after the other (CK.GOALS) and each paid one changes the picture: home in the
-   country, where a house grows beside the old one, and ten suppers in town. A wish is what it is, why, and what happened then.
+/* 单王: what the money is for. The wishes come one after the other (CK.GOALS), paid from the pocket: home in the country, and ten
+   suppers in town. The house (CK.HOUSE) grows beside the old one by itself, a step or two at a year's end, from the bankbook. A wish is what it is, why, and what happened then.
    More story goes on at the end: a line in CK.GOALS, its words here, its picture in scene(). The game loop is in 40-game.js. */
 var WISH = {
   roof: [T0("修老家的屋顶", "Mend the roof at home"), T0("一下雨就漏", "It leaks when it rains"), T0("爸：雨下了一夜，没漏", "Dad: it poured. All dry")],
   phone: [T0("给爸妈换部手机", "A phone for the folks"), T0("屏幕碎了两年了", "Cracked for two years"), T0("妈：看见你了，瘦了", "Mum: I see you. So thin!")],
   supper: [T0("和主播吃夜宵 {n}/10", "Supper with host {n}/10"), T0("十顿饭，够认识一个人", "Ten to know somebody"), ""],
-  base: [T0("盖房：打地基", "House: the footing"), T0("带主播回去，得有个家", "A home to go back to"), T0("第一块砖是一起放的", "You laid a brick each")],
+  base: [T0("盖房：打地基", "House: the footing"), T0("老屋旁边那块空地", "The plot by the old one"), T0("爸放的第一块砖", "Dad laid the first brick")],
   ground: [T0("盖房：一楼", "House: ground floor"), T0("给爸妈住，不用爬楼", "For the folks. No stairs"), T0("爸搬了把椅子坐进去", "Dad moved a chair in")],
-  upper: [T0("盖房：二楼", "House: upstairs"), T0("你俩的房间，朝南", "Your room, facing south"), T0("站在上面看得见河", "You can see the river")],
+  upper: [T0("盖房：二楼", "House: upstairs"), T0("给你留的房间，朝南", "Your room, facing south"), T0("站在上面看得见河", "You can see the river")],
   top: [T0("盖房：封顶", "House: the roof"), T0("放鞭炮，请全村吃饭", "Crackers and a feast"), T0("全村都来了", "The whole village came")],
   tiles: [T0("盖房：贴瓷砖", "House: white tiles"), T0("大白砖，村里最亮", "Brightest for miles"), T0("路过的人都停下来看", "People stop to look")],
-  yard: [T0("盖房：围院子", "House: the yard"), T0("门口要停得下电驴", "With room for the bike"), T0("盖完了，就差两个人", "Done. Two still missing")],
+  yard: [T0("盖房：围院子", "House: the yard"), T0("门口要停得下电驴", "With room for the bike"), T0("盖完了，就差人回来", "Done. Now come home")],
   home: [T0("带主播回老家", "Take the host home"), T0("两张回家的票", "Two tickets"), T0("妈：快进屋，饭好了", "Mum: come in, let's eat")],
   all: [T0("心愿都了了", "Every wish came true"), T0("城里还有人不服你", "The city wants a rematch")]
 };
@@ -21,15 +21,17 @@ var TALK = [T0("原来主播白天也送外卖", "The host rides by day too"), T
 function T0(zh, en) { return { zh: zh, en: en }; }
 var FOLK = LoGame.sprite(["..00000..", ".0000000.", ".0033300.", ".0303030.", ".0333330.", "..03330..", ".0022200.", "022222220", "022222220", "022222220", "030222030", ".0022200.", "..01110..", "..01110..", "..01010..", "..01010..", "..00.00.."]);
 
-/* the picture that goes with `n` wishes paid: town while the suppers last, home before and after. What comes next is a dashed line */
+/* the picture that goes with `n` wishes paid and `k` steps of the house: town while the suppers last, home before and after. What
+   comes next is a dashed line */
 var SCENE = { y: 18, h: 108 };
-function scene(g, n, fresh) {
+function scene(g, n, fresh, k) {
   g.clip(0, SCENE.y, W, SCENE.h);
-  if (fresh ? n > 2 && n <= CK.LOVE : n > 1 && n < CK.LOVE) supper(g, fresh ? n - 2 : 0, n - 2); else country(g, n);
+  if (fresh ? n > 2 && n <= CK.LOVE : n > 1 && n < CK.LOVE) supper(g, fresh ? n - 2 : 0, n - 2); else country(g, n, k, n > CK.LOVE);
   g.clip();
 }
-function country(g, n) {
-  var x, y, i, h, k = n - CK.LOVE, t = game.time, wet = n === 0, floor = 104;
+/* `both`: the two of you are home */
+function country(g, n, k, both) {
+  var x, y, i, h, t = game.time, wet = n === 0, floor = 104;
   g.rect(0, 18, W, 64, wet ? DARK : MID);
   if (!wet) g.circle(24, 34, 6, PAPER, true);
   for (x = 0; x < W; x++) { h = Math.round(16 + 7 * Math.sin(x / 19 + 1) + 4 * Math.sin(x / 8)); g.rect(x, 82 - h, 1, h, wet ? INK : DARK); }
@@ -45,9 +47,9 @@ function country(g, n) {
   } else { g.rect(15, 67, 8, 4, PAPER); g.rect(33, 69, 7, 4, PAPER); }
   /* the folks, in front of whichever house is theirs by now */
   if (n > 0) { x = k >= 6 ? 62 : 54; g.sprite(FOLK, x, 90, { map: [0, 1, 1, 3] }); g.sprite(FOLK, x - 11 + 21, 91, { map: [0, 2, 3, 3] }); if (n > 1 && Math.floor(t * 2) % 8) { g.rect(x + 7, 97, 5, 7, INK); g.rect(x + 8, 98, 3, 5, PAPER); } }
-  if (k >= 0) house(g, Math.min(k, 6), floor);
+  if (k || n > 1) house(g, k, floor);
   /* and at last the two of you, by the gate */
-  if (k > 6) { g.sprite(FOLK, 112, 98, { map: [0, 1, 2, 3] }); g.sprite(FOLK, 122, 98, { map: [0, 1, 3, 3] }); heart(g, 119, 90 - Math.floor(t * 2) % 2, PAPER); }
+  if (both) { g.sprite(FOLK, 112, 98, { map: [0, 1, 2, 3] }); g.sprite(FOLK, 122, 98, { map: [0, 1, 3, 3] }); heart(g, 119, 90 - Math.floor(t * 2) % 2, PAPER); }
 }
 function brick(g, x, y, w, h, tiled) {
   var i, j; g.rect(x, y, w, h, INK); g.rect(x + 1, y + 1, w - 2, h - 2, tiled ? PAPER : DARK);

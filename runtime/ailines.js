@@ -11,7 +11,7 @@
  *   provider's default (on OpenRouter the score-model default, Sol).
  * - url is there on a "custom" line only (decisions.md section 122): the address its key belongs to, as ai.js cleanBase() made
  *   it. An address near the player (this computer, the home network) may have key "" (section 124). An older runtime does not know the provider "custom": it keeps the line with its url and key, and cannot use it.
- * - via "ollama" is there on a "custom" line made on the Ollama page (section 144): one line per installed model, called by
+ * - via "ollama" is there on a "custom" line made on the Ollama page (section 145): one line per installed model, called by
  *   the model's name, spoken to in Ollama's own API. An older runtime ignores it and uses the same address the other way.
  * - eyes {model, ok} is what the line test found out about pictures: that model read the letter, or it did not (section 127).
  * - use entries only pick a line. use.score.model is kept only while no OpenRouter line exists to take an old score model.
@@ -222,7 +222,7 @@ function checkAnswer(kind,text,expect){
   return false;
 }
 
-/* ---- the Ollama page (section 144) ----
+/* ---- the Ollama page (section 145) ----
    What this browser can do for the row in 添加线路. env: {ua, touch: navigator.maxTouchPoints, https, webkit} -> "": no row (a
    phone or a tablet: localhost is the phone itself), "no": a row that says to use Chrome (a WebKit browser keeps an https
    page from http addresses; the same browser on a page served over http is fine), "yes". */

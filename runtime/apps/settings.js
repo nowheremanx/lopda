@@ -573,7 +573,7 @@ function renderAiAdd(){
   return focus;
 }
 
-/* ---------- Ollama on this computer (decisions.md section 144) ----------
+/* ---------- Ollama on this computer (decisions.md section 145) ----------
    One row in 添加线路. Pressing it, and nothing before that, asks this computer for its Ollama (the browser asks the player once
    whether the page may); then a list to tick, one line per model, each loaded once so the page can say from measurement
    whether they stay in memory together. When Ollama is there but keeps this page out, the page shows the line to paste for

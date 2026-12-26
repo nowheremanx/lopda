@@ -1,5 +1,5 @@
 /*
- * Lo-PDA runtime: the AI line (decisions.md sections 34, 61, 122, 124 and 144). Six OpenAI-style chat completions providers and
+ * Lo-PDA runtime: the AI line (decisions.md sections 34, 61, 122, 124 and 145). Six OpenAI-style chat completions providers and
  * Anthropic's own Messages API from a fixed table; the request goes to the chosen provider's own address, called straight from the page with the user's own
  * key, and the key is only ever sent there (never to another provider, never to a URL a caller passes). One more entry,
  * "custom", is an OpenAI-compatible service the user typed the address of: that address is stored with its key in one line and
@@ -20,7 +20,7 @@ var URL_CHAT="https://openrouter.ai/api/v1/chat/completions",
   THINK_ROOM=4000,          // max_tokens added for the thinking of a turn that may think (ask({room:true}))
   NEAR_IDLE=300000,         // a model on this computer is loaded from the disk and then reads the whole prompt before its first word
   NEAR_MS=60000,            // its model list: the browser may be asking the player whether this page may reach the computer
-  OLLAMA="http://localhost:11434",  // where Ollama listens unless it is told otherwise (section 144)
+  OLLAMA="http://localhost:11434",  // where Ollama listens unless it is told otherwise (section 145)
   OLLAMA_CTX=8192, OLLAMA_CTX_MAX=262144,  // the context asked of it, doubled while a prompt does not fit
   PROBE_MS=8000;            // the questions asked after a call that failed without a word: a host that has not answered by then is out of reach
 
@@ -144,7 +144,7 @@ function anthropicCode(type){
     type==="overloaded_error" || type==="api_error" ? "server" : type==="billing_error" ? "credit" : "http";
 }
 
-/* ---- Ollama's own API (decisions.md section 144) ----
+/* ---- Ollama's own API (decisions.md section 145) ----
    A line made on the Ollama page (ailines.js via:"ollama") speaks Ollama's /api/chat instead of the OpenAI-compatible
    /v1: only there can a call say how much context it needs. Left alone, Ollama gives 4k tokens on a machine with less
    than 24 GB of video memory and drops the oldest messages of a longer conversation without a word (0.40.26, 2026-12-26:
@@ -361,7 +361,7 @@ function retryAfter(res){
    included; think and text count characters.
    json: the answer should be a JSON object; only a model near the player is held to it.
    base: the address of a "custom" line (cleanBase()), ignored for every other provider. via: "ollama" speaks Ollama's own
-   API there (section 144), and onLoad(ms) then says how long the model took to load, 0 when it was in memory.
+   API there (section 145), and onLoad(ms) then says how long the model took to load, 0 when it was in memory.
    models({provider, base, key}) -> Promise of the provider's parsed model list (see models() below).
    probe({base}) -> Promise of whether a custom line's host answers at all (see probe() below). */
 function host(env){

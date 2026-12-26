@@ -619,7 +619,7 @@ test("a near line whose wait ran out while the browser's question stood unanswer
   await assert.rejects(mk("prompt", false).ask(line), { code: "timeout" }, "a page from this computer is asked nothing");
 });
 
-/* ---- a line of the Ollama page speaks Ollama's own API (decisions.md section 144) ---- */
+/* ---- a line of the Ollama page speaks Ollama's own API (decisions.md section 145) ---- */
 const OLL = { provider: "custom", via: "ollama", base: "http://localhost:11434/v1", key: "", model: "qwen3:4b" };
 const ndjson = (...rows) => rows.map((r) => JSON.stringify(r) + "\n");
 const last = { model: "qwen3:4b", message: { role: "assistant", content: "" }, done: true, load_duration: 2.5e9, prompt_eval_count: 90, prompt_eval_cached_count: 40, eval_count: 7 };
