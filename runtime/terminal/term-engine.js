@@ -5,8 +5,11 @@
  * the line is lexed, parsed into an AST, and executed. The UI, the registry spec, the ctx shape and
  * this signature do not change.
  *
- *   create({registry, session, fs, sys, tr}) -> {run(line, io), abort(why)}
- *   run(line, io) -> Promise<{code, aborted}>; io = {out:Writer, err:Writer, clear}
+ *   create({registry, session, fs, sys, tr}) -> {run(line, io, opts?), split(text), abort(why)}
+ *   run(line, io, opts?) -> Promise<{code, aborted}>; io = {out:Writer, err:Writer, clear}
+ *     opts.script: read the text as a file is read (newlines separate commands, # begins a comment)
+ *   split(text) -> [string]: several lines cut into whole commands, in order. A line that leaves a
+ *     quote, a for or an if open, or ends in a backslash, `|`, `&&` or `||`, keeps the next with it.
  *   Chunk = {kind:"text", text} | {kind:"lines", lines} | {kind:"json", value}
  *
  * run is lex -> parse -> exec. An empty or all-whitespace line runs nothing and succeeds. A lexer
@@ -62,9 +65,44 @@ function create(opts){
     });
   }
 
-  function run(line, io){
+  /* one text read as a file is read: {ok, error?, ast?}; ast is null when only comments are in it */
+  function read(text){
+    var L=window.LopdaTermLexer, P=window.LopdaTermParser;
+    if(!L || !P) throw new Error("the terminal parser is not loaded");
+    var lexed=L.lex(text+"\n", {parts:true, script:true}), i;
+    if(!lexed.ok) return lexed;
+    for(i=0;i<lexed.tokens.length;i++)
+      if(lexed.tokens[i].type!=="op" || lexed.tokens[i].value!=="\n") return P.parse(lexed.tokens);
+    return {ok:true, ast:null};
+  }
+  function open(text){
+    /* the newline that read() adds would hide a backslash at the end of the line */
+    if(/(^|[^\\])(\\\\)*\\$/.test(text)) return true;
+    var r=read(text), e=r.error;
+    return !r.ok && !!e && (e.more===true || e.key==="squote" || e.key==="dquote");
+  }
+  function split(text){
+    var lines=String(text==null ? "" : text).split(/\r\n|\r|\n/), out=[], held=[], i;
+    for(i=0;i<lines.length;i++){
+      if(!held.length && !/\S/.test(lines[i])) continue;
+      held.push(lines[i]);
+      /* a block nobody closes would be read again for every line: past 200 lines the rest goes as one */
+      if(held.length>200){ held=held.concat(lines.slice(i+1)); break; }
+      if(!open(held.join("\n"))){ out.push(held.join("\n")); held=[]; }
+    }
+    if(held.length) out.push(held.join("\n"));
+    return out;
+  }
+
+  function run(line, io, how){
     var text=String(line==null ? "" : line);
     if(!text.replace(/^\s+|\s+$/g,"")) return Promise.resolve({code:0, aborted:false});
+
+    if(how && how.script){
+      var r=read(text);
+      if(!r.ok) return syntax(io, r.error);
+      return r.ast ? executor().run(r.ast, io) : Promise.resolve({code:0, aborted:false});
+    }
 
     var lexer=window.LopdaTermLexer;
     if(!lexer) throw new Error("the terminal lexer is not loaded");
@@ -81,7 +119,7 @@ function create(opts){
 
   function abort(why){ if(exec) exec.abort(why); }
 
-  return {run:run, abort:abort};
+  return {run:run, split:split, abort:abort};
 }
 
 window.LopdaTermEngine={create:create};

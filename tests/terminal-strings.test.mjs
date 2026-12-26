@@ -19,7 +19,7 @@ const REQUIRED = [
   "term.welcome.hint",
   "term.input.ph",
   "term.input.label",
-  "term.input.done",
+  "term.input.run",
   "term.stop",
   "term.busy",
   "term.help.title",

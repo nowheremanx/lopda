@@ -5,7 +5,7 @@ Built-in programs plus a community app store of small sandboxed HTML apps.
 Owner: Haowei Wu. Repo: https://github.com/nowheremanx/lopda.
 Design history and open questions: `docs/decisions.md`. Read it before changing behaviour.
 Design drafts for work not yet merged: `docs/design/` (current: `terminal.md`, the built-in command environment
-and its virtual filesystem, with `terminal-progress.md` as its project ledger (M0-M5 and M8 polish merged; 1.20.0, decisions.md section 106; M9 scripting (variables, for, if/test, source), `saves set --create` and app cheats in 1.21.0, section 109, ledger section 13; experimental, its tile shows only with Settings -> About -> 开发者模式, a built-in with `dev:true`);
+and its virtual filesystem, with `terminal-progress.md` as its project ledger (M0-M5 and M8 polish merged; 1.20.0, decisions.md section 106; M9 scripting (variables, for, if/test, source), `saves set --create` and app cheats in 1.21.0, section 109, ledger section 13; the Run key and pasted lines run one command after another in 1.22.18, section 145; experimental, its tile shows only with Settings -> About -> 开发者模式, a built-in with `dev:true`);
 `home-api.md`, the home tile API;
 `cardbox.md`, 卡片盒 / Card Box, flashcards from .apkg decks (built in 1.17.0, decisions.md section 103);
 `imported-files.md`, re-importable large files in their own store `LopdaPlatform.imports` and an optional, chunked backup (built in 1.14.0, decisions.md section 100);
