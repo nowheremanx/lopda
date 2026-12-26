@@ -285,3 +285,38 @@ test("eyes(): the provider's own vision model can, a typed one is unknown until 
   assert.equal(L.eyes({ provider: "nobody" }, "m", P), "no");
   assert.equal(L.eyes(null, "m", P), "no");
 });
+
+/* ---- the Ollama page (decisions.md section 147) ---- */
+test("ollama lines are called by their model, numbered apart from the custom ones, and found again", () => {
+  const st = L.load(null), url = "http://localhost:11434/v1";
+  const a = L.add(st, "custom", "", "qwen3:4b", 1, "", url, "ollama"), b = L.add(st, "custom", "", "gemma4", 2, "", url, "ollama"), c = L.add(st, "custom", "sk", "m", 3, "", "https://r.example/v1");
+  assert.deepEqual([a, b].map((l) => L.name(l, PC, "zh")), ["qwen3:4b", "gemma4"]);
+  assert.equal(c.n, 1, "the first custom line is still the first");
+  assert.equal(L.lineTo(st, url, "gemma4:latest"), b);
+  assert.equal(L.lineTo(st, url, "qwen3"), null, "another tag is another model");
+  assert.equal(L.load(L.toDoc(st)).lines[0].via, "ollama");
+  /* the same line moved to another address by hand is a plain custom line */
+  L.edit(st, b.id, "", "gemma4", undefined, "http://localhost:1234/v1");
+  assert.equal(b.via, undefined);
+});
+
+test("the row in 添加线路: none on phones and tablets, a word about Chrome where the browser cannot reach http, a row elsewhere", () => {
+  const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ", IP = "Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148";
+  const row = (ua, o) => L.ollamaRow({ ua, touch: 0, https: true, webkit: false, ...o });
+  assert.equal(row(IP, { webkit: true, touch: 5 }), "");
+  assert.equal(row(MAC, { webkit: true, touch: 5 }), "", "an iPad says it is a Mac");
+  assert.equal(row("Mozilla/5.0 (Linux; Android 16) Chrome/160.0 Mobile"), "");
+  assert.equal(row(MAC, { webkit: true }), "no");
+  assert.equal(row(MAC, { webkit: true, https: false }), "yes", "from http://localhost Safari connects");
+  assert.equal(row(MAC + "Chrome/160.0"), "yes");
+  assert.equal(row("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Firefox/160.0", { touch: 10 }), "yes", "a touch laptop is a computer");
+});
+
+test("the line that lets the page in, per system, and never with anything but an origin in it", () => {
+  const at = "https://nowheremanx.github.io";
+  assert.equal(L.ollamaLetIn("mac", at), 'launchctl setenv OLLAMA_ORIGINS "' + at + '"');
+  assert.equal(L.ollamaLetIn("win", at), 'setx OLLAMA_ORIGINS "' + at + '"');
+  assert.match(L.ollamaLetIn("linux", at), /Environment="OLLAMA_ORIGINS=https:\/\/nowheremanx\.github\.io"\\n' \| sudo tee .*lopda\.conf/);
+  for (const bad of ['https://x.example" & del', "https://x.example/$(id)", "null", ""]) assert.equal(L.ollamaLetIn("mac", bad), "", bad);
+  assert.deepEqual(["Windows NT 10.0", "(Macintosh; Intel Mac OS X 10_15_7)", "(X11; Linux x86_64)"].map(L.ollamaOs), ["win", "mac", "linux"]);
+});

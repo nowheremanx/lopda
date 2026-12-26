@@ -618,3 +618,76 @@ test("a near line whose wait ran out while the browser's question stood unanswer
   await assert.rejects(mk("granted").models(line), { code: "listtimeout" });
   await assert.rejects(mk("prompt", false).ask(line), { code: "timeout" }, "a page from this computer is asked nothing");
 });
+
+/* ---- a line of the Ollama page speaks Ollama's own API (decisions.md section 147) ---- */
+const OLL = { provider: "custom", via: "ollama", base: "http://localhost:11434/v1", key: "", model: "qwen3:4b" };
+const ndjson = (...rows) => rows.map((r) => JSON.stringify(r) + "\n");
+const last = { model: "qwen3:4b", message: { role: "assistant", content: "" }, done: true, load_duration: 2.5e9, prompt_eval_count: 90, prompt_eval_cached_count: 40, eval_count: 7 };
+
+test("via ollama: its own chat address, a context that holds the prompt, no silent dropping, and the counts of its last line", async () => {
+  const rows = ndjson({ model: "qwen3:4b", message: { content: "", thinking: "hm" }, done: false }, { message: { content: "o" }, done: false }, { message: { content: "k" }, done: false }, last);
+  /* cut in the middle of a line, as the network does */
+  const { h, calls } = host((u, o) => stream([rows[0].slice(0, 20), rows[0].slice(20), rows[1] + rows[2].slice(0, 9), rows[2].slice(9) + rows[3]], o.signal));
+  let load = 0, usage = null; const sig = [];
+  const said = await h.ask({ ...OLL, quick: true, json: true, max: 100, temperature: 0.7, onLoad: (ms) => { load = ms; }, onUsage: (u) => { usage = u; }, onSignal: (s) => sig.push(s.phase),
+    messages: [{ role: "system", content: "rules" }, { role: "user", content: [{ type: "text", text: "what is it?" }, { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } }] }] });
+  assert.equal(said, "ok");
+  assert.equal(calls[0].url, "http://localhost:11434/api/chat");
+  assert.deepEqual(plain(calls[0].opts.headers), { "Content-Type": "application/json" });
+  assert.deepEqual(JSON.parse(calls[0].opts.body), { model: "qwen3:4b", stream: true, truncate: false, think: false, format: { type: "object" },
+    options: { num_ctx: 8192, num_predict: 1600, temperature: 0.7 },
+    messages: [{ role: "system", content: "rules" }, { role: "user", content: "what is it?", images: ["AAAA"] }] });
+  assert.deepEqual([load, plain(usage)], [2500, { in: 90, out: 7, cached: 40 }]);
+  assert.ok(sig.includes("think"));
+  /* a turn that may think is left to the model, with room for it */
+  await h.ask({ ...OLL, max: 100, room: true, messages: HI });
+  const b = JSON.parse(calls[1].opts.body);
+  assert.deepEqual([b.think, b.format, b.options.num_predict], [undefined, undefined, 4100]);
+  /* the address has to be near: elsewhere via means nothing */
+  await assert.rejects(h.ask({ ...OLL, base: "https://relay.example/v1", messages: HI }), { code: "nokey" });
+});
+
+test("via ollama: a prompt that does not fit is asked again with more room, and the size never shrinks", async () => {
+  const no = (need, had) => answer(400, { error: `request (${need} tokens) exceeds the available context size (${had} tokens), try increasing it` });
+  let had = 1e9;
+  const { h, calls } = host((u, o) => { const c = JSON.parse(o.body), n = Math.min(c.options.num_ctx, had); return 20000 > n && !c.truncate ? Promise.resolve(no(20000, n)) : stream(ndjson({ message: { content: "ok" } }, last), o.signal); });
+  const ctx = () => calls.map((c) => { const b = JSON.parse(c.opts.body); return [b.options.num_ctx, b.truncate]; });
+  assert.equal(await h.ask({ ...OLL, max: 100, quick: true, messages: HI }), "ok");
+  assert.deepEqual(ctx(), [[8192, false], [32768, false]]);
+  await h.ask({ ...OLL, max: 100, quick: true, messages: HI });
+  assert.deepEqual(ctx().slice(2), [[32768, false]], "the next call starts where this one ended: another size would load the model again");
+  /* a long prompt starts with room for itself */
+  await h.ask({ ...OLL, model: "other", max: 100, messages: [{ role: "user", content: "狼".repeat(12000) }] });
+  assert.equal(ctx()[3][0], 16384);
+  /* a model that cannot hold it at all: the oldest messages go, as Ollama would have done from the start */
+  calls.length = 0; had = 4096;
+  assert.equal(await h.ask({ ...OLL, model: "small", max: 100, quick: true, messages: HI }), "ok");
+  assert.deepEqual(ctx(), [[8192, false], [8192, true]]);
+});
+
+test("via ollama: what it refuses is named: no such model, not enough memory, a stream that breaks off with an error", async () => {
+  const fails = async (a, code) => { const { h } = host(a); await assert.rejects(h.ask({ ...OLL, messages: HI }), (e) => { assert.equal(e.code, code); return true; }); };
+  await fails(() => Promise.resolve(answer(404, { error: "model 'qwen3:4b' not found" })), "model");
+  await fails(() => Promise.resolve(answer(500, { error: "model requires more system memory (18.1 GiB) than is available (9.6 GiB)" })), "memory");
+  await fails((u, o) => stream(ndjson({ error: "llama runner process has terminated" }), o.signal), "server");
+  await fails((u, o) => stream(ndjson({ ...last, eval_count: 0 }), o.signal), "empty");
+});
+
+test("ollamaModels(): the ones that chat on this computer, whatever the version says about them", () => {
+  const list = AI.ollamaModels({ models: [
+    { model: "qwen3:4b", size: 2.5e9, details: { parameter_size: "4.0B" }, capabilities: ["completion", "tools"] },
+    { model: "gemma4:latest", size: 9e9, details: {}, capabilities: ["completion", "vision"] },
+    { model: "nomic-embed-text:latest", size: 3e8, capabilities: ["embedding"] },
+    { name: "old-model:7b", size: 4e9 }, { name: "mxbai-embed-large" },
+    { model: "glm-5:cloud", size: 300, capabilities: ["completion"] }, { model: "big:120b-cloud", remote_host: "https://ollama.com", capabilities: ["completion"] }, null, {}] });
+  assert.deepEqual(plain(list), [{ id: "qwen3:4b", size: 2.5e9, params: "4.0B", pictures: false }, { id: "gemma4", size: 9e9, params: "", pictures: true },
+    { id: "old-model:7b", size: 4e9, params: "", pictures: null }]);
+  assert.equal(list.cloud, 2);
+  assert.equal(AI.ollamaModels(null).length, 0);
+});
+
+test("models({via: ollama}) asks its own list, or what is in memory", async () => {
+  const { h, calls } = host(() => Promise.resolve(answer(200, { models: [] })));
+  await h.models({ ...OLL }); await h.models({ ...OLL, loaded: true });
+  assert.deepEqual(calls.map((c) => c.url), ["http://localhost:11434/api/tags", "http://localhost:11434/api/ps"]);
+});

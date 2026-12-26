@@ -455,3 +455,19 @@ test("a call without pictures never touches the picture path", async () => {
   s.asks[0].done("ok");
   assert.equal((await p).text, "ok");
 });
+
+test("gate: models on the player's own computer take turns by model; lines elsewhere do not wait for them", async () => {
+  const { gate, asks } = setup();
+  /* setup() has no near(): the order is as it was */
+  ["l1", "l2", "l1"].forEach((line) => gate.chat("x", { ...msg("hi"), line }));
+  assert.deepEqual(asks.map((a) => a.q.line), ["l1", "l2", "l1"]);
+
+  const led = G.emptyLedger(), b = G.loadBudget(null), out = [];
+  const g = G.gate({ now: () => NOW, ledger: () => led, budget: () => b, near: (l) => l !== "l9",
+    ask(q) { let done; const p = new Promise((r) => { done = () => r("ok"); }); p.stop = () => {}; out.push({ line: q.line, done }); return p; } });
+  const all = ["l1", "l2", "l3", "l1", "l2", "l3", "l9", "l1", "l2", "l3"].map((line) => g.chat("x", { ...msg("hi"), line }));
+  assert.deepEqual(out.map((o) => o.line), ["l1", "l1", "l9"], "one model at a time, the line elsewhere beside it");
+  for (let i = 0; i < all.length; i++) { out[i].done(); await flush(); }
+  await Promise.all(all);
+  assert.deepEqual(out.map((o) => o.line).filter((l) => l !== "l9"), ["l1", "l1", "l1", "l2", "l2", "l2", "l3", "l3", "l3"]);
+});
