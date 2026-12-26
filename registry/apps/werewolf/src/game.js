@@ -493,6 +493,7 @@
     var rows = [{ id: "sound", on: WWS.on() }];
     if (G && !$("table").hidden) {
       if (reveal()) rows.push({ id: "think", text: T.think, on: showThink });
+      if (canExport() && !G.w.winner) rows.push({ id: "export", text: T.exportBtn });
       rows.push({ id: "home", text: T.home });
     }
     var s = JSON.stringify(rows);
@@ -507,7 +508,7 @@
     $("tag").textContent = w.winner ? T.win[w.winner] : fmt(w.phase === "night" ? T.night : T.day, { d: w.day });
     $("run").textContent = w.winner ? T.newGame : running ? T.pause : T.go;
     $("run").hidden = replaying();
-    $("exportBtn").hidden = !!picking || !canExport();
+    $("exportBtn").hidden = !!picking || !canExport() || (MENU && !G.w.winner); /* over: beside the picture; before, a row in the ⋯ */
     $("shareBtn").hidden = !!picking || !canShare();
     $("pickOk").hidden = $("pickNo").hidden = !picking;
     $("act").hidden = $("result").hidden = !!picking; /* the talk gets their room */
@@ -1013,6 +1014,7 @@
   PAD.on("menu", function (m) {
     if (m.id === "sound") setSound(m.on);
     else if (m.id === "think") setThink(m.on);
+    else if (m.id === "export" && canExport()) exportGame();
     else if (m.id === "home" && !$("table").hidden) { closeHelp(); PAD.sfx("tap"); toMenu(); }
   });
   PAD.on("press", function (b) {
