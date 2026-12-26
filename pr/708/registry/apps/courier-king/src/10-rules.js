@@ -21,6 +21,7 @@
     wave: 6, waveAt: 5,                     /* five drops in a run clear the avenues, for this long */
     crash: 0.9, safe: 1.6, reach: 5,
     walk: 25, legs: 4,                      /* on foot, px/s; and what an order to a door on foot pays on top */
+    note: 0.14,                             /* how often an order comes with a note that matters: a tip, or a slow kitchen */
     bus: 105, busLen: 26, busWarn: 1.3, busFirst: 9     /* a bus: its lane goes dark this long before it comes in sight */
   };
   /* the others. Each has one habit a player can learn to use:
@@ -62,43 +63,101 @@
     if (d[0] === was) { d[0] = d[1]; d[1] = was; }
     return d[(n - all - 1) % T.length];
   };
-  CK.turned = function (n) { return n > 11 && !CK.TOWNS.some(function (t) { return t[1] === n; }) && luck(n + 7000) < 0.5; };
-  CK.day = function (n, heat) {
-    n = Math.max(1, Math.floor(n) || 1); heat = Math.max(CK.HEAT[0], Math.min(CK.HEAT[1], heat || 0));
-    if (n === 1) return { n: 1, who: ["fei"], pace: 0.97, mercy: 1, bus: [3, 5.5], map: "MAP", flip: false };
+  /* The years. Ten days on the bike are one year, from 2017 to 2026, and each opens with one thing that really happened to the
+     people who do this work, and what it did to their day (the words are in src/36-years.js, the sources in docs/decisions.md).
+     price: what an order pays; time: how long they give you; more: orders in the air; bus: the gap between buses; rental: what
+     the bike costs a day; bonus: the deliveries prize; cover: what is left of a doctor's bill; fine: whether being late costs money */
+  CK.YEAR = 10; CK.FIRST = 2017;
+  CK.YEARS = [
+    { price: 1, time: 1.08, bonus: 1.5 },                           /* 2017: 3 km in 45 minutes, prizes for every ladder of orders */
+    { time: 1 },                                                    /* 2018: the same 3 km in 38 */
+    { time: 0.96, rental: 17 },                                     /* 2019: the new standard for electric bikes; plates */
+    { time: 1.02, more: 1, bus: 2 },                                /* 2020: empty streets, food left at the door */
+    { time: 1.12 },                                                 /* 2021: seven ministries: not the strictest algorithm */
+    { time: 1.12, cover: 0.5 },                                     /* 2022: injury cover starts in seven provinces */
+    { time: 1.12, cover: 0.5, price: 0.9 },                         /* 2023: more riders, less for each order */
+    { time: 1.12, cover: 0.5, price: 0.85 },                        /* 2024: over ten million of them */
+    { time: 1.12, cover: 0.5, price: 1.3, more: 2, bonus: 1.5 },    /* 2025: the big apps' war, milk tea for nothing */
+    { time: 1.12, cover: 0.5, price: 0.8, fine: false }             /* 2026: the war is over, and late is points, not money */
+  ];
+  CK.turn = function (n) { return Math.floor((Math.max(1, n) - 1) / CK.YEAR); };       /* which ten days these are, for as long as you ride */
+  CK.year = function (n) { return Math.min(CK.YEARS.length - 1, Math.floor((Math.max(1, n) - 1) / CK.YEAR)); };
+  /* what the day takes back, whoever won it. The app's cut, the bike and its batteries, the insurance: about what they are in life,
+     and together with the room close to the third of the pay that riders say it is */
+  CK.CUT = 0.06; CK.INSURE = 3; CK.BATTERY = 9; CK.RENTAL = 14;
+  /* the deliveries prize: so many orders, so much. The money is a real ladder of one lunch, from 2023 (half of it is paid here, for
+     half the pay); the steps are set for how fast this bike is */
+  CK.LADDER = [[15, 21], [25, 59], [33, 87], [42, 126]];
+  CK.ladder = function (done) { var i = 0; while (i < CK.LADDER.length && done >= CK.LADDER[i][0]) i++; return { won: i ? CK.LADDER[i - 1][1] : 0, at: i ? CK.LADDER[i - 1][0] : 0, next: CK.LADDER[i] || null }; };
+  /* the evening's bill: what came in, what went out, line by line, and what is left of the day. `o`: day, wins, goal, own (the bike is yours) */
+  CK.bill = function (R, won, o) {
+    var y = CK.YEARS[CK.year(o.day)], s = R.sum, inn = [], out = [], total = 0;
+    function row(list, id, n, k) { if (n > 0) { list.push({ id: id, n: n, k: k }); total += list === inn ? n : -n; } }
+    row(inn, "pay", s.pay, R.me.done); row(inn, "ladder", Math.round(CK.ladder(R.me.done).won * (y.bonus || 1) * 0.5), CK.ladder(R.me.done).at); row(inn, "tips", s.tips);
+    row(inn, "prize", won ? CK.prize(o.goal) : 0); row(inn, "fans", won ? 0 : CK.fans(o.goal));
+    row(out, "cut", Math.round(s.pay * CK.CUT)); row(out, "late", s.late + s.fines, s.nLate + s.nFines); row(out, "doctor", R.bills);
+    row(out, "bike", (o.own ? 0 : y.rental || CK.RENTAL) + CK.BATTERY); row(out, "insure", CK.INSURE); row(out, "room", CK.rent(o.day, o.wins));
+    return { inn: inn, out: out, total: total };
+  };
+  /* the account of all the days, for the end of the story: a day R and its bill go into `s`. A pixel of road is ten metres, which
+     makes a day of about 80 kilometres, as it is in life */
+  CK.count = function (s, R, B) {
+    function get(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i].n; return 0; }
+    s.orders += R.me.done; s.km += R.me.px / 100; s.crashes += R.me.crashes; s.doctor += R.bills; s.cut += get(B.out, "cut"); B.inn.forEach(function (r) { s.earned += r.n; });
+  };
+  /* `test`: what the cheats asked for, to try one thing without riding up to it: map, kind (the mood or the bus of the day), secs */
+  CK.day = function (n, heat, test) {
+    test = test || {}; n = Math.max(1, Math.floor(n) || 1); if (test.kind && n < 7) n = 7; heat = Math.max(CK.HEAT[0], Math.min(CK.HEAT[1], heat || 0));
+    if (n === 1) return { n: 1, who: ["fei"], pace: 0.97, mercy: 1, bus: [3, 5.5], map: test.map || "GUOMAO", year: 0, time: 1, cover: 1, fine: true };
     var d = { n: n, who: n === 2 ? ["fei", "zhou"] : ["fei", "zhou", "xue"], pace: (n === 2 ? 1.11 : n === 3 ? 1.15 : 1.13) + 0.03 * heat, mercy: 2 + Math.max(0, heat) / 3, bus: n === 2 ? [2.5, 4.5] : [2, 4],
-      map: CK.town(n), flip: CK.turned(n), price: 1, hard: n < 3 ? 0 : Math.max(0.3, Math.min(0.9, 0.35 + 0.08 * (n - 3) + 0.03 * heat)), junk: n >= 3 ? CK.TUNE.junk : 0, nag: n >= 4 ? CK.TUNE.nag : 0, more: 0 };
+      map: test.map || CK.town(n), price: 1, hard: n < 3 ? 0 : Math.max(0.3, Math.min(0.9, 0.35 + 0.08 * (n - 3) + 0.03 * heat)), junk: n >= 3 ? CK.TUNE.junk : 0, nag: n >= 4 ? CK.TUNE.nag : 0, more: 0 };
     if (n > 6) {
       /* the odd days bring a new bus until all are known, the even ones a mood */
-      var odd = n % 2, step = (n - 7) >> 1; d.kind = odd && step < CK.BUSES.length ? CK.BUSES[step] : odd ? "" : ["nags", "sale", "jam"][((n - 8) >> 1) % 3];
-      if (d.kind === "sale") { d.more = 2; d.price = 0.8; } else if (d.kind === "nags") d.nag = 0.36; else if (d.kind === "jam") { d.bus = [1.2, 2.4]; d.price = 1.25; }
-      d.buses = CK.BUSES.slice(0, step + odd); d.fresh = CK.BUSES.indexOf(d.kind) >= 0 ? d.kind : "";
+      var odd = n % 2, step = (n - 7) >> 1; d.kind = odd && step < CK.BUSES.length ? CK.BUSES[step] : odd ? "" : ["nags", "sale", "jam", "rain"][((n - 8) >> 1) % 4];
+      if (test.kind) d.kind = test.kind;
+      if (d.kind === "sale") { d.more = 2; d.price = 0.8; } else if (d.kind === "nags") d.nag = 0.36; else if (d.kind === "jam") { d.bus = [1.2, 2.4]; d.price = 1.25; } else if (d.kind === "rain") { d.more = 1; d.price = 1.4; }
+      d.buses = test.kind && CK.BUSES.indexOf(test.kind) >= 0 ? [test.kind] : CK.BUSES.slice(0, step + odd); d.fresh = CK.BUSES.indexOf(d.kind) >= 0 ? d.kind : "";
     }
+    var y = CK.YEARS[d.year = CK.year(n)]; d.price *= y.price || 1; d.more += y.more || 0; d.time = y.time || 1; d.cover = y.cover || 1; d.fine = y.fine !== false;
+    if (y.bus) d.bus = [d.bus[0] * y.bus, d.bus[1] * y.bus];
     return d;
   };
   /* the other buses: one long as a house, one that does not slow for the stop, and two nose to tail with a gap a brave rider can use */
   CK.BUSES = ["long", "fast", "pair"];
-  /* what the room costs: nothing on the first evening, and more each time the landlord hears you were king. */
-  CK.rent = function (n, wins) { return n < 2 ? 0 : Math.min(120, 20 + 3 * (wins || 0)); };
-  /* what it is all for, one after the other and only ever added to at the end (a save counts how many are paid): the roof
-     that leaks at home, a phone for the parents, ten midnight suppers with the host of the livestream, a house in the
-     village in six payments, 300 000 in all, and two tickets home. The second number is the prize for being king from then
-     on: the more people know you, the more it is, so the money for the next one is always some dozen days away at most. */
-  CK.GOALS = [["roof", 500, 120], ["phone", 1500, 200]]
-    .concat([300, 400, 500, 650, 800, 1000, 1200, 1400, 1700, 2500].map(function (prize) { return ["supper", 1000, prize]; }))
-    .concat([["base", 10000, 3600], ["ground", 30000, 5000], ["upper", 50000, 6500], ["top", 60000, 8000], ["tiles", 70000, 9900], ["yard", 80000, 9900], ["home", 1200, 9900]])
-    .map(function (g, i) { return { id: g[0], price: g[1], prize: g[2], nth: g[0] === "supper" ? i - 1 : 0 }; });
+  /* what the room costs: nothing on the first evening, more each time the landlord hears you were king, and more every year */
+  CK.ROOM = 80;
+  CK.rent = function (n, wins) { return n < 2 ? 0 : Math.round(Math.min(CK.ROOM, 20 + 3 * (wins || 0)) * (1 + 0.03 * CK.year(n))); };
+  /* what the money in your pocket is for, one after the other and only ever added to at the end (a save counts how many are
+     paid): the roof that leaks at home, a phone for the parents, ten midnight suppers with the host of the livestream, and,
+     once the house stands, two tickets home. A day stays a day's money, two or three hundred: being king pays a little more
+     as people get to know you, and never over 200 */
+  CK.GOALS = [["roof", 500], ["phone", 1500]].concat([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) { return ["supper", 1000, n]; })).concat([["home", 1200]])
+    .map(function (g) { return { id: g[0], price: g[1], nth: g[2] || 0 }; });
   CK.LOVE = 12;                 /* this many paid: the tenth supper */
-  CK.prize = function (goal) { return goal > 0 ? CK.GOALS[Math.min(goal, CK.GOALS.length) - 1].prize : 50; };
+  CK.prize = function (goal) { return Math.min(200, 50 + 25 * goal); };
   /* a day that somebody else won still has its fans, once the host has said your name on the air */
   CK.fans = function (goal) { return goal > 2 ? Math.round(CK.prize(goal) / 4) : 0; };
-  /* what money buys: the price of the first, the second... as many as there are prices. The guard breaks when it saves
-     you, the meal and the tip last one day: they are where the money keeps going. */
-  CK.SHOP = {
-    guard: { price: [25, 25, 25] }, helmet: { price: [120] }, motor: { price: [120, 260, 480, 800] },
-    early: { price: [100, 240, 450] }, food: { price: [15] }, mood: { price: [20] }
+  /* the house, 300 000 in six payments, is not paid from the pocket. Ten days are a year, so at the end of them the bankbook gets
+     what a year like those ten days puts by: 15 times their money, not 36 times, because a year is also eaten and lived, and
+     some of it is sent home. The book builds by itself, a step as soon as there is enough for it. */
+  CK.HOUSE = [["base", 10000], ["ground", 30000], ["upper", 50000], ["top", 60000], ["tiles", 70000], ["yard", 80000]].map(function (g) { return { id: g[0], price: g[1] }; });
+  CK.SAVES = 15;
+  /* the end of a year for a save {tens, book, house, gear}: what was put by, what was built with it, and what has worn out. A year
+     takes one level off the motor and the whole helmet; the alarm clock lives for ever */
+  CK.settle = function (s) {
+    var o = { earned: s.tens, add: Math.max(0, Math.round(s.tens * CK.SAVES / 100) * 100), built: [], from: s.house, motor: s.gear.motor, helmet: s.gear.helmet };
+    s.tens = 0; s.book += o.add;
+    while (s.house < CK.HOUSE.length && s.book >= CK.HOUSE[s.house].price) { s.book -= CK.HOUSE[s.house].price; o.built.push(s.house++); }
+    s.gear.motor = Math.max(0, s.gear.motor - 1); s.gear.helmet = 0; o.left = s.book;
+    return o;
   };
-  CK.price = function (what, have) { var p = CK.SHOP[what].price; return have >= p.length ? 0 : p[have]; };
+  /* what the pocket buys: the price of the first, the second... as many as there are prices. The guard breaks when it saves you,
+     the meal and the tip last one day, a year wears down the rest. `up`: it costs more every year, two thirds more by 2026 */
+  CK.SHOP = {
+    guard: { price: [25, 25, 25], up: true }, helmet: { price: [120], up: true }, motor: { price: [120, 250, 380, 500] },
+    early: { price: [100, 240, 450] }, food: { price: [15], up: true }, mood: { price: [20], up: true }
+  };
+  CK.price = function (what, have, day) { var s = CK.SHOP[what], p = s.price; return have >= p.length ? 0 : Math.round(p[have] * (s.up ? 1 + CK.year(day || 1) * 0.074 : 1)); };
 
   function rng(seed) {
     var a = seed >>> 0;
@@ -108,16 +167,16 @@
 
   CK.run = function (opt) {
     opt = opt || {};
-    var day = CK.day(opt.day, opt.heat), gear = opt.gear || {};
-    var G = opt.graph || CK.graph(day.flip ? CK.mirror(CK[day.map]) : CK[day.map]), M = G.map, rnd = rng(opt.seed == null ? 1 : opt.seed);
-    var R = { G: G, t: 0, left: T.time, over: false, events: [], orders: [], bus: null, busIn: T.busFirst, nextId: 1, wave: 0, next: null, rating: 0, gold: 0, day: day, guard: gear.guard || 0, chain: T.chain + (gear.mood ? 1.5 : 0), bills: 0, spawnIn: 2.2, minute: 0 };
+    var day = CK.day(opt.day, opt.heat, opt.test), long = opt.test && opt.test.secs || T.time, gear = opt.gear || {};
+    var G = opt.graph || CK.graph(CK[day.map]), M = G.map, rnd = rng(opt.seed == null ? 1 : opt.seed);
+    var R = { G: G, t: 0, left: long, over: false, events: [], orders: [], bus: null, busIn: T.busFirst, nextId: 1, wave: 0, next: null, rating: 0, gold: 0, day: day, guard: gear.guard || 0, chain: T.chain + (gear.mood ? 1.5 : 0), bills: 0, sum: { pay: 0, late: 0, fines: 0, tips: 0, nLate: 0, nFines: 0 }, notes: 0, spawnIn: 2.2, minute: 0 };
     function say(type, o) { o = o || {}; o.type = type; R.events.push(o); }
 
     /* ---- riders: always on a road, from one point toward the next ---- */
     function rider(from, to, d, who) {
       var x = G.exit(from, to);
       return { who: who, from: from, to: to, d: d || 0, len: x.len, hx: x.x, hy: x.y, x: 0, y: 0, v: 0, flow: 0, boost: 0, braking: false,
-        wish: null, down: 0, safe: 0, bag: [], done: 0, earn: 0, late: 0, chain: 0, best: 0, lastDrop: -99, crashes: 0 };
+        wish: null, down: 0, safe: 0, bag: [], done: 0, earn: 0, late: 0, chain: 0, best: 0, lastDrop: -99, crashes: 0, px: 0 };
     }
     function put(m) { var p = G.nodes[m.from]; m.x = p[0] + m.hx * m.d; m.y = p[1] + m.hy * m.d; }
     function take(m, x, d) { m.walk = x.walk; m.to = x.to; m.len = x.len; m.hx = x.x; m.hy = x.y; m.d = d; }
@@ -129,7 +188,7 @@
       return best;
     }
     function ride(m, dt, choose) {
-      m.d += m.v * dt;
+      m.d += m.v * dt; m.px += m.v * dt;
       var guard = 0;
       while (m.d >= m.len && guard++ < 4) { var over = m.d - m.len, back = m.from, off = G.exit(back, m.to).ave, hx = m.hx, hy = m.hy; m.from = m.to; take(m, choose(m, m.from, back), over); m.free = off && !G.exit(m.from, m.to).ave; m.straight = dot(m.hx, m.hy, hx, hy) > 0.8; }
       if (m.d > 14) m.free = false;
@@ -234,7 +293,7 @@
       m.camp = false;
       if (!m.habit.waits) return false;
       var left = m.len - m.d;
-      return left > 10 && left < 18 && !R.clear(m.to, m.hx);
+      return left > 10 && left < 18 && !R.clear(m.to, m.hx, m.hy);
     }
     function hisWay(m, node, back) {
       var p = m.goal, ways = G.out[node], best = null, least = 1e9;
@@ -250,7 +309,7 @@
     /* ---- orders ---- */
     function limit(o) {
       var i = Math.min(2, Math.floor(R.t / 60)), d = between(o.shop, o.home) / 60;
-      return !day.price ? T.limits[i] : o.nag ? T.nagBase + T.nagPer * d + (o.home.walk ? 1 : 0) : (T.base + T.per * d) * T.tight[i];
+      return !day.price ? T.limits[i] : o.nag ? T.nagBase + T.nagPer * d + (o.home.walk ? 1 : 0) : (T.base + T.per * d) * T.tight[i] * day.time * (o.slow ? 0.75 : 1);
     }
     /* money goes, but never below nothing */
     function lose(m, n) { n = Math.min(n, m.earn); m.earn -= n; return n; }
@@ -258,7 +317,8 @@
     function add(shop, home, kind) {
       var d = between(shop, home), hard = G.hard(shop, home), pay = !day.price ? T.pay : kind === "gold" ? T.gold : kind === "junk" ? 1 : Math.max(kind === "nag" ? 8 : 3, Math.round(d / 22 * (day.hard ? T.easy + rnd() * 0.35 + T.steep * hard : 0.7 + rnd() * 0.8) * day.price * (kind === "nag" ? T.nagPay : 1))) + (home.walk ? T.legs : 0);
       if (day.hard && !kind || kind === "nag") pay = Math.min(pay, T.gold - 1);          /* nothing pays like gold */
-      var o = { pay: pay, junk: kind === "junk", gold: kind === "gold", nag: kind === "nag", hard: !!day.hard && hard >= T.big && kind !== "junk", id: R.nextId++, shop: shop, home: home, on: true, born: R.t, by: null, due: 0, limit: 0 };
+      var tell = day.price && !kind && R.notes < 4 && rnd() < T.note ? (R.notes++, rnd() < 0.65 ? "tip" : "slow") : null;
+      var o = { tip: tell === "tip" ? 2 + Math.floor(rnd() * 4) : 0, slow: tell === "slow", pay: pay, junk: kind === "junk", gold: kind === "gold", nag: kind === "nag", hard: !!day.hard && hard >= T.big && kind !== "junk", id: R.nextId++, shop: shop, home: home, on: true, born: R.t, by: null, due: 0, limit: 0 };
       R.orders.push(o); say(o.gold ? "gold" : "order", { o: o }); return o;
     }
     function pick(list) { return list[Math.floor(rnd() * list.length)]; }
@@ -305,12 +365,15 @@
         } else if (o.by === m) {
           m.bag.splice(m.bag.indexOf(o), 1); R.orders.splice(i, 1); m.done++;
           var late = R.t > o.due; if (late) m.late++;
-          var pay = late && day.price ? Math.floor(o.pay / 2) : o.pay; m.earn += pay;                /* late, and the app keeps half */
+          /* late, and the app keeps half; from 2026 it keeps its hands off the money and takes a point of your rating instead */
+          var pay = late && day.price && day.fine ? Math.floor(o.pay / 2) : o.pay, tip = late ? 0 : o.tip; m.earn += pay + tip;
+          if (m === me) { R.sum.pay += o.pay; R.sum.late += o.pay - pay; R.sum.tips += tip; if (late) R.sum.nLate++; if (late && !day.fine) R.rating = Math.max(0, R.rating - 1); }
           m.chain = !late && R.t - m.lastDrop <= (m === me ? R.chain : T.chain) ? m.chain + 1 : 1; m.lastDrop = R.t;
           m.best = Math.max(m.best, m.chain);
           if (m !== me) m.stop = m.habit.stop;               /* they get off at every door, you throw it from the bike */
           if (!late) m.boost = Math.min(2.4, 0.7 + 0.35 * m.chain) * (m === me && gear.food ? 1.4 : 1);     /* a full stomach pushes longer */
-          say("drop", { who: m.who, o: o, late: late, chain: m.chain, pay: pay });
+          say("drop", { who: m.who, o: o, late: late, chain: m.chain, pay: pay + tip, tip: tip });
+          if (m === me) { var L = CK.ladder(m.done); if (L.at === m.done) say("ladder", { n: L.at }); }
           if (m === me && o.junk && !late && ++R.rating >= T.full) { R.rating = 0; R.gold++; R.spawnIn = 0; say("rated"); }
           if (m === me && m.chain % T.waveAt === 0) { R.wave = T.wave; say("wave", { chain: m.chain }); }
         }
@@ -319,11 +382,9 @@
 
     /* ---- the bus: the only traffic there is, and one at a time. Its whole lane goes dark first, then it comes through
        without slowing. Riding along the avenue is safe; crossing in front of it is not. ---- */
-    var ways = M.avenues.map(function (av) {
-      var a = G.nodes[av.nodes[0]], b = G.nodes[av.nodes[av.nodes.length - 1]], h = a[1] === b[1];
-      return { h: h, line: h ? a[1] : a[0], nodes: av.nodes, end: h ? M.w : M.h };
-    });
-    function busAt(c) { var side = c.way.h ? 5 * c.s : -5 * c.s; c.x = c.way.h ? c.p : c.way.line + side; c.y = c.way.h ? c.way.line + side : c.p; }
+    var ways = M.avenues.map(function (av) { return CK.line(M, av.nodes); });
+    /* so far along the line, on the right hand side of the road */
+    function busAt(c) { var q = c.way.at(c.p); c.hx = q.hx * c.s; c.hy = q.hy * c.s; c.x = q.x - 5 * c.hy; c.y = q.y + 5 * c.hx; }
     function traffic(dt) {
       var c = R.bus;
       if (c) {
@@ -337,23 +398,33 @@
       /* a day that brings a new bus shows it every other time; after that any of those known may come */
       var kind = "", some = day.buses || []; if (some.length && rnd() < 0.5) kind = day.fresh || pick(some);
       var w = pick(ways), s = rnd() < 0.5 ? 1 : -1, len = kind === "long" ? 52 : T.busLen, v = kind === "fast" ? 160 : T.bus;
-      c = R.bus = { way: w, s: s, kind: kind, len: len, v: v, gap: kind === "pair" ? 74 : 0, p: (s > 0 ? 0 : w.end) - s * (len / 2 + v * T.busWarn), hx: w.h ? s : 0, hy: w.h ? 0 : s };
+      c = R.bus = { way: w, s: s, kind: kind, len: len, v: v, gap: kind === "pair" ? 74 : 0, p: (s > 0 ? 0 : w.end) - s * (len / 2 + v * T.busWarn) };
       busAt(c); say("bus", { bus: c });
     }
     /* is it safe to cross at this point, for someone heading this way? */
-    R.clear = function (node, hx) {
-      var c = R.bus; if (!c || R.wave > 0 || c.way.nodes.indexOf(node) < 0 || c.way.h === (Math.abs(hx) > 0.7)) return true;
-      var ahead = ((c.way.h ? G.nodes[node][0] : G.nodes[node][1]) - c.p) * c.s;
+    R.clear = function (node, hx, hy) {
+      var c = R.bus, i; if (!c || R.wave > 0 || (i = c.way.nodes.indexOf(node)) < 0) return true;
+      var q = c.way.at(c.way.on[i]); if (Math.abs(dot(q.hx, q.hy, hx, hy)) > 0.8) return true;
+      var ahead = (c.way.on[i] - c.p) * c.s;
       return ahead < -c.len - c.gap || ahead > c.v * 1.2;
     };
+    /* on the bus's own road: with it, and not across it */
+    function along(c, m) { var i = c.way.nodes.indexOf(m.from), j = c.way.nodes.indexOf(m.to); return i >= 0 && j >= 0 && Math.abs(i - j) === 1; }
+    /* a bus is as long as it is, and bends with the road */
+    function under(c, m, p) {
+      for (var d = -c.len / 2; d <= c.len / 2; d += 2) {
+        var q = c.way.at(p + d), hx = q.hx * c.s, hy = q.hy * c.s, x = m.x - q.x + 5 * hy, y = m.y - q.y - 5 * hx;
+        if (Math.abs(x * hx + y * hy) <= 1.5 && Math.abs(x * hy - y * hx) <= 4) return true;
+      }
+      return false;
+    }
     function hit(m) {
       var c = R.bus;
       if (!c || m.safe > 0 || m.down > 0 || m.free || (m === me && R.wave > 0)) return;   /* free: just turned off the avenue, with the bus and not across it */
-      if (Math.abs(dot(c.hx, c.hy, m.hx, m.hy)) > 0.8) return;
-      var along = (m.x - c.x) * c.hx + (m.y - c.y) * c.hy, across = Math.abs((m.x - c.x) * c.hy + (m.y - c.y) * c.hx);
-      if ((Math.abs(along) > c.len / 2 && !(c.gap && Math.abs(along + c.gap) <= c.len / 2)) || across > 4) return;
+      if (along(c, m) || Math.abs(m.x - c.x) + Math.abs(m.y - c.y) > c.len + c.gap + 12) return;
+      if (!under(c, m, c.p) && !(c.gap && under(c, m, c.p - c.s * c.gap))) return;
       if (m === me && R.guard > 0) { R.guard--; m.safe = T.safe; m.v *= 0.5; m.flow = 0; say("guard", { x: m.x, y: m.y }); return; }
-      var bill = day.price ? lose(m, m === me && gear.helmet ? T.bill / 2 : T.bill) : 0; if (m === me) R.bills += bill;
+      var bill = day.price ? lose(m, Math.round(T.bill * day.cover * (m === me && gear.helmet ? 0.5 : 1))) : 0; if (m === me) R.bills += bill;
       m.down = T.crash; m.v = 0; m.flow = 0; m.boost = 0; m.chain = 0; m.lastDrop = -99; m.crashes++;
       say("crash", { who: m.who, x: m.x, y: m.y, bill: bill });
     }
@@ -375,7 +446,7 @@
     R.begin = function () { if (!R.orders.length) add(G.place(M.start.shop), G.place(M.start.home)); };
     R.step = function (dt) {
       if (R.over) return;
-      R.t += dt; R.left = Math.max(0, T.time - R.t);
+      R.t += dt; R.left = Math.max(0, long - R.t);
       traffic(dt);
       if (me.full > 0) me.full -= dt;
       speed(me, dt, T.slow * kick, T.fast * kick); ride(me, dt, myWay); hit(me); touch(me, T.bag);
@@ -395,13 +466,13 @@
         /* what nobody wants goes back to the app; what you never bring is called off, and costs a point of rating */
         if (o.on ? !o.gold && R.t - o.born > T.gone : R.t > o.due + (o.nag ? 0 : T.grace)) {
           R.orders.splice(q, 1);
-          if (!o.on) { o.by.bag.splice(o.by.bag.indexOf(o), 1); var cost = o.nag ? lose(o.by, T.fine) : 0; if (o.by === me) { R.rating = Math.max(0, R.rating - 1); me.chain = 0; say(o.nag ? "angry" : "off", { o: o, cost: cost }); } }
+          if (!o.on) { o.by.bag.splice(o.by.bag.indexOf(o), 1); var cost = o.nag && day.fine ? lose(o.by, T.fine) : 0; if (o.by === me) { R.sum.fines += cost; if (o.nag) R.sum.nFines++; R.rating = Math.max(0, R.rating - 1); me.chain = 0; say(o.nag ? "angry" : "off", { o: o, cost: cost }); } }
         }
       }
       var open = 0; R.orders.forEach(function (o) { if (o.on) open++; });
       R.spawnIn -= dt;
       if (R.spawnIn <= 0 && open < wanted()) R.spawnIn = spawn() ? (1.6 + rnd() * 1.2) / (1 + 0.25 * (rivals.length - 1)) : 0.3;
-      var minute = Math.floor(R.t / 60);
+      var minute = Math.floor(R.t / (long / 3));       /* a third of the run: a minute, but for the cheat */
       if (minute !== R.minute && R.left > 0) { R.minute = minute; say("rush", { minute: minute }); }
       if (R.left <= 0) { R.over = true; say("over"); }
     };

@@ -7,11 +7,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Lo-PDA</title>
-<meta name="description" content="A four-tone handheld from 1986 that lives on your phone. Games, learning courses, music tools, a diary, Card Box and 37 small community apps. No accounts, works offline.">
+<meta name="description" content="Open a web page, get a handheld: four tones, a D-pad, games, learning courses, music tools, a diary, Card Box and 37 small community apps. No accounts, works offline.">
 <meta name="theme-color" content="#171815">
 <link rel="stylesheet" href="site/site.css">
 <meta property="og:title" content="Lo-PDA">
-<meta property="og:description" content="A handheld from 1986. It lives on your phone.">
+<meta property="og:description" content="Open a web page, get a handheld.">
 <meta property="og:image" content="https://nowheremanx.github.io/lopda/docs/images/readme-hero.png">
 <meta property="og:url" content="https://nowheremanx.github.io/lopda/">
 <meta name="twitter:card" content="summary_large_image">
@@ -39,6 +39,9 @@ a{color:inherit}
 .lcd{font-family:var(--f-lcd);letter-spacing:.08em;text-transform:uppercase}
 h1,h2{font-family:var(--f-display);font-weight:700;letter-spacing:-.035em;line-height:1.02;text-wrap:balance;margin:0}
 h1{font-size:clamp(46px,8.4vw,104px)}
+/* Chinese may break after any character: .p keeps a phrase together, and the size keeps the second one on one line */
+html[lang=zh] h1{font-size:clamp(46px,7vw,80px)}
+h1 .p{display:inline-block}
 h2{font-size:clamp(36px,5.6vw,68px)}
 h3{font:600 20px/1.25 var(--f-display);letter-spacing:-.01em;margin:0 0 6px}
 p{margin:0}
@@ -148,7 +151,7 @@ footer .mark{font-family:var(--f-lcd);font-size:22px;color:var(--on-case);margin
 <header class="hero" id="top"><div class="wrap grid">
   <div class="copy">
     <div class="eyebrow lcd">Model LP-86 &middot; 4-tone LCD &middot; 1986</div>
-    <h1 data-i18n="hero.h">A handheld from 1986. It lives on your phone.</h1>
+    <h1 data-i18n="hero.h">Open a web page, get a handheld.</h1>
     <p class="lede" data-i18n="hero.p">Four shades of green and a D-pad. Games, learning courses, music tools, a diary, and Card Box for .apkg flashcard decks. No accounts, no ads. It works offline.</p>
     <div class="ctas">
       <a class="btn home" href="runtime/" data-i18n="cta.open">Open Lo-PDA</a>
@@ -279,9 +282,9 @@ PAD.music.play({ bpm: 120,
 
 <script>
 (function () {
-  // Chinese text, keyed like the data-i18n attributes. Values may hold <b> (the captions).
+  // Chinese text, keyed like the data-i18n attributes. Values may hold <b> (the captions) and <span class="p"> (a phrase that stays on one line).
   var ZH = {
-    "hero.h": "一台 1986 年的掌机，住在你的手机里。",
+    "hero.h": "打开网页，<span class=\"p\"><span class=\"p\">就是一台</span><span class=\"p\">掌机。</span></span>",
     "hero.p": "四种绿色，一个十字键。游戏、学习课程、音乐工具、日记，还有能导入 .apkg 闪卡卡组的卡片盒。不用注册，没有广告，离线也能用。",
     "cta.open": "打开 Lo-PDA", "cta.install": "添加到主屏幕", "hero.fine": "免费，开源，为手机而做。",
     "tones.e": "屏幕", "tones.h": "四种色调，就是全部。",
