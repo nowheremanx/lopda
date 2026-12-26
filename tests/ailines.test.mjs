@@ -387,3 +387,25 @@ test("own words: no AI is an answer too; it is stored, and an older runtime's do
   assert.deepEqual(["notes", "pet"].map((u) => L.choice(again, u, P).state), ["ask", "ask"]);
   assert.equal(L.seen(again, "pet"), false);
 });
+
+/* ---- a store app that says it sends personal things (decisions.md section 156) ---- */
+test("a store app of its own: its words are part of the yes, no AI outlives new words, uninstalled it is forgotten", () => {
+  const { st, a, b } = own(), use = "app:two-pies", W = '["when","out","not"]';
+  assert.ok(L.own(use));
+  assert.ok(!L.own("apps"), "the other store apps share the default as before");
+  assert.deepEqual([L.choice(st, use, P, W).state, L.pick(st, use, P, W)], ["ask", null]);
+  L.allow(st, use, b.id, W);
+  assert.equal(L.pick(st, use, P, W).id, b.id);
+  const back = L.load(plain(L.toDoc(st)));
+  assert.equal(L.pick(back, use, P, W).id, b.id, "kept");
+  assert.deepEqual([L.choice(back, use, P, W + "!").state, L.pick(back, use, P, W + "!")], ["ask", null], "other words, another question");
+  assert.equal(L.pick(back, use, P), null, "a caller that forgets the words gets no line");
+  assert.equal(L.pick(back, "apps", P).id, a.id);
+  L.setOn(back, b.id, false);
+  assert.deepEqual([L.choice(back, use, P, W).state, L.pick(back, use, P, W)], ["lost", null]);
+  L.allow(back, use, "", W);
+  assert.deepEqual([W, W + "!"].map((w) => L.choice(back, use, P, w).state), ["off", "off"]);
+  assert.equal(L.forget(back, use), true);
+  assert.equal(L.choice(back, use, P, W).state, "ask");
+  assert.equal(L.forget(back, use), false);
+});

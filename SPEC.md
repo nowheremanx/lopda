@@ -78,6 +78,7 @@ No other files are loaded. Images, sounds and fonts must be embedded in
 | `buttons` | Optional, `lopda/1` only. `true` shows the chin buttons while the app runs (section 4). Leave it out for touch-only apps. |
 | `keys` | Optional, `lopda/1` only (runtime 1.22.13+). `true` gives a touch app the same keys from a keyboard, a Bluetooth controller or a remote, and no chin buttons on the screen (section 4). Older runtimes ignore the field. |
 | `quickExit` | Optional, `lopda/1` only (runtime 1.22.17+). `true`: a tap on HOME leaves the app; without it HOME must be held (section 6.10). For a tool one looks into and leaves. Older runtimes ignore the field. |
+| `aiSends` | Optional, `lopda/1` only, with `"ai"` (runtime 1.22.24+). What the app sends down the AI line, when, and what it never sends, in `zh` and `en`. **Required of an app that sends anything personal**; the player then picks its line (section 6.12, "Personal things"). |
 | `cheats` | Optional, `lopda/1` only (runtime 1.21.0+). Cheats for players and testers, applied by the Terminal's `cheat` command to the app's save (section 2.1). Older runtimes ignore the field. |
 
 `registry/index.json` adds `released` (`YYYY-MM-DD`) to every entry: the commit that first added the app's
@@ -963,6 +964,32 @@ PAD.ai.openSettings();      // runtime 1.22.1: leave for Settings -> AI line; it
     counts against the budget and in the ledger when the provider reports nothing. A conversation that sends its history again
     sends its pictures again: keep the model's words about a picture and drop the picture from older messages.
 
+- **Personal things** (runtime 1.22.24). An app that sends anything the player wrote or recorded about themselves (a diary line,
+  a question for an oracle, how they spent their week) says so in its manifest. What a player says at a game's table, in a role, is not that.
+
+  ```json
+  "permissions": ["ai"],
+  "aiSends": {
+    "zh": {"when": "只在你点「听听 AI 怎么说」的时候发。", "out": "你写的这一句，原样发出去。", "not": "以前写的句子、日期、你的名字。"},
+    "en": {"when": "Sent only when you press \"Ask the AI\".", "out": "the line you wrote, word for word.", "not": "lines from before, the date, your name."}
+  }
+  ```
+
+  - Both languages, three plain sentences each: `when` it is sent (120 characters at most), `out`, everything that is (400), and
+    `not`, what the player might fear is sent and is not (200). It is a promise: name every field your prompt carries. When the prompt
+    changes, change the words. Any change to them, even one letter, asks every player again.
+  - Such an app **never follows the default line**. Before its first call the runtime shows these words, marked as the author's, and
+    the player's lines, each with who gets the text; the player picks one, or no AI. **The app draws no question of its own**: it calls
+    `chat()` from the player's press and the runtime asks when it has to, then sends that very call. Left without an answer the call
+    fails as `denied`, after "no AI" as `off`, with no line at all as `nokey`.
+  - `await PAD.ai.choose()` opens the same sheet again, for a row of the app's own ("AI line: DeepSeek →"), only from a press;
+    it gives the new `status()`, or fails as `busy` over another dialog.
+  - `status().state` has one more value here, `"ask"`: nothing is picked, or the picked line is gone. No other line stands in for it.
+  - `lines()` holds only the picked line, or nothing: use its name to say who gets the text. `chat({line})` with another id is `noline`.
+  - **An older runtime does not know `aiSends` and would send down the default line without a word.** So use AI only when
+    `typeof PAD.ai.choose === "function"`; the checker insists on it. The app has to be whole without AI anyway.
+  - `sdk/examples/ai-diary` is the example. In `sdk/dev.html` a select answers for the player, and the words go to the log.
+
 - **Failures** reject with `err.code`: `off` (the player turned AI off for this app), `nokey` (no AI line),
   `denied` (no permission, or the player said no), `over` (a budget is spent), `busy` (too many calls: 16 already
   waiting, or a runtime dialog is open; past 60 starts a minute an app's calls wait their turn instead), `big` (over the limits below), `bad` (not a request), `key`,
@@ -985,7 +1012,7 @@ PAD.ai.openSettings();      // runtime 1.22.1: leave for Settings -> AI line; it
 - **Permission.** The install dialog shows the AI icon and grants it. An app that has the permission but no grant
   (installed before it asked, or an update added it) gets the runtime's own dialog on its first `chat`, once.
 - **What to send.** Only what the game needs. It all goes to the player's AI provider; never send the player's notes or word
-  book, or a picture they did not just take, pick or draw for this, and say in the app what is sent. The store review checks the prompts in your source.
+  book, or a picture they did not just take, pick or draw for this, and say in the app what is sent (`aiSends` above, for anything personal). The store review checks the prompts in your source.
 - **Your engine decides.** Treat an answer as a proposal: check it against the legal moves, retry once with the reason,
   then fall back to a rule of your own. A model's answer must never be able to break your rules.
 - **Text on screen.** A model can write any character, and a `data-lo-font` block holds only the ones your app uses, so

@@ -1,7 +1,8 @@
 /*
  * Lo-PDA built-in part: the sheet on which a program that sends the player's own words says so, and the player picks the AI
- * line for it (decisions.md section 155). Two programs do: 问问 ("notes") and the pet ("pet"). Generic ones (scripts, Tape4,
- * the store apps) follow the default line and never come here.
+ * line for it (decisions.md section 155). Two built-ins do: 问问 ("notes") and the pet ("pet"); and every store app that says in
+ * its manifest what personal things it sends ("app:<id>", section 156), whose own words the sheet shows as the author's.
+ * Generic ones (scripts, Tape4, the other store apps) follow the default line and never come here.
  *
  * One sheet for all three ways in (the program's first use, the program's own row, Settings -> AI 线路 -> 谁用哪条), so what
  * is sent is said in one place: strings.js aipick.<use>.when / .out / .not. Those words are a promise. A change to what
@@ -11,6 +12,7 @@
  * LP.aiPick.open(use, {done, back, auto}):
  *   done(state)   the sheet closed: "ready", "off", or "" (left without an answer: nothing changed, nothing is sent)
  *   back()        shows the program again after a visit to Settings for a first line; the sheet then opens once more
+ *   again         false: back() starts the program over (a store app), so the sheet waits to be asked for
  *   auto          it opened by itself: leaving it without an answer is remembered, so it does so once
  * Nothing is chosen for the player: no row is marked when it opens, and A does nothing until ▼ or a finger picked one.
  * Copyright (c) 2026 Haowei Wu. MIT License, see LICENSE.
@@ -29,13 +31,14 @@ function rows(){
     return {k:"line", id:l.id, l:l.name, s:l.to, tag:l.id===d.now ? tr("aipick.now") : l.id===d.before ? tr("aipick.before") : "", on:l.id===d.now};
   });
   if(!out.length) out.push({k:"go", l:tr("aipick.go"), s:tr("aipick.go.s")});
-  out.push({k:"off", l:tr("aipick.off"), s:tr("aipick."+K.use+".off"), tag:d.state==="off" ? tr("aipick.now") : "", on:d.state==="off"});
+  out.push({k:"off", l:tr("aipick.off"), s:tr("aipick."+(d.app ? "app" : K.use)+".off"), tag:d.state==="off" ? tr("aipick.now") : "", on:d.state==="off"});
   return out;
 }
 function open(use,o){
   if(!LP.ai || !LP.ai.sheet) return;
   var a=document.activeElement;
-  if(a && /^(INPUT|TEXTAREA)$/.test(a.nodeName)) a.blur();
+  /* an app's frame too: with the focus in there its keys would not come here */
+  if(a && /^(INPUT|TEXTAREA|IFRAME)$/.test(a.nodeName)) a.blur();
   K={use:use, o:o||{}, data:LP.ai.sheet(use), pick:-1, at:Date.now(), arm:"", bad:""};
   render(true);
 }
@@ -53,7 +56,7 @@ function act(i){
   if(!r || Date.now()-K.at<STILL) return;
   if(r.k==="go"){
     close();
-    LP.openAiSettings(o.back ? function(){ o.back(); open(use,o); } : null);
+    LP.openAiSettings(o.back ? function(){ o.back(); if(o.again!==false) open(use,o); } : null);
     return;
   }
   if(!LP.ai.allow(use,r.k==="off" ? "" : r.id)){ K.pick=i; K.bad=LP.ai.whyNot(); sfx("err"); render(); return; }
@@ -65,13 +68,16 @@ function part(box,head,text){
 function render(fresh){
   var host=$("ai-pick"), old=host.querySelector(".ai-pick-body"), top=old && !fresh ? old.scrollTop : 0, d=K.data;
   host.textContent=""; host.hidden=false;
-  host.appendChild(el("p","sheet-title",tr("aipick."+K.use+".title")));
+  var app=d.app, says=app && app.says, own=function(k){ return says ? says[k] || "" : tr("aipick."+K.use+"."+k); };
+  host.appendChild(el("p","sheet-title",app ? tr("aipick.app.title",{name:app.name}) : own("title")));
   var body=el("div","ai-pick-body"), ul=el("ul","ai-pick-list");
   if(d.state==="lost") body.appendChild(el("p","ai-pick-note",tr("aipick.lost")));
+  else if(app && app.changed) body.appendChild(el("p","ai-pick-note",tr("aipick.app.changed")));
   else if(d.state==="ask" && d.ran) body.appendChild(el("p","ai-pick-note",tr("aipick.ran")));
-  body.appendChild(el("p","ai-pick-part",tr("aipick."+K.use+".when")));
-  part(body,tr("aipick.out"),tr("aipick."+K.use+".out"));
-  part(body,tr("aipick.not"),tr("aipick."+K.use+".not"));
+  body.appendChild(el("p","ai-pick-part",own("when")));
+  part(body,tr("aipick.out"),own("out"));
+  part(body,tr("aipick.not"),own("not"));
+  if(app) body.appendChild(el("p","ai-pick-by",tr("aipick.app.by")));
   body.appendChild(el("p","ai-pick-head",tr(d.lines.length ? "aipick.who" : "aipick.none")));
   rows().forEach(function(r,i){
     var li=el("li",i===K.pick ? "on" : ""), t=el("span","ai-pick-name",r.l);
