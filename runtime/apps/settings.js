@@ -135,7 +135,9 @@ function renderSaves(){
    The user's keys, one line per key, like a phone's SIM cards, in one document of their own. A key never leaves this
    phone except in a request to its own provider: the document is kept out of the backup, and a restore leaves the one
    already here. Settings shows the last four characters only. LP.ai is what other programs use: on(use), ask(o),
-   line(use), err(e, use), watch(fn); `use` is "scripts", "studio", "score" or "pet".
+   line(use), err(e, use), watch(fn); `use` is "scripts", "studio", "score", "pet" or "notes". The last two send what the
+   player wrote themselves: they have a line only once the player has read what is sent and picked one (state, sheet and
+   allow below, the sheet itself in apps/aipick.js, decisions.md section 155).
    Data safety: nothing is written to the document before it has been read. A read that fails (readFailed) or a document
    from a newer Lo-PDA (newer) blocks every write until a later read succeeds, so one new line can never erase the others. */
 var AIP="data/users/local/ai", AL=window.LopdaAiLines, PROV=window.LopdaAI.PROVIDERS;
@@ -534,21 +536,24 @@ function renderAiMain(){
   });
   focus.push($("set-ai-add-open"));
   var on=AL.onLines(AI.st), uses=$("set-ai-uses");
-  uses.hidden=on.length<2;
-  if(on.length>=2){
+  /* with one line there is nothing to choose for most programs; the ones the player picks a line for are always here */
+  uses.hidden=!on.length;
+  $("set-ai-def").hidden=on.length<2;
+  if(on.length){
     var def=AL.find(AI.st,AI.st.def);
     $("set-ai-def-value").textContent=(def ? lineName(def) : "")+" ›";
-    focus.push($("set-ai-def"));
+    if(on.length>=2) focus.push($("set-ai-def"));
     var ulu=$("set-ai-use-links"); ulu.textContent="";
     AL.USES.forEach(function(u){
+      if(on.length<2 && !AL.own(u)) return;
       var li=document.createElement("li"); li.className="set-ai-use";
       li.setAttribute("role","button"); li.setAttribute("tabindex","0"); li.setAttribute("data-use",u);
       var label=document.createElement("span"); label.className="set-ai-name"; label.textContent=tr("ai.use."+u);
       var chosen=AI.st.use[u] && AL.find(AI.st,AI.st.use[u].line);
       var value=document.createElement("span"); value.className="set-ai-value";
-      value.textContent=(chosen && chosen.on ? lineName(chosen) : tr("ai.use.default"))+" ›";
+      value.textContent=(AL.own(u) ? ownWord(u) : chosen && chosen.on ? lineName(chosen) : tr("ai.use.default"))+" ›";
       li.appendChild(label); li.appendChild(value);
-      li.onclick=function(){ openAiUse(u); };
+      li.onclick=AL.own(u) ? function(){ LP.aiPick.open(u); } : function(){ openAiUse(u); };
       ulu.appendChild(li); focus.push(li);
     });
   } else $("set-ai-use-links").textContent="";
@@ -556,6 +561,11 @@ function renderAiMain(){
   return focus;
 }
 
+/* where a program that sends the player's own words stands, in a word or two: its line, 不用 AI, or 还没选 */
+function ownWord(u){
+  var c=AL.choice(AI.st,u,PROV);
+  return c.line ? lineName(c.line) : tr("aipick.w."+c.state);
+}
 function renderAiAdd(){
   var ul=$("set-ai-providers"), focus=[];
   ul.textContent="";
@@ -1305,6 +1315,16 @@ function appLines(){
 function gateError(code){ var e=new Error(code); e.code=code; return e; }
 function gateFail(code){ var p=Promise.reject(gateError(code)); p.stop=function(){}; return p; }
 
+/* who gets what goes down a line, in words: the address the requests really go to, and whether it is passed on from there */
+function lineTo(l){
+  var p=lineProvider(l), near=lineNear(l), m=/^https?:\/\/([^\/]+)/.exec(p && p.url || "");
+  if(!p || !p.custom) return tr(l.provider==="openrouter" ? "aipick.to.relay" : "aipick.to",{host:m ? m[1] : ""});
+  var host=lineSite(l);
+  /* Ollama hands its "cloud" models on to its own servers */
+  if(near && /[:-]cloud$/i.test(l.model)) return tr("aipick.to.cloud",{host:host});
+  if(near==="local") return tr(/^http:/i.test(l.url) ? "aipick.to.home.http" : "aipick.to.home",{host:host});
+  return tr(near ? "aipick.to.here" : "aipick.to.own",{host:host});
+}
 LP.ai={
   PATH:AIP,
   /* is there a line this program can use? ("score" needs one that can see) */
@@ -1312,6 +1332,8 @@ LP.ai={
   /* o: {use, messages, max, onText, onModel, onSignal, model}; the line, its key, provider and model are added here */
   ask:function(o){
     var use=o && o.use || "", l=AL.pick(AI.st,use,PROV);
+    /* a line is there, the player has not picked it for this program: nothing goes out */
+    if(!l && AL.own(use) && AL.choice(AI.st,use,PROV).state!=="none") return gateFail("choose");
     if(!l) return AIH.ask({key:"", messages:[]});
     var model=AL.modelFor(AI.st,use,l,PROV,SCORE_PAGES.DEFAULT_MODEL);
     return meterBuiltin(use || "other",o,function(q){ return askLine(l,q,model); });
@@ -1349,8 +1371,26 @@ LP.ai={
     },
     endGame:function(id,game){ if(MET.loaded && AG.endGame(MET.led,id,game,Date.now())) meterChanged(); }
   },
-  /* the site a program's requests would go to, for a screen that asks before it sends */
-  site:function(use){ return lineSite(AL.pick(AI.st,use||"",PROV)); },
+  /* ---- the programs that send the player's own words ("notes", "pet"; AL.choice) ----
+     "none" | "ask" | "lost" | "off" | "ready" */
+  state:function(use){ return AI.loaded ? AL.choice(AI.st,use,PROV).state : "none"; },
+  word:ownWord,
+  /* may the sheet open by itself? Once for each time the program is without an answer */
+  unseen:function(use){ var s=this.state(use); return (s==="ask" || s==="lost") && aiWritable() && !AL.seen(AI.st,use); },
+  setSeen:function(use){ if(aiWritable()){ AL.setSeen(AI.st,use); saveAiDoc(); } },
+  /* everything apps/aipick.js shows: the lines that can carry it, each with who gets the text; now: the one in use, before:
+     the one picked for this program before it had to be asked; ran: it has sent something down a line by itself */
+  sheet:function(use){
+    var c=AL.choice(AI.st,use,PROV), u=AI.st.use[use];
+    return {state:c.state, now:c.line ? c.line.id : "", before:u && !u.told ? u.line : "", ran:AG.used(MET.led,use),
+      lines:AI.st.lines.filter(function(l){ return AL.usable(l,PROV,false); }).map(function(l){ return {id:l.id, name:lineName(l), to:lineTo(l)}; })};
+  },
+  /* the player's answer: a line's id, or "" for no AI here. false: nothing could be written, so nothing changed */
+  allow:function(use,id){
+    if(!aiWritable() || !AL.allow(AI.st,use,id)) return false;
+    saveAiDoc(); aiChanged(); return true;
+  },
+  whyNot:function(){ return tr(AI.st.newer ? "ai.newer" : "ai.readfail"); },
   /* the line a program would use, for its status line and messages: never the key */
   line:function(use){
     var l=AL.pick(AI.st,use||"",PROV), p=l && window.LopdaAI.provider(l.provider);
