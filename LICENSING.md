@@ -60,6 +60,10 @@ See `CONTRIBUTING.md`.
   the OFL, with the licence copied in full in that file. The Japanese course
   (`registry/apps/japanese-travel/src/ja12.js`) carries the same kind of bitmaps, squeezed to 12 dots, for the letters lopix12 lacks
   (ー and kanji such as 焼), made by `tools/kana16.mjs --app=japanese-travel`, under the OFL in the same way.
+- Street names of Courier (`registry/apps/courier-king/src/08-names.js`): about a hundred characters of Fusion Pixel Font 8px
+  by TakWolf as 8-dot bitmaps, made by `tools/courier-names.py`, a modified version that stays under the SIL Open Font
+  License 1.1, with the licence copied in full in that file. The app's street plans were drawn by hand with
+  OpenStreetMap (© OpenStreetMap contributors) as a reference; no map data is in the repository.
 - China holiday data: statutory days off and make-up workdays from holiday-cn by
   NateScarlet, MIT License, the year files copied unchanged into
   `runtime/vendor/holiday-cn/` with its license file. The calendar may download a
