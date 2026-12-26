@@ -138,6 +138,70 @@ test("werewolf: after a game export and share are one row, and a tap in the talk
   assert.deepEqual(errors, []);
 });
 
+/* the owner, 2026-12-26: a tap on a face for everything that player said and did, and a mark on them */
+test("werewolf: a face opens that player's page on the smallest screen, a mark is one tap more, and closing it leaves the talk as it was", { skip, timeout: 90000 }, async (t) => {
+  const { app, errors } = await open(t), seat = (i) => app.locator(`#seats .seat[data-seat="${i}"]`), page = app.locator("#whoBox");
+  await pick(app, "play");
+  await app.locator('#boards [data-v="n12"]').click();
+  await app.locator('#boards [data-v="start"]').click();
+  const say = app.locator("#say"), any = app.locator("#act .panel button");
+  for (let k = 0; k < 400 && !(await say.isVisible()); k++) {
+    if (await any.count()) await any.first().click({ timeout: 1000 }).catch(() => {});
+    else await app.locator("#log").click({ timeout: 1000 }).catch(() => {});
+    if (/赢了|wins?\b/.test(await app.locator("#result").textContent())) await app.locator("#run").click();
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  await say.fill("我觉得三号不对");
+  await say.evaluate((e) => e.blur()); /* the phone's keyboard down: with it up the faces make room for the talk */
+  const log = app.locator("#log"), was = await place(log);
+  /* somebody whose card is not open: not you, no teammate */
+  const at = await app.locator("#seats .seat").evaluateAll((s) => s.findIndex((e) => !e.querySelector(".mark")));
+  await seat(at).click();
+  await page.waitFor({ state: "visible" });
+  assert.equal(await say.isVisible() && await app.locator("#foot").evaluate((e) => e.inert), true, "the question cannot be pressed under it");
+  const s = await app.locator("#seats").boundingBox(), b = await page.boundingBox(), whole = await app.locator("#table").boundingBox();
+  assert.ok(b.y >= s.y + s.height - 1, "the faces stay in sight");
+  assert.ok(Math.abs(b.y + b.height - whole.y - whole.height) < 1, "down to the foot");
+  assert.ok((await app.locator("#whoBack").boundingBox()).height >= 44);
+  const keys = app.locator("#whoMarks button"), n = await keys.count();
+  assert.ok(n >= 6);
+  for (let k = 0; k < n; k++) { const r = await keys.nth(k).boundingBox(); assert.ok(r.width >= 42 && r.height >= 44, `mark ${k}: ${r.width} x ${r.height}`); assert.ok(r.x >= whole.x && r.x + r.width <= whole.x + whole.width); }
+  assert.equal(await keys.locator("span").evaluateAll((l) => l.every((e) => e.scrollWidth <= e.clientWidth + 1)), true, "their words fit");
+  assert.ok((await app.locator("#whoLog").boundingBox()).height > 90, "room for the record");
+  await keys.nth(1).click();
+  const guess = seat(at).locator(".guess"), g = await guess.boundingBox(), box = await seat(at).boundingBox();
+  assert.ok(g.x >= box.x && g.x + g.width <= box.x + box.width + 1, "the mark sits on the seat");
+  await seat(at).click(); /* the same face closes */
+  await page.waitFor({ state: "hidden" });
+  assert.equal(await guess.count(), 1, "and the mark stays");
+  assert.equal(await say.inputValue(), "我觉得三号不对");
+  assert.deepEqual(await place(log), was, "the talk stands where it stood");
+  /* a face in the talk opens the same page */
+  const f = app.locator("#log .msg .face");
+  if (await f.count()) { await f.last().click(); await page.waitFor({ state: "visible" }); await app.locator("#whoBack").click(); await page.waitFor({ state: "hidden" }); }
+  assert.deepEqual(errors, []);
+});
+
+/* the frame says "you", so whoever's page is open has the name inked instead (the owner, 2026-12-26); and a replay's bar is one line of words */
+test("werewolf: in a replay the page's head goes under the faces, which do not move, and the picked face has no frame", { skip, timeout: 60000 }, async (t) => {
+  const { app, errors } = await open(t), seat = app.locator('#seats .seat[data-seat="2"]');
+  await pick(app, "show");
+  await app.locator('[data-v="show0"]').click();
+  await app.locator('[data-v="rp-next"]').waitFor({ timeout: 10000 });
+  const was = await seat.boundingBox(), look = (e) => { const s = getComputedStyle(e), b = getComputedStyle(e.querySelector("b")); return [s.borderTopColor, s.outlineStyle, b.backgroundColor]; };
+  const plain = await seat.evaluate(look);
+  await seat.tap();
+  await app.locator("#whoBox").waitFor({ state: "visible" });
+  assert.deepEqual(await seat.boundingBox(), was);
+  const now = await seat.evaluate(look);
+  assert.equal(now[0], plain[0], "no frame"); assert.equal(now[1], "none"); assert.equal(now[2], "rgb(31, 42, 20)", "the name inked");
+  const s = await app.locator("#seats").boundingBox(), h = await app.locator("#whoBar").boundingBox(), k = await app.locator("#whoBack").boundingBox(), b = await app.locator("#whoBox").boundingBox();
+  assert.ok(k.height >= 44 && k.y >= h.y && k.y + k.height <= h.y + h.height + 1);
+  assert.ok(h.y >= s.y + s.height - 1 && b.y >= h.y + h.height - 1, "faces, head, record, one under the other");
+  await app.locator("#whoBack").click(); await app.locator("#whoBox").waitFor({ state: "hidden" });
+  assert.deepEqual(errors, []);
+});
+
 /* the owner, 2026-12-26: the rules without leaving the game, from the "..." at the top right. In the handheld itself: that menu is the runtime's */
 test("werewolf: the handheld's own menu opens the rules over a game, and closing them leaves the talk and the half-typed words as they were", { skip, timeout: 90000 }, async (t) => {
   const p = await context.newPage(), errors = [];
