@@ -1,4 +1,4 @@
-/* Two Pies: the rules, with no DOM. Shares, fading, weeks, the one hint of a week.
+/* Two Pies: the rules, with no DOM. Shares, weeks, the one hint of a week.
    A save: {v: 1, plans: [{from: "2026-12-26", a: [["work", 3], ...]}], names: {c1: "Guitar"},
             notes: [{i: 1, d: "2026-12-26", a: "work", s: 2, w: "a few words"}], next: 2, seen: "2026-12-21"}
    A plan is what the player wants from a day on: 3 to 5 areas, each 1 to 5 parts. Old weeks keep the plan of their time. */
@@ -6,7 +6,7 @@ var TPModel = (function () {
   "use strict";
   var PRESETS = ["work", "body", "family", "friends", "hobby", "study", "kids", "partner", "home", "money", "alone", "rest"];
   var WEIGHT = [0, 1, 2, 4];            /* a small piece, a piece, a big piece: effort, not the number of notes */
-  var FEW = 4;                          /* under this many notes a week (or four weeks) says nothing about you */
+  var FEW = 4;                          /* under this many notes a week says nothing about you */
   var MIN = 3, MAX = 5, NAME = 8, WORDS = 40;
 
   /* ---- days: "2026-12-26" and whole numbers since 1970, never a time zone in between ---- */
@@ -87,29 +87,29 @@ var TPModel = (function () {
   }
   function find(s, i) { for (var k = s.notes.length - 1; k >= 0; k--) if (s.notes[k].i === i) return s.notes[k]; return null; }
   function drop(s, i) { var n = find(s, i); if (n) s.notes.splice(s.notes.indexOf(n), 1); return n; }
-  /* newest day first; inside a day, the newest note first */
-  function listed(s) {
-    return s.notes.slice().sort(function (x, y) { return x.d < y.d ? 1 : x.d > y.d ? -1 : y.i - x.i; });
+  /* the notes of one day, in the order they were made */
+  function on(s, n) { var d = str(n); return s.notes.filter(function (x) { return x.d === d; }).sort(function (x, y) { return x.i - y.i; }); }
+  /* the seven days a note may be put on, seen from day n: on this week's pages the last seven up to today (so on a Monday
+     yesterday is still there), on an older week's pages that week, Monday to Sunday */
+  function strip(n, now, old) {
+    var a = !old && now - n < 7 ? now - 6 : monday(n), out = [];
+    for (var i = 0; i < 7; i++) out.push(a + i);
+    return out;
   }
+  /* how far back one can go: the first week with a note, and four weeks before this one in any case, to fill in */
+  function oldest(s, now) { var f = firstWeek(s), m = monday(now) - 28; return f === null ? m : Math.min(f, m); }
 
-  /* shares over a set of notes; weigh(note) -> its weight */
-  function count(s, plan, from, to, weigh) {
+  /* shares over the notes of some days */
+  function count(s, plan, from, to) {
     var a = ids(plan), v = a.map(function () { return 0; }), n = 0;
     s.notes.forEach(function (x) {
       var d = num(x.d), k = a.indexOf(x.a);
       if (d < from || d > to || k < 0) return;
-      v[k] += weigh ? weigh(x, d) : WEIGHT[x.s]; n++;
+      v[k] += WEIGHT[x.s]; n++;
     });
     return { ids: a, want: want(plan), sum: v, real: norm(v), n: n };
   }
-  /* the home's pie: everything lately, each note worth half as much every seven days. Nothing drops out overnight,
-     and nothing has to be reset. Eight weeks back a note is worth 1/256: that is where it stops. */
-  function recent(s, now) {
-    var r = count(s, planAt(s, now), now - 56, now, function (x, d) { return WEIGHT[x.s] * Math.pow(0.5, (now - d) / 7); });
-    r.few = count(s, planAt(s, now), now - 27, now).n < FEW;
-    return r;
-  }
-  /* a week's pie: that week and nothing else, against the plan of that time */
+  /* a week's pie: that week and nothing else, against the plan of that time. The app knows no other time than a week. */
   function week(s, mon) {
     var r = count(s, planAt(s, mon + 6), mon, mon + 6);
     r.few = r.n < FEW; r.mon = mon;
@@ -196,5 +196,5 @@ var TPModel = (function () {
 
   return { PRESETS: PRESETS, WEIGHT: WEIGHT, FEW: FEW, MIN: MIN, MAX: MAX, NAME: NAME, WORDS: WORDS, num: num, str: str, today: today, dow: dow, monday: monday,
     fresh: fresh, clean: clean, trimName: trimName, planAt: planAt, setPlan: setPlan, ids: ids, want: want, add: add, find: find, drop: drop,
-    listed: listed, recent: recent, week: week, firstWeek: firstWeek, percents: percents, apart: apart, say: say, habit: habit, hint: hint, due: due };
+    on: on, strip: strip, oldest: oldest, week: week, firstWeek: firstWeek, percents: percents, apart: apart, say: say, habit: habit, hint: hint, due: due };
 })();

@@ -124,6 +124,41 @@ function withPictures(msgs,ready){
   });
 }
 
+/* ---- what an app says it sends (SPEC.md 6.12, manifest "aiSends"; decisions.md section 156) ----
+   {zh:{when, out, not}, en:{...}}: an app that sends personal things has it, and its player reads it and picks the line.
+   sends(x): what the runtime keeps of it. An app that says anything at all is a declared one, however badly it says it, so a
+   mistake here never sends a declared app down the default line: null only when there is nothing. A language that is
+   missing is read in the other one. sendsWhy(x): what tools/check-app.mjs says is wrong, or "". */
+var SENDS={when:120, out:400, not:200};
+function sendsText(x,l,k){ var t=x && x[l] && x[l][k]; return typeof t==="string" ? t.replace(/\s+/g," ").trim() : ""; }
+function sends(x){
+  if(x===undefined || x===null || x===false) return null;
+  var r={zh:{},en:{}}, k;
+  for(k in SENDS){
+    r.zh[k]=(sendsText(x,"zh",k) || sendsText(x,"en",k)).slice(0,SENDS[k]);
+    r.en[k]=(sendsText(x,"en",k) || sendsText(x,"zh",k)).slice(0,SENDS[k]);
+  }
+  return r;
+}
+function sendsWhy(x){
+  var l, k, i, langs=["zh","en"], t;
+  if(!x || typeof x!=="object" || Array.isArray(x)) return 'aiSends must be {"zh": {"when", "out", "not"}, "en": {...}}';
+  for(l in x) if(own(x,l) && langs.indexOf(l)<0) return 'aiSends."'+l+'" is unknown (zh and en only)';
+  for(i=0;i<2;i++){
+    l=langs[i];
+    if(!x[l] || typeof x[l]!=="object") return "aiSends needs both languages: "+l+" is missing";
+    for(k in x[l]) if(own(x[l],k) && !own(SENDS,k)) return "aiSends."+l+'."'+k+'" is unknown (when, out, not)';
+    for(k in SENDS){
+      t=sendsText(x,l,k);
+      if(!t) return "aiSends."+l+"."+k+" is missing";
+      if(t.length>SENDS[k]) return "aiSends."+l+"."+k+" is too long ("+t.length+" of "+SENDS[k]+" characters)";
+    }
+  }
+  return "";
+}
+/* one string that changes with any of the words, kept with the player's answer (ailines.js said) */
+function words(s){ return s ? JSON.stringify([s.zh.when,s.zh.out,s.zh.not,s.en.when,s.en.out,s.en.not]) : ""; }
+
 function idOk(s){ return typeof s==="string" && s.length>=1 && s.length<=LIMITS.idLen && /^[A-Za-z0-9_.-]+$/.test(s); }
 /* An app's request, checked and copied: only what the gateway knows survives. -> {ok:true, r} | {ok:false, code}
    code "bad": not a request; "big": too long. Nothing an app sends can name a model, an address or tools. Pictures go on a
@@ -362,7 +397,7 @@ function limiter(){
    A call over the per-minute rate waits in the queue for its turn (later, else setTimeout) rather than failing: a game
    that asks in bursts slows down instead of losing its turns to the fallback.
    ledger() and budget() return the live objects (changed() is called after the ledger changes, so the caller can save);
-   ask(q) sends q = {messages, max, temperature, line?, quick?, pictures?, onText, onUsage} down the store apps' line (or the player's line
+   ask(q) sends q = {app, messages, max, temperature, line?, quick?, pictures?, onText, onUsage} down the store apps' line (or the player's line
    q.line, which ask checks) and is the only way out.
    near(line) -> is that line ("" for the runtime's own pick) a model on the player's own computer? Those take turns by
    model: a vote of twelve seats over three models that do not fit in memory together loaded a model twelve times, and
@@ -444,7 +479,7 @@ function gate(env){
     c.tries++;
     hold(c,1); live.push(c);
     var usage=null, text="";
-    var q={messages:c.r.messages, max:c.r.max, onUsage:function(u){ usage=u; },
+    var q={app:c.app, messages:c.r.messages, max:c.r.max, onUsage:function(u){ usage=u; },
       onText:function(piece,all){ text=all; if(c.onText) try{ c.onText(piece,all); }catch(e){} }};
     if(c.r.temperature!=null) q.temperature=c.r.temperature;
     if(c.r.line) q.line=c.r.line;
@@ -551,5 +586,5 @@ window.LopdaAiGate={LIMITS:LIMITS, DEFAULTS:DEFAULTS, BUILTIN:BUILTIN, KEEP_DAYS
   dayKey:dayKey, monthKey:monthKey, estimate:estimate, messagesText:messagesText, clean:clean, extractJson:extractJson,
   emptyLedger:emptyLedger, loadLedger:loadLedger, toDoc:toDoc, record:record, used:used, endGame:endGame, spentBy:spentBy,
   appsMonth:appsMonth, gameSpent:gameSpent, gameUse:gameUse, costOf:costOf, rows:rows, loadBudget:loadBudget, budgetDoc:budgetDoc, limitsFor:limitsFor,
-  left:left, allow:allow, limiter:limiter, gate:gate, RETRY:RETRY, RETRY_WAIT:RETRY_WAIT, RATE_WAIT:RATE_WAIT, RATE_COOL:RATE_COOL, RATE_GAP:RATE_GAP};
+  left:left, allow:allow, limiter:limiter, gate:gate, sends:sends, sendsWhy:sendsWhy, words:words, RETRY:RETRY, RETRY_WAIT:RETRY_WAIT, RATE_WAIT:RATE_WAIT, RATE_COOL:RATE_COOL, RATE_GAP:RATE_GAP};
 })();
