@@ -8,9 +8,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Lo-PDA">
 <title>Lo-PDA</title>
-<meta name="description" content="A four-tone handheld from 1986 that lives on your phone: games, learning courses, music tools, a diary and a store of one-file apps. No accounts, works offline.">
+<meta name="description" content="Open a web page, get a handheld: four tones, games, learning courses, music tools, a diary and a store of one-file apps. No accounts, works offline.">
 <meta property="og:title" content="Lo-PDA">
-<meta property="og:description" content="A handheld from 1986. It lives on your phone.">
+<meta property="og:description" content="Open a web page, get a handheld.">
 <meta property="og:image" content="https://nowheremanx.github.io/lopda/docs/images/readme-hero.png">
 <meta property="og:url" content="https://nowheremanx.github.io/lopda/runtime/">
 <meta name="twitter:card" content="summary_large_image">
@@ -295,6 +295,24 @@
           <ul class="set-ai-list" id="set-ai-providers"></ul>
         </div>
       </div>
+      <!-- the models of an Ollama on this computer, one line each (decisions.md section 147) -->
+      <div id="set-ai-ollama" hidden>
+        <div class="bar">
+          <button class="btn ghost back" id="set-ai-oll-back" type="button" aria-label="返回">◂</button>
+          <h2>Ollama</h2>
+        </div>
+        <div class="settings set-ai-page">
+          <p class="hint" id="set-ai-oll-say" aria-live="polite"></p>
+          <ul class="set-ai-list" id="set-ai-oll-list"></ul>
+          <pre class="set-ai-cmd" id="set-ai-oll-cmd" tabindex="-1" hidden></pre>
+          <p class="hint" id="set-ai-oll-note" aria-live="polite"></p>
+          <div class="row">
+            <button class="btn" id="set-ai-oll-go" type="button" hidden></button>
+            <button class="btn" id="set-ai-oll-copy" type="button" hidden></button>
+            <button class="btn ghost" id="set-ai-oll-again" type="button" data-i18n="ai.oll.again" hidden>再找一次</button>
+          </div>
+        </div>
+      </div>
       <div id="set-ai-line" hidden>
         <div class="bar">
           <button class="btn ghost back" id="set-ai-line-back" type="button" aria-label="返回">◂</button>
@@ -307,7 +325,7 @@
             <input id="set-ai-url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="300" data-i18n-ph="ai.url.ph" placeholder="api.example.com/v1">
           </label>
           <p class="hint" id="set-ai-url-hint" hidden data-i18n="ai.url.warn"></p>
-          <label class="set-ai-field">
+          <label class="set-ai-field" id="set-ai-key-row">
             <span data-i18n="ai.key">key</span>
             <input id="set-ai-key" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="200" data-i18n-ph="ai.key.ph" placeholder="sk-or-…">
           </label>

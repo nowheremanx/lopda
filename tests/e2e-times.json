@@ -16,6 +16,7 @@
   "e2e-link.test.mjs": 45,
   "e2e-luck-compass.test.mjs": 4,
   "e2e-metronome.test.mjs": 19,
+  "e2e-ollama.test.mjs": 45,
   "e2e-paint.test.mjs": 8,
   "e2e-photo-puzzle.test.mjs": 6,
   "e2e-save-book.test.mjs": 1,
