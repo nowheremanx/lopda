@@ -3,8 +3,9 @@ var W = 160, H = 220, TOP = 18, FOOT = 22;
 var game = LoGame.create({ width: W, height: H, fill: true, lang: "zh", bands: paintBands });
 var T = game.t, INK = 0, DARK = 1, MID = 2, PAPER = 3;
 var S = null;                 /* the run and everything that only the screen knows about it */
-/* what is kept: the day, the money, how often you were king, the best day, how hot the race is, how many wishes are paid, the last year you read about, and what you bought */
-var SAVE = { v: 3, day: 1, cash: 0, wins: 0, best: 0, heat: 0, goal: 0, year: -1, gear: { guard: 0, helmet: 0, motor: 0, early: 0, food: 0, mood: 0 } };
+/* what is kept: the day, the money in the pocket, the bankbook, how far the house is, what these ten days brought so far, whether the
+   bike is yours, a year's end not read yet (`last`), how often you were king, the best day, how hot the race is, how many wishes are paid, the last year you read about, and what you bought */
+var SAVE = { v: 4, day: 1, cash: 0, book: 0, house: 0, tens: 0, own: false, last: null, wins: 0, best: 0, heat: 0, goal: 0, year: -1, gear: { guard: 0, helmet: 0, motor: 0, early: 0, food: 0, mood: 0 } };
 var newer = false;            /* a save from a later version of the game is never written over */
 function keep() { if (newer) return; try { game.save("save", SAVE); } catch (e) { /* a full or closed store costs the record, not the ride */ } }
 
@@ -17,7 +18,7 @@ var WORDS = {
   awe: [T({ zh: "开挂了？", en: "Cheater?!" }), T({ zh: "等等我", en: "Wait up!" })],
   rush: [T({ zh: "平台：限时减 5 分钟", en: "APP: 5 min less per order" }), T({ zh: "平台：限时再减 5 分钟", en: "APP: 5 min less again" })],
   win: T({ zh: "今日单王是你", en: "You are king today" }), king: T({ zh: "第 {n} 次当单王", en: "King {n} times now" }), lose: T({ zh: "今日单王：{n}", en: "King today: {n}" }), tie: T({ zh: "平手，不分单王", en: "A tie. No king today" }),
-  ladder: T({ zh: "送满 {n} 单，冲单奖升一档", en: "{n} orders: bonus up!" }), nearly: T({ zh: "再送 {n} 单，冲单奖升一档", en: "{n} more for the bonus" }), wish: T({ zh: "心愿", en: "Wish" }), pay: T({ zh: "付 ￥{n}", en: "Pay ${n}" }), back: T({ zh: "接着攒", en: "Keep saving" }), good: T({ zh: "好", en: "Good" }), rematch: T({ zh: "再战都市", en: "Back to the city" }),
+  ladder: T({ zh: "送满 {n} 单，冲单奖升一档", en: "{n} orders: bonus up!" }), nearly: T({ zh: "再送 {n} 单，冲单奖升一档", en: "{n} more for the bonus" }), wish: T({ zh: "心愿", en: "Wish" }), pay: T({ zh: "付 ￥{n}", en: "Pay ${n}" }), back: T({ zh: "接着攒", en: "Keep saving" }), good: T({ zh: "好", en: "Good" }), book: T({ zh: "存折 ￥", en: "Bank $" }), paid: T({ zh: "付了 ￥{n}，还剩 ￥{m}", en: "Paid ${n}. ${m} left" }), wait: T({ zh: "先等房子盖好，{n}/6", en: "House first: {n} of 6" }), rematch: T({ zh: "再战都市", en: "Back to the city" }),
   ready: T({ zh: "钱够了，点心愿看看", en: "Enough for a wish!" }), more: T({ zh: "单王奖涨到 ￥{n}", en: "King's prize: ${n}" }), love: [T({ zh: "恋人", en: "Love" }), T({ zh: "连送更宽", en: "longer runs" })], cityText: T({ zh: "对手：这次不让你了", en: "Rivals: no mercy now" }),
   unsaved: T({ zh: "今天还没骑完，现在走就白跑了", en: "This day isn't over. Leave now and it won't count" }), home: T({ zh: "回出租房", en: "Go home" }), out: T({ zh: "出门，第 {n} 天", en: "Out to day {n}" }), raise: T({ zh: "房东：单王啊？房租涨 3 块", en: "Landlord: a king? Rent +$3" }), welcome: T({ zh: "点一下就买，早点睡", en: "Tap to buy. Sleep well" }),
   poor: T({ zh: "钱不够", en: "Not enough money" }), top: T({ zh: "已经到顶了", en: "That's all there is" }), max: T({ zh: "满", en: "MAX" }),
@@ -64,7 +65,15 @@ function inRoom(text) { fresh(); S.phase = "room"; S.sel = keyed ? 6 : -1; S.toa
 /* from the cover: a first visit goes straight to the street, everyone else home */
 function enter() { titleDown(); first = false; touch = null; fresh(); if (SAVE.day > 1 || SAVE.cash) goHome(); }
 /* a new year is read once, on the way in */
-function goHome(text) { inRoom(text); if (CK.year(SAVE.day) > SAVE.year) { S.phase = "news"; S.wishT = 0; } }
+function goHome(text) { inRoom(text); turn(0); }
+/* what is read on the way in: the year's end line by line, every step of the house it paid for, and the new year. `step`: 0 the
+   accounts, 1... the steps of the house */
+function turn(step) {
+  var L = SAVE.last; S.wishT = 0; S.lines = 0; S.step = step; S.press = -1;
+  if (L && step <= L.built.length) { S.phase = step ? "build" : "year"; return; }
+  if (L) { SAVE.last = null; keep(); }
+  S.phase = CK.year(SAVE.day) > SAVE.year ? "news" : "room";
+}
 /* the names of the streets, small and along them, as on a map: from left to right, or down a road that is steeper than that */
 function plates(M) {
   var out = [];
@@ -84,7 +93,7 @@ function plate(g, p) {
 }
 /* the wish that is next, whether the money is there, and whether somebody already cheers for you every day */
 function next() { return CK.GOALS[SAVE.goal] || null; }
-function canPay() { var w = next(); return !!w && SAVE.cash >= w.price; }
+function canPay() { var w = next(); return !!w && SAVE.cash >= w.price && !(w.id === "home" && SAVE.house < CK.HOUSE.length); }
 function inLove() { return SAVE.goal >= CK.LOVE ? 1 : 0; }
 function face(m) { return { x: m.x, y: m.y, dir: "right", trail: [] }; }
 
@@ -200,12 +209,14 @@ function hear(e) {
   else if (e.type === "over") {
     S.phase = "over"; S.endT = 0; S.toast = null;
     /* the day is over whether you won it or not: what is left of the money goes home with you */
-    S.won = S.run.won(); S.own = CK.price("motor", SAVE.gear.motor) === 0; S.bill = CK.bill(S.run, S.won, { day: S.day, wins: SAVE.wins, goal: SAVE.goal, own: S.own }); S.rent = CK.rent(S.day, SAVE.wins); S.lines = 0;
+    S.won = S.run.won(); S.own = SAVE.own; S.bill = CK.bill(S.run, S.won, { day: S.day, wins: SAVE.wins, goal: SAVE.goal, own: S.own }); S.rent = CK.rent(S.day, SAVE.wins); S.lines = 0;
     SAVE.cash = Math.max(0, SAVE.cash + S.bill.total);
     SAVE.best = Math.max(SAVE.best, S.run.me.earn);
     if (S.won) SAVE.wins++;
+    S.raise = CK.rent(S.day, SAVE.wins) > S.rent; SAVE.tens += S.bill.total;
     if (S.day > 3) SAVE.heat = CK.warmer(SAVE.heat, S.run.me.earn, S.run.best().earn, SAVE.goal >= CK.GOALS.length);
     SAVE.day = S.day + 1; SAVE.gear.guard = S.run.guard; SAVE.gear.food = 0; SAVE.gear.mood = inLove();
+    if (S.day % CK.YEAR === 0) yearEnd();
     keep(); BAND.cue((S.won ? SND.won : SND.lost)[BAND.song === SND.last ? 1 : 0], 1, true);
   }
 }
@@ -260,7 +271,7 @@ game.scene("street", {
       ["up", "down", "a", "start"].some(function (b) { if (!titleMenu || !game.pressed(b)) return false; titleMenu.press(b); return true; });
       return;
     }
-    if (S.phase === "news") { back(null); alive(dt); news(); return; }
+    if (S.phase === "news" || S.phase === "year" || S.phase === "build") { back(null); alive(dt); reading(); return; }
     if (S.phase === "room") { back(null); alive(dt); room(); return; }
     if (S.phase === "wish") { back(function () { if (S.fresh) S.fresh = false; else S.phase = "room"; }); alive(dt); wish(); return; }
     if (S.phase === "ready") { back(null); alive(dt); throttle(dt); return; }
@@ -294,7 +305,7 @@ game.scene("street", {
     back(function () { fresh(); });
     /* the press must be a new one: the last swipe of the run may end on the key */
     if (S.endT > 0.9 && game.pointer.pressed) S.armed = true;
-    if (S.endT > 1 && (game.pressed("a") || game.pressed("start") || (S.armed && game.pointer.released && within(OVER_AGAIN)))) { game.sfx("tap"); goHome(S.won && S.rent ? WORDS.raise : null); }
+    if (S.endT > 1 && (game.pressed("a") || game.pressed("start") || (S.armed && game.pointer.released && within(OVER_AGAIN)))) { game.sfx("tap"); goHome(S.raise && S.rent ? WORDS.raise : null); }
     touch = null;
   },
   draw: function (g) { paint(g); }
@@ -309,10 +320,10 @@ function spot(i) { return i < SPOTS ? tile(i) : i === SPOTS ? GO : WISHES; }
 function tile(i) { return [i % 2 ? 81 : 2, 88 + 34 * (i >> 1), 77, 32]; }
 function within(b) { var x = game.pointer.stageX - game.stage.x, y = game.pointer.stageY - game.stage.y; return x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]; }
 function buy(what) {
-  var have = SAVE.gear[what], price = CK.price(what, have);
+  var have = SAVE.gear[what], price = CK.price(what, have, SAVE.day);
   if (!price || price > SAVE.cash) { game.sfx("err"); S.toast = { text: price ? WORDS.poor : WORDS.top, t: 1.2 }; return; }
-  SAVE.cash -= price; SAVE.gear[what] = have + 1; keep();
-  game.sfx("coin"); S.toast = { text: WORDS.shop[what][3] && !CK.price(what, have + 1) ? WORDS.shop[what][3] : WORDS.shop[what][2], t: 2 }; S.bought = { what: what, t: 0.4 };
+  SAVE.cash -= price; SAVE.gear[what] = have + 1; if (what === "motor" && !CK.price(what, have + 1)) SAVE.own = true; keep();
+  game.sfx("coin"); S.toast = { text: WORDS.shop[what][3] && !CK.price(what, have + 1) ? WORDS.shop[what][3] : WORDS.shop[what][2], t: 2 }; S.bought = { what: what, t: 1.1, n: price };
 }
 function room() {
   var p = game.pointer, i, s = S.sel, go = null;
@@ -343,12 +354,38 @@ function wish() {
   SAVE.cash -= w.price; SAVE.goal++; if (inLove()) SAVE.gear.mood = 1; keep();
   S.fresh = true; S.wishT = 0; game.sfx("win"); game.flash(0.08);
 }
-/* the page of a new year */
-function news() {
-  var p = game.pointer; S.wishT += 1 / 60;
+/* the end of a year: ten days' money becomes a year's savings, the house takes what it needs, and things are a year older. All of
+   it is written down in `last`, so the page can be read later, or again */
+function yearEnd() {
+  var d = SAVE.day, L = CK.settle(SAVE); L.turn = CK.turn(d - 1); L.worn = SAVE.gear.motor; L.food = [CK.price("food", 0, d - 1), CK.price("food", 0, d)]; L.rent = [CK.rent(d - 1, SAVE.wins), CK.rent(d, SAVE.wins)];
+  SAVE.last = L;
+}
+/* its lines: [what, how much, whether it is lost]. A null is the rule between the money and the things */
+function accounts(L) {
+  var a = [], c = WORDS.cash, Y = YEAREND;
+  function row(t, v, out) { a.push([T(t), v, out]); }
+  if (L.open) { if (L.moved) row(Y.moved, "+" + c + L.moved); if (L.past) row(Y.past, "+" + c + L.past); }
+  else { row(Y.earned, (L.earned < 0 ? "-" : "+") + c + Math.abs(L.earned)); row(Y.times, "x" + CK.SAVES); row(Y.add, "+" + c + L.add); }
+  L.built.forEach(function (k) { row(Y[CK.HOUSE[k].id], "-" + c + CK.HOUSE[k].price, true); });
+  row(Y.left, c + L.left);
+  if (L.open) return a;
+  a.push(null);
+  if (L.motor) row(Y.motor, L.motor + " > " + L.worn, true); if (L.helmet) row(Y.helmet, "1 > 0", true);
+  if (L.food[1] > L.food[0]) row(Y.food, c + L.food[0] + " > " + L.food[1], true); if (L.rent[1] > L.rent[0]) row(Y.rent, c + L.rent[0] + " > " + L.rent[1], true);
+  if (!a[a.length - 1]) a.pop();
+  return a;
+}
+/* the pages with one key: the accounts, a step of the house, a new year. The accounts come a line at a time; a press shows the rest first */
+function reading() {
+  var p = game.pointer, was = S.wishT, all = S.phase === "year" ? accounts(SAVE.last).length : 0; S.wishT += 1 / 60;
+  if (S.lines < all && S.wishT > 0.5 + S.lines * 0.32) { S.lines++; game.sfx(S.lines === all ? "coin" : "tick"); }
+  if (S.phase === "build" && was === 0) game.sfx("win");
   if (p.pressed) S.press = within(PAY) ? 9 : -1;
   var tap = p.released && S.press === 9 && within(PAY); if (p.released) S.press = -1;
-  if (S.wishT > 0.4 && (tap || game.pressed("a") || game.pressed("start"))) { game.sfx("ok"); SAVE.year = CK.year(SAVE.day); keep(); S.phase = "room"; }
+  if (S.wishT < 0.4 || !(tap || game.pressed("a") || game.pressed("start"))) return;
+  if (S.lines < all) { S.lines = all; game.sfx("tap"); return; }
+  game.sfx("ok");
+  if (S.phase === "news") { SAVE.year = CK.year(SAVE.day); keep(); S.phase = "room"; } else turn(S.step + 1);
 }
 function leave() { game.sfx("ok"); fresh(); touch = null; }
 function inside(b) { var x = game.pointer.stageX - game.stage.x, y = game.pointer.stageY - game.stage.y - LOW; return x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]; }
@@ -360,6 +397,8 @@ function paint(g) {
   if (S.phase === "room") { home(g); return; }
   if (S.phase === "wish") { wishes(g); return; }
   if (S.phase === "news") { page(g); return; }
+  if (S.phase === "year") { ledger(g); return; }
+  if (S.phase === "build") { built(g); return; }
   g.origin(0, TOP); g.clip(0, 0, W, CK.GUOMAO.h);
   g.sprite(S.street, 0, 0);
   S.signs.forEach(function (p) { plate(g, p); });
@@ -557,6 +596,29 @@ function over(g) {
   if (S.lines > all.length) { g.rect(4, 174, 152, 16, INK); g.text(T(B.total < 0 ? BILL.minus : BILL.total), 9, 175, { color: PAPER }); g.text(WORDS.cash + Math.abs(B.total), 151, 175, { align: "right", color: PAPER }); }
   key(g, OVER_AGAIN, WORDS.home, S.endT > 1);
 }
+/* the year's end, like the evening's bill: ten days, what a year of them puts by, what the house took, what is left; then what is older or dearer */
+function ledger(g) {
+  var L = SAVE.last, all = accounts(L), step = Math.min(15, Math.floor(150 / all.length)), y = 26;
+  g.rect(0, 0, W, H, PAPER); g.rect(0, 0, W, TOP, INK);
+  g.text(L.open ? T(YEAREND.open) : L.turn < CK.YEARS.length ? T(YEAREND.title).replace("{n}", CK.FIRST + L.turn) : T(YEAREND.again), 80, 2, { align: "center", color: PAPER });
+  all.forEach(function (r, i) {
+    var at = y + i * step, k; if (i >= S.lines) return;
+    if (!r) { for (k = 6; k < 154; k += 4) g.rect(k, at + 6, 2, 1, INK); return; }
+    var sum = r[0] === T(YEAREND.add) || r[0] === T(YEAREND.left); if (sum) g.rect(4, at - 1, 152, step, MID);
+    g.text(r[0], 8, at, { color: r[2] ? DARK : INK }); g.text(r[1], 152, at, { align: "right", color: r[2] ? DARK : INK });
+  });
+  key(g, PAY, L.built.length ? T(YEAREND.see) : WORDS.read, S.lines >= all.length);
+}
+/* one step of the house, as it stands now */
+function built(g) {
+  var L = SAVE.last, k = L.built[S.step - 1], h = CK.HOUSE[k], t = WISH[h.id];
+  g.clip(0, SCENE.y, W, SCENE.h); country(g, SAVE.goal, k + 1, false); g.clip();
+  g.rect(0, 0, W, TOP, INK); g.text(T(YEAREND.paid).replace("{n}", h.price), 80, 2, { align: "center", color: PAPER });
+  g.rect(0, 126, W, 94, PAPER); g.rect(0, 126, W, 1, INK);
+  g.text(T(t[0]), 80, 135, { align: "center" }); g.text(T(t[2]), 80, 151, { align: "center", color: DARK });
+  for (var i = 0; i < CK.HOUSE.length; i++) g.rect(41 + i * 13, 173, 11, 5, i <= k ? INK : MID);
+  key(g, PAY, WORDS.good, true);
+}
 /* a year begins: its number, what happened, and what that does to your day */
 function page(g) {
   var n = CK.year(SAVE.day), Y = YEARS[n], ink, i, x;
@@ -608,12 +670,14 @@ function home(g) {
   if (G.helmet) g.sprite(ART.helmet, 109, 40); if (G.guard) { g.rect(142, 62, 4, 16, INK); g.rect(143, 63, 2, 14, PAPER); }
   /* the shelf */
   THINGS.forEach(function (w, i) {
-    var t = tile(i), have = G[w], price = CK.price(w, have), can = price && price <= SAVE.cash, lit = S.bought && S.bought.what === w, words = w === "mood" && inLove() ? WORDS.love : WORDS.shop[w], n = CK.SHOP[w].price.length, k;
+    var t = tile(i), have = G[w], price = CK.price(w, have, SAVE.day), can = price && price <= SAVE.cash, lit = S.bought && S.bought.t > 0.7 && S.bought.what === w, words = w === "mood" && inLove() ? WORDS.love : WORDS.shop[w], n = CK.SHOP[w].price.length, k;
     g.rect(t[0], t[1], t[2], t[3], lit || can ? PAPER : MID); g.frame(t[0], t[1], t[2], t[3], S.sel === i || S.press === i ? INK : DARK); if (S.sel === i) g.frame(t[0] + 1, t[1] + 1, t[2] - 2, t[3] - 2, INK);
     g.text(words[0], t[0] + 4, t[1] + 2); g.text(price ? WORDS.cash + price : WORDS.max, t[0] + t[2] - 3, t[1] + 2, { align: "right", color: can || !price ? INK : DARK });
     g.text(words[1], t[0] + 4, t[1] + 14, { color: DARK });
     for (k = 0; k < n; k++) { g.rect(t[0] + 4 + k * 8, t[1] + 28, 6, 2, k < have ? INK : lit || can ? MID : DARK); }
   });
+  /* what it cost comes off the shelf */
+  if (S.bought) { var b2 = tile(THINGS.indexOf(S.bought.what)), off = "-" + WORDS.cash + S.bought.n, wide = g.measure(off) + 6; y = b2[1] + 9 - Math.round((1.1 - S.bought.t) * 12); g.rect(b2[0] + b2[2] - wide - 2, y, wide, 15, INK); g.text(off, b2[0] + b2[2] - 5, y + 1, { align: "right", color: PAPER }); }
   /* the wish that is next, with a bar that fills; bright once the money is there */
   var w = next(), can = canPay();
   g.rect(WISHES[0], WISHES[1], WISHES[2], WISHES[3], can && Math.floor(game.time * 2) % 4 ? PAPER : MID); edge(g, WISHES, SPOTS + 1);
@@ -623,14 +687,16 @@ function home(g) {
 }
 function edge(g, b, i) { g.frame(b[0], b[1], b[2], b[3], INK); if (S.sel === i || S.press === i) g.frame(b[0] + 2, b[1] + 2, b[2] - 4, b[3] - 4, INK); }
 function wishes(g) {
-  var n = SAVE.goal, w = S.fresh ? CK.GOALS[n - 1] : next(), t = WISH[w ? w.id : "all"], have = w ? Math.min(1, SAVE.cash / w.price) : 1;
-  scene(g, n, S.fresh);
-  g.rect(0, 0, W, TOP, INK); g.text(WORDS.day.replace("{n}", S.day), 4, 2, { color: PAPER }); g.text(WORDS.cash + SAVE.cash, 156, 2, { align: "right", color: PAPER });
+  var n = SAVE.goal, w = S.fresh ? CK.GOALS[n - 1] : next(), t = WISH[w ? w.id : "all"], have = w ? Math.min(1, SAVE.cash / w.price) : 1, wait = w && !S.fresh && w.id === "home" && SAVE.house < CK.HOUSE.length;
+  scene(g, n, S.fresh, SAVE.house);
+  g.rect(0, 0, W, TOP, INK); g.text(WORDS.book + SAVE.book, 4, 2, { color: PAPER }); g.text(WORDS.cash + SAVE.cash, 156, 2, { align: "right", color: PAPER });
   g.rect(0, 126, W, 94, PAPER); g.rect(0, 126, W, 1, INK);
   g.text(T(t[0]).replace("{n}", w ? w.nth : ""), 80, 131, { align: "center" });
-  g.text(T(S.fresh ? w.nth ? TALK[w.nth - 1] : t[2] : t[1]), 80, 146, { align: "center", color: S.fresh ? INK : DARK });
-  if (S.fresh) g.text(WORDS.more.replace("{n}", w.prize), 80, 167, { align: "center", color: DARK });
-  else if (w) { g.frame(16, 163, 128, 7, INK); g.rect(18, 165, Math.floor(124 * have), 3, INK); g.text(WORDS.cash + SAVE.cash + " / " + w.price, 80, 173, { align: "center" }); }
+  g.text(wait ? WORDS.wait.replace("{n}", SAVE.house) : T(S.fresh ? w.nth ? TALK[w.nth - 1] : t[2] : t[1]), 80, 146, { align: "center", color: S.fresh ? INK : DARK });
+  if (S.fresh) {
+    g.text(WORDS.paid.replace("{n}", w.price).replace("{m}", SAVE.cash), 80, 161, { align: "center", color: DARK });
+    if (CK.prize(n) > CK.prize(n - 1)) g.text(WORDS.more.replace("{n}", CK.prize(n)), 80, 175, { align: "center", color: DARK });
+  } else if (w) { g.frame(16, 163, 128, 7, INK); g.rect(18, 165, Math.floor(124 * have), 3, INK); g.text(WORDS.cash + SAVE.cash + " / " + w.price, 80, 173, { align: "center" }); }
   g.rect(PAY[0], PAY[1], PAY[2], PAY[3], S.fresh || canPay() || !w ? PAPER : MID); g.frame(PAY[0], PAY[1], PAY[2], PAY[3], INK); if (S.press === 9 || keyed) g.frame(PAY[0] + 2, PAY[1] + 2, PAY[2] - 4, PAY[3] - 4, INK);
   g.text(S.fresh ? WORDS.good : !w ? WORDS.rematch : canPay() ? WORDS.pay.replace("{n}", w.price) : WORDS.back, 80, PAY[1] + 6, { align: "center" });
 }
@@ -654,13 +720,19 @@ function paintBands(s, st) {
     if (room > 60) { s.rect(cx - 3, cy + 17, 6, room, DARK); }
   }
 }
+/* money that comes into the book in one go, and what the house makes of it at once */
+function opened(moved, past) {
+  var L = { open: 1, moved: moved, past: past, built: [], from: SAVE.house }; SAVE.book += moved + past;
+  while (SAVE.house < CK.HOUSE.length && SAVE.book >= CK.HOUSE[SAVE.house].price) { SAVE.book -= CK.HOUSE[SAVE.house].price; L.built.push(SAVE.house++); }
+  L.left = SAVE.book; return L;
+}
 game.start("street");
 /* the days come back from the last visit; a run already under way keeps its own */
 Promise.resolve(game.load("save")).then(function (d) {
   /* the first visit leaves a save behind at once: a backup, or a command in the Terminal, then finds one to work on */
   if (!d) { keep(); return; }
   if (!(d.v >= 1)) return;
-  if (d.v > 3) { newer = true; return; }
+  if (d.v > 4) { newer = true; return; }
   function n(v, top) { return LoGame.clamp(Math.floor(v) || 0, 0, top); }
   if (d.v < 3) {
     /* the two shapes before there was money to keep: best days, in orders and then in yuan. They become the first savings */
@@ -668,13 +740,24 @@ Promise.resolve(game.load("save")).then(function (d) {
     SAVE.day = d.v === 1 ? (d.day > 1 ? 2 : 1) : LoGame.clamp(Math.floor(d.day) || 1, 1, 4) + (d.king ? 1 : 0);
     best.forEach(function (v) { SAVE.cash += v; SAVE.best = Math.max(SAVE.best, v); });
   } else {
-    SAVE.day = Math.max(1, n(d.day, 99999)); SAVE.cash = n(d.cash, 9999999); SAVE.wins = n(d.wins, 99999); SAVE.best = n(d.best, 99999); SAVE.goal = n(d.goal, CK.GOALS.length); SAVE.year = typeof d.year === "number" ? LoGame.clamp(Math.floor(d.year), -1, CK.YEARS.length - 1) : -1; SAVE.heat = LoGame.clamp(Math.floor(d.heat) || 0, CK.HEAT[0], CK.HEAT[1]);
+    SAVE.day = Math.max(1, n(d.day, 99999)); SAVE.cash = n(d.cash, 9999999); SAVE.wins = n(d.wins, 99999); SAVE.best = n(d.best, 99999); SAVE.goal = n(d.goal, d.v > 3 ? CK.GOALS.length : 19); SAVE.year = typeof d.year === "number" ? LoGame.clamp(Math.floor(d.year), -1, CK.YEARS.length - 1) : -1; SAVE.heat = LoGame.clamp(Math.floor(d.heat) || 0, CK.HEAT[0], CK.HEAT[1]);
     THINGS.forEach(function (w) { SAVE.gear[w] = n(d.gear && d.gear[w], CK.SHOP[w].price.length); });
+    if (d.v > 3) {
+      SAVE.book = n(d.book, 9999999); SAVE.house = n(d.house, CK.HOUSE.length); SAVE.tens = LoGame.clamp(Math.floor(d.tens) || 0, -99999, 99999); SAVE.own = !!d.own;
+      var L = d.last; if (L && Array.isArray(L.built) && L.built.every(function (k) { return CK.HOUSE[k]; }) && (L.open || L.food && L.rent)) SAVE.last = L;
+    } else {
+      /* before there was a bankbook the house was the last six wishes, and all the money was in one pocket: the steps stay paid,
+         what is too much for a pocket goes into the book, and so do the years already ridden. The page says so */
+      SAVE.own = SAVE.gear.motor >= 4; SAVE.tens = 250 * ((SAVE.day - 1) % CK.YEAR);
+      if (SAVE.goal > CK.LOVE) { SAVE.house = Math.min(CK.HOUSE.length, SAVE.goal - CK.LOVE); SAVE.goal = SAVE.goal > 18 ? CK.GOALS.length : CK.LOVE; }
+      var spent = CK.HOUSE.slice(0, SAVE.house).reduce(function (a, h) { return a + h.price; }, 0), moved = SAVE.cash > 6000 ? SAVE.cash - 3000 : 0, past = Math.max(0, 36000 * CK.turn(SAVE.day) - spent);
+      if (moved || past) { SAVE.cash -= moved; SAVE.last = opened(moved, past); }
+    }
     if (inLove()) SAVE.gear.mood = 1;
     /* what a cheat set: it holds until it is set back to off */
     var q = d.test || {}, map = String(q.map).toUpperCase();
     SAVE.test = { map: CK.TOWNS.some(function (t) { return t[0] === map; }) ? map : "", kind: MOODS.indexOf(q.kind) >= 0 ? q.kind : "", secs: q.secs >= 5 && q.secs < 180 ? Math.floor(q.secs) : 0 };
-    if (q.year >= CK.FIRST && q.year < CK.FIRST + CK.YEARS.length) { SAVE.day = (Math.floor(q.year) - CK.FIRST) * CK.YEAR + 1; SAVE.year = Math.floor(q.year) - CK.FIRST - 1; keep(); }
+    if (q.year >= CK.FIRST && q.year < CK.FIRST + CK.YEARS.length) { SAVE.day = (Math.floor(q.year) - CK.FIRST) * CK.YEAR + 1; SAVE.year = Math.floor(q.year) - CK.FIRST - 1; SAVE.tens = SAVE.book = SAVE.house = 0; opened(0, 36000 * (SAVE.year + 1)); SAVE.last = null; keep(); }
   }
   if (titleMenu) titleMenu.set({ note: titleNote() });
   if (S.phase === "ready" && (SAVE.day > 1 || SAVE.cash)) goHome(); else if (S.phase === "ready" && SAVE.test) fresh();

@@ -249,7 +249,7 @@ test("money over many days: nobody is locked in debt, a casual rider's bike gets
   const career = (o, seed) => {
     let cash = 0, heat = 0, wins = 0; const g = { guard: 0, helmet: 0, motor: 0, early: 0 }, at = [];
     for (let day = 1; day <= 24; day++) {
-      for (const w of ["guard", "helmet", "motor", "early"]) { const p = CK.price(w, g[w]); if (p && cash >= p) { cash -= p; g[w]++; } }
+      for (const w of ["guard", "helmet", "motor", "early"]) { const p = CK.price(w, g[w], day); if (p && cash >= p) { cash -= p; g[w]++; } }
       const R = play(seed * 100 + day, { ...o, day, heat, gear: g }), bill = CK.bill(R, R.won(), { day, wins, goal: 0, own: g.motor > 3 }); g.guard = R.guard;
       if (R.won()) wins++; if (day > 3) heat = CK.warmer(heat, R.me.earn, R.best().earn);
       cash = Math.max(0, cash + bill.total); at.push(g.motor + g.early + g.helmet);
@@ -392,7 +392,7 @@ test("saves: the days and records of the first two shapes become a day and savin
     [{ v: 3, day: 12, cash: 77, wins: 3, heat: 99, gear: { guard: 9, motor: 2, food: 1 } }, 12, 77], [{ v: 3, day: -4, cash: "x", gear: 5 }, 1, 0]];
   for (const [saved, day, cash] of cases) {
     const { S, app } = start(331, 473, "zh", saved); await settle(); const k = app.ctx.get("SAVE");
-    assert.equal(S().day, day); assert.equal(k.cash, cash, JSON.stringify(saved)); assert.equal(S().phase, day > 1 ? "news" : "ready");
+    assert.equal(S().day, day); assert.equal(k.cash, cash, JSON.stringify(saved)); assert.equal(k.v, 4); assert.equal(S().phase, day === 12 ? "year" : day > 1 ? "news" : "ready");
     if (day === 12) { assert.equal(k.heat, CK.HEAT[1]); assert.equal(k.gear.guard, 3); assert.equal(S().run.guard, 3); }
   }
   const { slide, run, heard } = start(331, 473, "zh", { v: 9, day: 2 }); await settle(); run(0.2); slide(); run(182); assert.equal(heard.saves.length, 0);
@@ -400,36 +400,64 @@ test("saves: the days and records of the first two shapes become a day and savin
   const first = start(331, 473, "zh", null); await settle(); assert.equal(first.heard.saves.length, 1); assert.equal(first.heard.saves[0].day, 1);
   const cheats = runScript("runtime/cheats.js", {}).LopdaCheats; assert.equal(typeof cheats.apply, "function");
   for (const c of JSON.parse(readFileSync(join(ROOT, DIR, "manifest.json"), "utf8")).cheats) {
-    const arg = { year: 2021, map: "bund", weather: "rain", secs: 20 }[c.id] || 10;
+    const arg = { year: 2021, map: "bund", weather: "rain", secs: 20, house: 3 }[c.id] || 10;
     const res = cheats.apply({ save: JSON.parse(JSON.stringify(first.heard.saves[0])) }, c, arg); assert.equal(res.ok, true, JSON.stringify(res));
     const back = start(331, 473, "zh", res.kv.save); await settle(); const now = back.app.ctx.get("SAVE");
     if (c.id === "year") { assert.equal(now.day, 41); assert.equal(back.S().phase, "news"); assert.equal(back.S().run.day.year, 4); assert.equal(now.test.year, undefined); }
     else if (c.id === "map") assert.equal(back.S().run.G.map.name, "bund"); else if (c.id === "weather") assert.equal(back.S().run.day.kind, "rain"); else if (c.id === "secs") assert.equal(back.S().run.left, 20);
-    else assert.equal(now[{ day: "day", cash: "cash", wish: "goal" }[c.id]], 10);
+    else assert.equal(now[{ day: "day", cash: "cash", wish: "goal", tens: "tens", book: "book", house: "house" }[c.id]], arg);
     if (c.arg.type === "choice") for (const v of c.arg.choices) { const at = start(331, 473, "zh", { ...first.heard.saves[0], test: { [c.id === "map" ? "map" : "kind"]: v } }); await settle(); const d = at.S().run; assert.equal(c.id === "map" ? d.G.map.name : d.day.kind || "off", v === "off" && c.id === "map" ? "guomao" : v); }
   }
 });
 
-test("the wishes: ten suppers for ten thousand, a house for three hundred thousand, one at a time, and the city again after the end", async () => {
-  const sum = (ids) => CK.GOALS.filter((g) => ids.includes(g.id)).reduce((a, g) => a + g.price, 0), n = CK.GOALS.length;
-  assert.equal(sum(["supper"]), 10000); assert.equal(CK.GOALS.filter((g) => g.id === "supper").length, 10); assert.equal(sum(["base", "ground", "upper", "top", "tiles", "yard"]), 300000);
-  assert.equal(CK.GOALS[CK.LOVE - 1].nth, 10); assert.equal(CK.GOALS[n - 1].id, "home"); assert.equal(CK.fans(0), 0);
-  for (let i = 0; i < n; i++) { assert.ok(CK.prize(i + 1) >= CK.prize(i)); assert.ok(CK.GOALS[i].price / CK.prize(i) < 13, `${i}: too many wins for one step`); }
+test("the wishes: a roof, a phone, ten suppers for ten thousand, and home once the house stands; and the city again after the end", async () => {
+  const n = CK.GOALS.length; assert.equal(CK.GOALS.filter((g) => g.id === "supper").reduce((a, g) => a + g.price, 0), 10000); assert.equal(CK.GOALS.filter((g) => g.id === "supper").length, 10);
+  assert.equal(CK.GOALS[CK.LOVE - 1].nth, 10); assert.equal(CK.GOALS[n - 1].id, "home"); assert.equal(CK.fans(0), 0); assert.equal(CK.prize(n), 200);
+  for (let i = 0; i < n; i++) assert.ok(CK.prize(i + 1) >= CK.prize(i) && CK.prize(i) <= 200);
   for (const lang of ["zh", "en"]) for (const [w, h] of [[331, 359], [331, 473]]) {
-    const { S, app, key, run, heard } = start(w, h, lang, { v: 3, day: 9, cash: 400, wins: 5, gear: {}, year: 0 }); await settle(); run(0.2);
+    const { S, app, key, run, heard } = start(w, h, lang, { v: 4, day: 9, cash: 400, wins: 5, gear: {}, year: 0 }); await settle(); run(0.2);
     const k = app.ctx.get("SAVE"), wish = app.ctx.get("WISH");
     S().sel = 7; key("a"); run(0.5); assert.equal(S().phase, "wish");
     for (const t of [...Object.values(wish).flat(), ...app.ctx.get("TALK")].filter(Boolean)) assert.ok(app.ctx.get("game").g.measure(t[lang]) <= 152, t[lang]);
     key("a"); assert.equal(S().phase, "room", "not enough: the key goes back"); assert.equal(k.goal, 0); assert.equal(k.cash, 400);
-    k.cash = 400000; key("a"); run(0.5);
+    k.cash = 40000; key("a"); run(0.5);
     for (let i = 0; i < n; i++) {
+      if (CK.GOALS[i].id === "home") { key("a"); assert.equal(S().phase, "room", "no going home before the house stands"); assert.equal(k.goal, i); k.house = 6; key("a"); run(0.5); }
       assert.ok(wish[CK.GOALS[i].id]); const cash = k.cash; key("a"); run(0.5);
       assert.equal(k.goal, i + 1); assert.equal(cash - k.cash, CK.GOALS[i].price); assert.equal(heard.saves.at(-1).goal, i + 1); assert.equal(S().fresh, true);
       key("a"); run(0.5); assert.equal(k.goal, i + 1, "one press pays one"); assert.equal(k.gear.mood, i + 1 >= CK.LOVE ? 1 : 0);
     }
-    assert.equal(k.cash, 400000 - 313200); key("a"); assert.equal(S().phase, "ready"); assert.equal(k.goal, n);
+    assert.equal(k.cash, 40000 - 13200); key("a"); assert.equal(S().phase, "ready"); assert.equal(k.goal, n);
   }
   assert.equal(CK.warmer(0, 100, 99, true), 2); assert.equal(CK.warmer(0, 10, 99, true), -1);
+});
+
+test("a year ends every ten days: the bankbook, the house and what has worn out are written down, line by line, and add up", async () => {
+  assert.equal(CK.HOUSE.reduce((a, h) => a + h.price, 0), 300000); assert.equal(CK.HOUSE.length, 6);
+  const s = { tens: 2500, book: 0, house: 0, gear: { motor: 3, helmet: 1, early: 2 } }, L = CK.settle(s);
+  assert.equal(L.add, 37500); assert.equal(JSON.stringify(L.built), "[0]"); assert.equal(s.book, 27500); assert.equal(s.house, 1); assert.equal(s.tens, 0); assert.equal(JSON.stringify(s.gear), JSON.stringify({ motor: 2, helmet: 0, early: 2 }));
+  assert.equal(CK.settle({ tens: -90, book: 5, house: 6, gear: { motor: 0, helmet: 0 } }).left, 5);
+  assert.equal(CK.price("food", 0, 1), 15); assert.equal(CK.price("food", 0, 95), 25); assert.equal(CK.price("motor", 0, 95), CK.price("motor", 0, 1));
+  for (const lang of ["zh", "en"]) {
+    const { S, app, slide, run, key, heard } = start(331, 359, lang, { v: 4, day: 10, cash: 100, wins: 9, tens: 2600, year: 0, gear: { motor: 4, helmet: 1 }, own: true, test: { secs: 5 } }); await settle(); run(0.3);
+    const k = app.ctx.get("SAVE"), g = app.ctx.get("game").g; key("start"); assert.equal(S().phase, "ready"); run(0.2); slide(); run(7); assert.equal(S().phase, "over");
+    const day = S().bill.total, last = heard.saves.at(-1).last, add = Math.round((2600 + day) * 15 / 100) * 100; assert.equal(last.earned, 2600 + day); assert.equal(last.add, add);
+    assert.equal(k.gear.motor, 3); assert.equal(k.gear.helmet, 0); assert.equal(k.own, true); key("a"); assert.equal(S().phase, "year"); run(0.45); assert.equal(S().lines, 0);
+    const rows = app.ctx.get("accounts")(last).filter(Boolean); for (const r of rows) assert.ok(g.measure(r[0]) + g.measure(r[1]) <= 140, r.join(" "));
+    key("a"); assert.equal(S().phase, "year", "the first press shows all of it"); key("a");
+    for (let i = 0; i < last.built.length; i++) { assert.equal(S().phase, "build"); assert.equal(S().step, i + 1); run(0.5); key("a"); }
+    assert.equal(S().phase, "news"); assert.equal(k.last, null); run(0.5); key("a"); assert.equal(S().phase, "room"); assert.equal(k.year, 1); assert.equal(k.book + CK.HOUSE.slice(0, k.house).reduce((a, h) => a + h.price, 0), add);
+    /* put down before it was read: the page is there next time, and nothing is counted twice */
+    const again = start(331, 359, lang, { ...heard.saves.find((x) => x.last), test: null }); await settle(); assert.equal(again.S().phase, "year"); assert.equal(again.app.ctx.get("SAVE").book, last.left);
+    const Y = app.ctx.get("YEAREND"); for (const t of Object.values(Y)) assert.ok(g.measure(t[lang]) <= 152, t[lang]);
+  }
+});
+
+test("a save from before the bankbook: the steps of the house stay paid, the years ridden count, and the page says where the money went", async () => {
+  const { S, app, run } = start(331, 473, "zh", { v: 3, day: 63, cash: 41000, wins: 30, goal: 14, year: 6, gear: { motor: 4 } }); await settle(); run(0.2); const k = app.ctx.get("SAVE");
+  assert.equal(S().phase, "year"); assert.equal(k.cash, 3000); assert.equal(k.goal, CK.LOVE); assert.equal(k.own, true);
+  assert.equal(k.last.moved, 38000); assert.equal(k.last.past, 6 * 36000 - 40000); assert.equal(k.book + CK.HOUSE.slice(0, k.house).reduce((a, h) => a + h.price, 0), 38000 + 6 * 36000); assert.equal(k.last.from, 2);
+  const done = start(331, 473, "zh", { v: 3, day: 140, cash: 500, goal: 19, year: 9, gear: {} }); await settle(); assert.equal(done.app.ctx.get("SAVE").goal, CK.GOALS.length); assert.equal(done.app.ctx.get("SAVE").house, 6);
 });
 
 test("the room: a press buys once, what you cannot pay stays on the shelf, and the day's money comes home less the rent", async () => {
@@ -508,7 +536,7 @@ test("ten years: each opens on its day and changes the work; from 2026 being lat
 });
 
 test("the cover comes first: one way in, to the street on the first visit and home after that", async () => {
-  for (const [saved, phase] of [[null, "ready"], [{ v: 3, day: 3, cash: 40, gear: {}, year: 0 }, "room"], [{ v: 3, day: 25, cash: 40, gear: {}, year: 0 }, "news"]]) {
+  for (const [saved, phase] of [[null, "ready"], [{ v: 3, day: 3, cash: 40, gear: {}, year: 0 }, "room"], [{ v: 4, day: 25, cash: 40, gear: {}, year: 0 }, "news"]]) {
     const { S, app, key, run } = start(331, 473, "zh", saved, true); await settle(); run(0.3); assert.equal(S().phase, "title"); assert.ok(app.ctx.get("titleMenu"));
     key("a"); assert.equal(S().phase, phase); assert.equal(app.ctx.get("titleMenu"), null); run(0.3); assert.equal(S().phase, phase);
   }
