@@ -1260,8 +1260,14 @@ var GATE=AG.gate({
     return !l ? (r.line ? "noline" : "nokey") : lineSees(l)==="no" ? "blind" : null;
   },
   pictures:function(list){ return window.LopdaPictures.ready(list); },
-  near:function(id){ return !!lineNear(appLine(id)); }
+  near:function(id){ return !!lineNear(appLine(id)); },
+  price:function(r){ return linePrice(appLine(r.line),r.pictures); }
 });
+/* the price of the model this line would answer an app with, or read its pictures with (ai.js PRICES) */
+function linePrice(l,pictures){
+  var p=l && window.LopdaAI.provider(l.provider);
+  return l ? window.LopdaAI.priceOf((pictures && visionModelOf(l)) || l.model || (p && p.model) || "",!!lineNear(l),Date.now()) : null;
+}
 function appLine(id){
   var l=id ? AL.find(AI.st,id) : AL.pick(AI.st,"apps",PROV);
   return AL.usable(l,PROV,false) ? l : null;
@@ -1291,7 +1297,7 @@ function appLines(){
   AI.st.lines.forEach(function(l){
     if(!AL.usable(l,PROV,false)) return;
     var p=window.LopdaAI.provider(l.provider);
-    var e={id:l.id, name:AL.name(l,PROV,I18N.lang), model:l.model || (p && p.model) || "", def:!!(d && d.id===l.id), pictures:lineSees(l)};
+    var e={id:l.id, name:AL.name(l,PROV,I18N.lang), model:l.model || (p && p.model) || "", def:!!(d && d.id===l.id), pictures:lineSees(l), price:linePrice(l)};
     if(e.def) out.unshift(e); else out.push(e);
   });
   return out;
@@ -1336,10 +1342,7 @@ LP.ai={
     /* one game's total, or the app's today */
     usage:function(id,game){
       var e;
-      if(game){
-        for(var i=0;i<MET.led.games.length;i++){ e=MET.led.games[i]; if(e.app===id && e.game===game) return {calls:e.calls, "in":e["in"], out:e.out}; }
-        return {calls:0, "in":0, out:0};
-      }
+      if(game) return AG.gameUse(MET.led,id,game);
       var day=MET.led.days[AG.dayKey(Date.now())];
       e=day && day["app:"+id];
       return e ? {calls:e.calls, "in":e["in"], out:e.out} : {calls:0, "in":0, out:0};

@@ -394,7 +394,7 @@
       var u = use ? { in: use.in, out: use.out, cached: use.cached, est: false } : { in: G.estimateMessages(r.messages), out: G.estimate(text), cached: 0, est: true };
       if (!aiTimers[i]) return;
       delete aiTimers[i];
-      aiUse.calls++; aiUse.in += u.in; aiUse.out += u.out;
+      aiMeter(r, u);
       log("ai -> " + text.replace(/\s+/g, " ").slice(0, 300) + "  [" + u.in + " in, " + u.out + " out]");
       var v = { text: text, usage: u };
       if (r.json) {
@@ -434,7 +434,15 @@
         (lum[hi] - lum[lo] < 8 ? "; the first is one even tone" : "; the first is darkest at the " + W[lo] + ", lightest at the " + W[hi]) + ". ";
     });
   }
-  var aiUse = { calls: 0, in: 0, out: 0 }, aiTimers = {};
+  var aiTimers = {}, aiLed = null;
+  /* Fake A goes by a listed model's price and Fake B has none, so an app can be seen both ways; a model near by costs nothing */
+  function aiPriceOf(line) { return AI.priceOf(LOCAL.base ? LOCAL.model : line === "l2" ? "fake-b" : "deepseek-flash", !!LOCAL.base, Date.now()); }
+  /* the runtime's own ledger, for as long as this page is open */
+  function aiMeter(r, u) {
+    var G = window.LopdaAiGate;
+    if (!aiLed) aiLed = G.emptyLedger();
+    G.record(aiLed, "app:" + appId, { in: u.in, out: u.out, cached: u.cached, est: u.est, cost: G.costOf(u, aiPriceOf(r.line)) }, Date.now(), appId, r.game || "all");
+  }
   function aiReset() { Object.keys(aiTimers).forEach(function (k) { clearInterval(aiTimers[k].timer); if (aiTimers[k].stop) aiTimers[k].stop(); }); aiTimers = {}; }
   function aiOp(d) {
     var G = window.LopdaAiGate, post = function (m) { m.pad = 1; frame.contentWindow.postMessage(m, "*"); };
@@ -448,10 +456,10 @@
     }
     if ((manifest.permissions || []).indexOf("ai") < 0) { log('ERROR PAD.ai needs "permissions": ["ai"] in manifest.json'); fail("denied"); return; }
     if (d.kind === "status") { post({ op: "aied", i: d.i, v: { state: "ready", left: { day: G.DEFAULTS.day, month: G.DEFAULTS.month }, pictures: LOCAL.base ? "maybe" : "yes" } }); return; }
-    if (d.kind === "usage") { post({ op: "aied", i: d.i, v: { calls: aiUse.calls, in: aiUse.in, out: aiUse.out } }); return; }
+    if (d.kind === "usage") { post({ op: "aied", i: d.i, v: G.gameUse(aiLed || G.emptyLedger(), appId, d.game || "all") }); return; }
     /* two fake lines, so an app's line picker has something to pick; the second cannot read pictures */
-    if (d.kind === "lines" && LOCAL.base) { post({ op: "aied", i: d.i, v: [{ id: "l1", name: "Local", model: LOCAL.model, def: true, pictures: "maybe" }] }); return; }
-    if (d.kind === "lines") { post({ op: "aied", i: d.i, v: [{ id: "l1", name: "Fake A", model: "fake-a", def: true, pictures: "yes" }, { id: "l2", name: "Fake B", model: "fake-b", def: false, pictures: "no" }] }); return; }
+    if (d.kind === "lines" && LOCAL.base) { post({ op: "aied", i: d.i, v: [{ id: "l1", name: "Local", model: LOCAL.model, def: true, pictures: "maybe", price: aiPriceOf("l1") }] }); return; }
+    if (d.kind === "lines") { post({ op: "aied", i: d.i, v: [{ id: "l1", name: "Fake A", model: "fake-a", def: true, pictures: "yes", price: aiPriceOf("l1") }, { id: "l2", name: "Fake B", model: "fake-b", def: false, pictures: "no", price: null }] }); return; }
     if (d.kind !== "chat") return;
     var c = G.clean(d.req);
     if (!c.ok) { log("ERROR PAD.ai.chat: " + c.code); fail(c.code); return; }
@@ -485,7 +493,7 @@
       if (pos >= text.length) {
         clearInterval(timer); delete aiTimers[i];
         var use = { in: G.estimateMessages(r.messages), out: G.estimate(text), cached: 0, est: true };
-        aiUse.calls++; aiUse.in += use.in; aiUse.out += use.out;
+        aiMeter(r, use);
         var v = { text: text, usage: use };
         if (r.json) v.json = JSON.parse(text);
         post({ op: "aied", i: i, v: v });
