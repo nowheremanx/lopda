@@ -161,8 +161,9 @@ var MODEL_ROWS=[], MODEL_FOCUS=0, MODEL_QUERY="", MODEL_SEQ=0, OTHER_MODELS={};
    Tapping the field empties it for a new key; leaving it empty puts the dots back. */
 var KEPT="lopda-key-kept!!";
 /* WebKit (Safari, and every browser on an iPhone) keeps an https page from http addresses, this computer's own too */
+var AIPAGEAT={https:location.protocol==="https:", webkit:/AppleWebKit\//.test(navigator.userAgent) && !/(Chrome|Chromium)\/|Android/.test(navigator.userAgent)};
 var AIH=window.LopdaAI.host({fetch:function(u,o){ return fetch(u,o); },
-  page:{https:location.protocol==="https:", webkit:/AppleWebKit\//.test(navigator.userAgent) && !/(Chrome|Chromium)\/|Android/.test(navigator.userAgent)},
+  page:AIPAGEAT,
   permission:function(name){
     if(!navigator.permissions || !navigator.permissions.query) return Promise.resolve("");
     return navigator.permissions.query({name:name}).then(function(s){ return s.state; });
@@ -270,7 +271,8 @@ function loadLineModels(prov,l){
   if(!AL.ready(l,prov)) return Promise.resolve({list:[], failed:true, error:{code:"nokey"}});
   /* a model near by may have been pulled a moment ago: that list is asked for every time */
   if(OTHER_MODELS[l.id] && !lineNear(l)) return Promise.resolve({list:OTHER_MODELS[l.id], failed:false});
-  return AIH.models({provider:prov.id, base:l.url, key:l.key}).then(function(payload){
+  return AIH.models({provider:prov.id, base:l.url, key:l.key, via:l.via}).then(function(payload){
+    if(l.via==="ollama") payload={data:window.LopdaAI.ollamaModels(payload)};
     var list=SCORE_PAGES.cleanModels(SCORE_PAGES.idModels(payload)).filter(function(m){ return window.LopdaAI.listed(prov,m.id); });
     OTHER_MODELS[l.id]=list;
     return {list:list, failed:false};
@@ -423,11 +425,12 @@ document.addEventListener("keydown",function(e){
   e.preventDefault();
 });
 /* ---------- the lines' pages: the list, a provider, one line, one use (the model list has its page above) ---------- */
-var AI_PAGE_IDS={main:"set-ai-main", add:"set-ai-add", line:"set-ai-line", use:"set-ai-use", model:"set-ai-model-page",
+var AI_PAGE_IDS={main:"set-ai-main", add:"set-ai-add", ollama:"set-ai-ollama", line:"set-ai-line", use:"set-ai-use", model:"set-ai-model-page",
   usage:"set-ai-usage", app:"set-ai-app"};
 /* exactly one sub-page of v-set-ai is visible at a time */
 function aiPage(name){
   if(name!=="line") AIDELARMED=false;
+  if(name!=="ollama") OLL.seq++;  /* a search or a round of loading under way stops here */
   var k;
   for(k in AI_PAGE_IDS) if(Object.prototype.hasOwnProperty.call(AI_PAGE_IDS,k)){
     var el=$(AI_PAGE_IDS[k]); if(el) el.hidden=k!==name;
@@ -458,6 +461,7 @@ function aiBackToMain(){
 }
 function aiBack(){
   if(AIPAGE==="model"){ closeModelList(); return; }
+  if(AIPAGE==="ollama"){ aiPage("add"); renderAi(); sfx("tap"); return; }
   if(AIPAGE==="app"){ AIAPP=""; aiPage("usage"); renderAi(); sfx("tap"); return; }
   if(AIPAGE!=="main"){ aiBackToMain(); return; }
   sfx("tap"); openSettings();
@@ -470,7 +474,7 @@ function aiLineStatus(l){
   var last=l.last;
   if(last && last.ok) return tr("ai.st.ok",{at:LP.fmt(last.at)});
   if(last && last.code){
-    var known={key:1,credit:1,busy:1,server:1,http:1,offline:1,timeout:1,empty:1,region:1,hidden:1,cors:1,model:1,page:1,mixed:1,lna:1,down:1};
+    var known={key:1,credit:1,busy:1,server:1,http:1,offline:1,timeout:1,empty:1,region:1,hidden:1,cors:1,model:1,page:1,mixed:1,lna:1,down:1,memory:1,long:1};
     return tr("ai.st."+(known[last.code]?last.code:"http"));
   }
   return tr("ai.st.new");
@@ -523,7 +527,7 @@ function renderAiMain(){
     top.appendChild(mark); top.appendChild(name); top.appendChild(key); top.appendChild(sw);
     var st=document.createElement("small"); st.className="set-ai-status";
     /* "Custom" says little: its host goes first */
-    st.textContent=(l.provider==="custom" && lineSite(l) ? lineSite(l)+" · " : "")+aiLineStatus(l);
+    st.textContent=(l.via==="ollama" ? "Ollama · " : l.provider==="custom" && lineSite(l) ? lineSite(l)+" · " : "")+aiLineStatus(l);
     li.appendChild(top); li.appendChild(st);
     li.onclick=function(){ openAiLine(l.id); };
     ul.appendChild(li); focus.push(li);
@@ -556,6 +560,8 @@ function renderAiAdd(){
   var ul=$("set-ai-providers"), focus=[];
   ul.textContent="";
   PROV.forEach(function(p){
+    /* above 自定义, which takes the same address by hand */
+    if(p.custom) renderOllamaRow(ul,focus);
     var li=document.createElement("li");
     li.setAttribute("role","button"); li.setAttribute("tabindex","0"); li.setAttribute("data-provider",p.id);
     var name=document.createElement("span"); name.className="set-ai-name"; name.textContent=p.name[aiLang()] || p.name.en;
@@ -566,6 +572,152 @@ function renderAiAdd(){
   });
   return focus;
 }
+
+/* ---------- Ollama on this computer (decisions.md section 147) ----------
+   One row in 添加线路. Pressing it, and nothing before that, asks this computer for its Ollama (the browser asks the player once
+   whether the page may); then a list to tick, one line per model, each loaded once so the page can say from measurement
+   whether they stay in memory together. When Ollama is there but keeps this page out, the page shows the line to paste for
+   this system. OLL.phase: "look" | "list" | "cors" | "lna" | "down" | "none" | "err". */
+var OLL={seq:0, phase:"look", list:[], cloud:0, picked:{}, busy:false, res:{}, end:"", copied:false, error:null};
+var OLLBASE=window.LopdaAI.cleanBase(window.LopdaAI.OLLAMA).base, OLLOS=AL.ollamaOs(navigator.userAgent);
+function ollamaRow(){
+  return AL.ollamaRow({ua:navigator.userAgent, touch:navigator.maxTouchPoints||0, https:AIPAGEAT.https, webkit:AIPAGEAT.webkit});
+}
+function renderOllamaRow(ul,focus){
+  var can=ollamaRow();
+  if(!can) return;
+  var li=document.createElement("li"), name=document.createElement("span"), d=document.createElement("small");
+  li.setAttribute("role","button"); li.setAttribute("tabindex","0"); li.setAttribute("data-provider","ollama");
+  name.className="set-ai-name"; name.textContent="Ollama";
+  d.className="set-ai-status"; d.textContent=tr(can==="yes" ? "ai.prov.ollama" : "ai.prov.ollama.no");
+  li.appendChild(name); li.appendChild(d); ul.appendChild(li);
+  if(can!=="yes"){ li.className="off"; li.setAttribute("aria-disabled","true"); return; }
+  li.onclick=openOllama; focus.push(li);
+}
+function openOllama(){
+  OLL.picked={}; OLL.res={}; OLL.end=""; OLL.list=[];
+  aiPage("ollama"); sfx("tap"); lookForOllama();
+}
+/* quiet: the player came back to this window; what the page says stays until the answer is another */
+function lookForOllama(quiet){
+  var seq=++OLL.seq;
+  OLL.looking=true; OLL.copied=false;
+  if(!quiet) OLL.phase="look";
+  renderAi();
+  AIH.models({provider:"custom", base:OLLBASE, key:"", via:"ollama"}).then(function(json){
+    var list=window.LopdaAI.ollamaModels(json);
+    return {phase:list.length ? "list" : "none", list:list, cloud:list.cloud};
+  },function(e){
+    var c=e && e.code;
+    return {phase:c==="cors" || c==="lna" || c==="down" ? c : "err", list:[], cloud:0, error:e};
+  }).then(function(r){
+    if(seq!==OLL.seq) return;
+    OLL.looking=false;
+    OLL.phase=r.phase; OLL.list=r.list; OLL.cloud=r.cloud; OLL.error=r.error||null;
+    renderAi();
+  });
+}
+/* the player ran the line, opened Ollama or pulled a model somewhere else and is back: no need to press 再找一次 */
+window.addEventListener("focus",function(){
+  if(AIPAGE==="ollama" && !$("v-set-ai").hidden && !OLL.looking && /^(cors|down|none)$/.test(OLL.phase)) lookForOllama(true);
+});
+function ollamaLines(){ return AI.st.lines.filter(function(l){ return l.via==="ollama" && l.url===OLLBASE && l.on; }); }
+function ollamaPicked(){ return OLL.list.filter(function(m){ return OLL.picked[m.id] && !AL.lineTo(AI.st,OLLBASE,m.id); }); }
+function fmtSize(n){ return !n ? "" : n<1e9 ? Math.round(n/1e6)+" MB" : (n/1e9).toFixed(1)+" GB"; }
+function fmtSec(ms){ return ms<9950 ? (ms/1000).toFixed(1) : String(Math.round(ms/1000)); }
+function renderOllama(){
+  var ph=OLL.phase, focus=[], ul=$("set-ai-oll-list"), cmd="", n=ollamaPicked().length, site=window.LopdaAI.cleanBase(OLLBASE).host;
+  $("set-ai-oll-say").textContent=ph==="look" ? tr("ai.oll.look") : ph==="list" ? tr("ai.oll.pick",{n:OLL.list.length})+(OLL.cloud ? tr("ai.oll.cloud",{n:OLL.cloud}) : "")
+    : ph==="cors" ? tr("ai.oll.cors."+OLLOS) : ph==="down" ? tr("ai.oll.down") : ph==="none" ? tr("ai.oll.none")
+    : ph==="lna" ? tr("ai.err.lna",{site:site}) : aiErrLine(OLL.error,{provider:"custom", via:"ollama", url:OLLBASE, model:"", key:""});
+  if(ph==="cors") cmd=AL.ollamaLetIn(OLLOS,location.origin);
+  if(ph==="none") cmd="ollama pull qwen3:4b";
+  $("set-ai-oll-cmd").hidden=!cmd; $("set-ai-oll-cmd").textContent=cmd;
+  ul.textContent="";
+  if(ph==="list") OLL.list.forEach(function(m){
+    var have=AL.lineTo(AI.st,OLLBASE,m.id), on=!!(have || OLL.picked[m.id]), res=OLL.res[m.id];
+    var li=document.createElement("li"), top=document.createElement("div"), mark=document.createElement("span"),
+      name=document.createElement("span"), size=document.createElement("span"), st=document.createElement("small");
+    li.setAttribute("role","checkbox"); li.setAttribute("tabindex","0"); li.setAttribute("aria-checked",on ? "true" : "false"); li.setAttribute("data-model",m.id);
+    top.className="set-ai-top"; mark.className="set-ai-mark"; mark.setAttribute("aria-hidden","true"); mark.textContent=on ? "▣" : "□";
+    name.className="set-ai-name"; name.textContent=m.id;
+    size.className="set-ai-key"; size.textContent=fmtSize(m.size);
+    st.className="set-ai-status"; st.textContent=res || (have ? tr("ai.oll.have") : [m.params,m.pictures ? tr("ai.oll.see") : ""].filter(Boolean).join(" · "));
+    top.appendChild(mark); top.appendChild(name); top.appendChild(size); li.appendChild(top);
+    if(st.textContent) li.appendChild(st);
+    if(have || OLL.busy) li.setAttribute("aria-disabled","true");
+    else li.onclick=function(){ OLL.picked[m.id]=!OLL.picked[m.id]; AIFOCUS=OLL.list.indexOf(m); renderAi(); sfx("tick"); };
+    ul.appendChild(li); focus.push(li);
+  });
+  $("set-ai-oll-note").textContent=OLL.end;
+  var go=$("set-ai-oll-go"), copy=$("set-ai-oll-copy"), again=$("set-ai-oll-again");
+  go.hidden=ph!=="list" || OLL.busy || !OLL.list.some(function(m){ return !AL.lineTo(AI.st,OLLBASE,m.id); });
+  go.textContent=n ? tr("ai.oll.go",{n:n}) : tr("ai.oll.go0"); go.disabled=!n;
+  copy.hidden=!cmd; copy.textContent=tr(OLL.copied ? "ai.oll.copied" : "ai.oll.copy");
+  again.hidden=ph==="look" || ph==="list"; again.disabled=!!OLL.looking;
+  if(!go.hidden) focus.push(go);
+  if(cmd) focus.push(copy);
+  if(!again.hidden) focus.push(again);
+  return focus;
+}
+/* the ticked models become lines, then every Ollama line is loaded once, one after the other, as a game will */
+function connectOllama(){
+  var add=ollamaPicked(), seq=OLL.seq, now=Date.now(), slow=0;
+  if(!add.length || OLL.busy) return;
+  if(!aiWritable()){ OLL.end=tr(AI.st.newer ? "ai.newer" : "ai.readfail"); renderAi(); sfx("err"); return; }
+  add.forEach(function(m){
+    var l=AL.add(AI.st,"custom","",m.id,now,"",OLLBASE,"ollama");
+    if(m.pictures!==null) AL.setEyes(AI.st,l.id,m.id,m.pictures);
+  });
+  saveAiDoc(); OLL.picked={}; OLL.busy=true; OLL.end=""; OLL.res={};
+  var all=ollamaLines();
+  function short(l){ return String(l.model).replace(/:latest$/,""); }
+  all.forEach(function(l){ OLL.res[short(l)]=tr("ai.oll.wait"); });
+  aiChanged(); sfx("ok");
+  function stopped(){ if(seq===OLL.seq) return false; OLL.busy=false; return true; }
+  function one(i){
+    if(stopped()) return;
+    var l=all[i], load=0;
+    if(!l) return verdict();
+    OLL.res[short(l)]=tr("ai.oll.load"); renderAi();
+    meterBuiltin("test",{messages:[{role:"user", content:"What is 1+1? Reply with the number only."}], max:200, quick:true, onLoad:function(ms){ load=ms; }},
+      function(q){ return askLine(l,q,l.model); }).then(function(t){
+      slow=Math.max(slow,load);
+      t=t.replace(/[\s\S]*<\/think>/i,"").trim();
+      return !AL.checkAnswer("math",t,2) ? tr("ai.oll.wrong",{text:t.slice(0,20)}) : load>=100 ? tr("ai.oll.ok",{s:fmtSec(load)}) : tr("ai.oll.ok0");
+    },function(e){ return aiErrLine(e,l); }).then(function(words){
+      OLL.res[short(l)]=words;
+      if(!stopped()){ renderAi(); one(i+1); }
+    });
+  }
+  function verdict(){
+    if(all.length<2){ OLL.busy=false; renderAi(); sfx("ok"); return; }
+    AIH.models({provider:"custom", base:OLLBASE, key:"", via:"ollama", loaded:true}).then(function(json){
+      var mine={}, n=0;
+      all.forEach(function(l){ mine[short(l)]=true; });
+      (json && json.models || []).forEach(function(m){ if(mine[String(m.model || m.name).replace(/:latest$/,"")]) n++; });
+      return n;
+    },function(){ return 0; }).then(function(n){
+      if(stopped()) return;
+      OLL.busy=false;
+      OLL.end=!n ? "" : n>=all.length ? tr("ai.oll.fit",{n:n}) : tr("ai.oll.swap",{n:n, s:fmtSec(slow)});
+      renderAi(); sfx("ok");
+    });
+  }
+  one(0);
+}
+$("set-ai-oll-go").onclick=connectOllama;
+$("set-ai-oll-again").onclick=function(){ sfx("tap"); lookForOllama(); };
+$("set-ai-oll-back").onclick=function(){ aiPage("add"); renderAi(); sfx("tap"); };
+$("set-ai-oll-copy").onclick=function(){
+  var text=$("set-ai-oll-cmd").textContent, p=null;
+  try{ if(navigator.clipboard && navigator.clipboard.writeText) p=navigator.clipboard.writeText(text); }catch(e){ p=null; }
+  (p || Promise.reject()).then(function(){ OLL.copied=true; renderAi(); sfx("ok"); },function(){
+    /* no clipboard here: the line is selected, ready for the keyboard's copy */
+    try{ var r=document.createRange(), s=getSelection(); r.selectNodeContents($("set-ai-oll-cmd")); s.removeAllRanges(); s.addRange(r); }catch(e){}
+    sfx("err");
+  });
+};
 
 /* what the address means for the player: a stranger's service, their own computer, or their own network */
 function paintAiNear(own){
@@ -579,7 +731,10 @@ function renderAiLine(){
   $("set-ai-line-title").textContent=l ? lineName(l) : (prov ? (prov.name[aiLang()] || prov.name.en) : "");
   $("set-ai-key").placeholder=(l && l.key) ? tr("ai.key.saved",{key:l.key.slice(-4)}) : prov ? (prov.keyHint || "sk-")+"…" : tr("ai.key.ph");
   var own=!!(prov && prov.custom);
-  $("set-ai-url-row").hidden=$("set-ai-url-hint").hidden=!own;
+  /* an Ollama line has its address from the page that made it and needs no key: only its model is left to change */
+  var oll=!!(l && l.via==="ollama");
+  $("set-ai-url-row").hidden=$("set-ai-url-hint").hidden=!own || oll;
+  $("set-ai-key-row").hidden=oll;
   if(AIUIN!==AILINE){ AIUIN=AILINE; AIU=l && l.url || ""; }
   if(document.activeElement!==$("set-ai-url")) $("set-ai-url").value=own ? AIU : "";
   if(AIKIN!==aiDraftOwner()) AIK=AIKIN=null;
@@ -651,7 +806,7 @@ function renderAiUse(){
   on.forEach(function(l){
     var p=lineProvider(l), dis=use==="score" && !(p && p.vision);
     /* each line is one key: its last four characters say which, as in the lines list */
-    var keyHint=(l.provider==="custom" && lineSite(l) ? lineSite(l)+" · " : "")+(l.key ? "…"+l.key.slice(-4) : "");
+    var keyHint=(l.via==="ollama" ? "Ollama · " : l.provider==="custom" && lineSite(l) ? lineSite(l)+" · " : "")+(l.key ? "…"+l.key.slice(-4) : "");
     var li=aiUseRow(lineName(l), dis ? keyHint+(keyHint ? " · " : "")+tr("ai.novision") : keyHint, dis, valid && !dis && l.id===chosen,
       function(){ chooseUseLine(l.id); });
     ul.appendChild(li); focus.push(li);
@@ -795,7 +950,7 @@ $("set-ai-app-reset").onclick=function(){
 /* redraws every sub-page from AI.st, so whichever one is open is current after any change; msg is the line page's status */
 function renderAi(msg){
   if(typeof msg==="string") AILINEMSG=msg;
-  var focus={main:renderAiMain(), add:renderAiAdd(), line:renderAiLine(), use:renderAiUse(), usage:renderAiUsage(), app:renderAiApp()};
+  var focus={main:renderAiMain(), add:renderAiAdd(), ollama:renderOllama(), line:renderAiLine(), use:renderAiUse(), usage:renderAiUsage(), app:renderAiApp()};
   $("set-ai-usage-value").textContent=aiUsageRowText();
   $("set-ai-open").textContent=aiRowText();
   if(AIPAGE!=="model") aiSetFocus(focus[AIPAGE] || []);
@@ -843,6 +998,11 @@ function saveAi(){
     fresh=!!(l && !l.model && model);
     if(!at.near && !key && !(l && l.key)){ renderAi(tr("ai.nokey")); sfx("err"); return; }
     if(l && (l.url!==url || key)) delete OTHER_MODELS[l.id];
+  }
+  if(l && l.via==="ollama"){
+    /* these lines are called by their model: two of one name could not be told apart */
+    var twin=model && AL.lineTo(AI.st,l.url,model);
+    if(twin && twin!==l){ renderAi(tr("ai.oll.twin",{model:model})); sfx("err"); return; }
   }
   if(l){
     AL.edit(AI.st,l.id,key,model,vmodel,url); saveAiDoc(); AILINEMSG=own && !l.model ? tr("ai.own.nomodel") : "";
@@ -1019,8 +1179,8 @@ document.addEventListener("keydown",function(e){
    takes a custom line's own); an address from the caller is never passed on */
 function askLine(l,o,model){
   var q={}, k;
-  for(k in o) if(k!=="use" && k!=="key" && k!=="provider" && k!=="url" && k!=="base") q[k]=o[k];
-  q.provider=l.provider; q.base=l.url; q.key=l.key; q.model=o.model || model;
+  for(k in o) if(k!=="use" && k!=="key" && k!=="provider" && k!=="url" && k!=="base" && k!=="via") q[k]=o[k];
+  q.provider=l.provider; q.base=l.url; q.via=l.via; q.key=l.key; q.model=o.model || model;
   var p=AIH.ask(q), id=l.id;
   p.then(function(){ noteLast(id,{ok:true, at:Date.now()}); },function(e){
     var c=e && e.code;
@@ -1099,7 +1259,8 @@ var GATE=AG.gate({
     var l=appLine(r.line);
     return !l ? (r.line ? "noline" : "nokey") : lineSees(l)==="no" ? "blind" : null;
   },
-  pictures:function(list){ return window.LopdaPictures.ready(list); }
+  pictures:function(list){ return window.LopdaPictures.ready(list); },
+  near:function(id){ return !!lineNear(appLine(id)); }
 });
 function appLine(id){
   var l=id ? AL.find(AI.st,id) : AL.pick(AI.st,"apps",PROV);
@@ -1118,7 +1279,7 @@ function blindWords(l,model,go){
   return q;
 }
 /* the reasons newer than SPEC.md 6.12's list, in its words: refused where trying again cannot help, offline where it may */
-var APP_CODES={region:"http", cors:"http", model:"http", page:"http", hidden:"offline", mixed:"http", lna:"http", down:"offline"};
+var APP_CODES={region:"http", cors:"http", model:"http", page:"http", hidden:"offline", mixed:"http", lna:"http", down:"offline", memory:"http", long:"http"};
 function appWords(p){
   var q=p.then(null,function(e){ var c=e && APP_CODES[e.code]; if(!c) throw e; var f=new Error(c); f.code=c; throw f; });
   q.stop=p.stop;

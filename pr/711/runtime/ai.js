@@ -1,5 +1,5 @@
 /*
- * Lo-PDA runtime: the AI line (decisions.md sections 34, 61, 122 and 124). Six OpenAI-style chat completions providers and
+ * Lo-PDA runtime: the AI line (decisions.md sections 34, 61, 122, 124 and 147). Six OpenAI-style chat completions providers and
  * Anthropic's own Messages API from a fixed table; the request goes to the chosen provider's own address, called straight from the page with the user's own
  * key, and the key is only ever sent there (never to another provider, never to a URL a caller passes). One more entry,
  * "custom", is an OpenAI-compatible service the user typed the address of: that address is stored with its key in one line and
@@ -20,6 +20,8 @@ var URL_CHAT="https://openrouter.ai/api/v1/chat/completions",
   THINK_ROOM=4000,          // max_tokens added for the thinking of a turn that may think (ask({room:true}))
   NEAR_IDLE=300000,         // a model on this computer is loaded from the disk and then reads the whole prompt before its first word
   NEAR_MS=60000,            // its model list: the browser may be asking the player whether this page may reach the computer
+  OLLAMA="http://localhost:11434",  // where Ollama listens unless it is told otherwise (section 147)
+  OLLAMA_CTX=8192, OLLAMA_CTX_MAX=262144,  // the context asked of it, doubled while a prompt does not fit
   PROBE_MS=8000;            // the questions asked after a call that failed without a word: a host that has not answered by then is out of reach
 
 /* The providers, in the order the screens list them (decisions.md sections 61 and 122). The address is the only place the key is sent; providers are never tried in turn.
@@ -142,6 +144,58 @@ function anthropicCode(type){
     type==="overloaded_error" || type==="api_error" ? "server" : type==="billing_error" ? "credit" : "http";
 }
 
+/* ---- Ollama's own API (decisions.md section 147) ----
+   A line made on the Ollama page (ailines.js via:"ollama") speaks Ollama's /api/chat instead of the OpenAI-compatible
+   /v1: only there can a call say how much context it needs. Left alone, Ollama gives 4k tokens on a machine with less
+   than 24 GB of video memory and drops the oldest messages of a longer conversation without a word (0.40.26, 2026-12-26:
+   3,466 of 9,858 tokens arrived), so a player at the table forgets the first days of the game. */
+/* chat completions messages -> Ollama's: a picture's base64 goes in images, the words stay one string */
+function ollamaMessages(list){
+  return (list||[]).map(function(m){
+    if(!m || typeof m.content==="string" || !Array.isArray(m.content)) return m;
+    var o={role:m.role, content:""}, pics=[];
+    m.content.forEach(function(c){
+      if(c && c.type==="image_url") pics.push(String((c.image_url && c.image_url.url) || "").replace(/^data:[^,]*,/,""));
+      else if(c && typeof c.text==="string") o.content+=(o.content ? "\n" : "")+c.text;
+    });
+    if(pics.length) o.images=pics;
+    return o;
+  });
+}
+/* the smallest step of the context that holds need tokens; few steps, because a model is loaded again for each new size */
+function ollamaCtx(need){ var n=OLLAMA_CTX; while(n<need && n<OLLAMA_CTX_MAX) n*=2; return n; }
+/* a prompt in tokens, roughly: 0.8 a character of Chinese or Japanese, 0.3 any other. Too low is no harm, Ollama then
+   says the right number (tooLong() below) */
+function roughTokens(list){
+  var n=0;
+  (list||[]).forEach(function(m){
+    var t=!m ? "" : typeof m.content==="string" ? m.content : (m.content||[]).map(function(c){ if(c && c.type==="image_url") n+=1500; return c && c.text || ""; }).join(" ");
+    var wide=t.replace(/[^\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/g,"").length;
+    n+=Math.ceil(wide*0.8+(t.length-wide)*0.3)+8;
+  });
+  return n;
+}
+/* "request (9858 tokens) exceeds the available context size (4096 tokens)" -> {need, had}, or null */
+function tooLong(said){
+  var m=/request \((\d+) tokens\) exceeds the available context size \((\d+) tokens\)/.exec(String(said||""));
+  return m ? {need:+m[1], had:+m[2]} : null;
+}
+/* Ollama's list of installed models (/api/tags) -> [{id, size, params, pictures}] of the ones that can chat, the last
+   installed first as it sends them, plus cloud: how many it would run on ollama.com instead of here (left out: they are
+   neither free nor on this computer). An older Ollama names no capabilities: then the name has to do. */
+function ollamaModels(json){
+  var out=[]; out.cloud=0;
+  (json && Array.isArray(json.models) ? json.models : []).forEach(function(m){
+    var id=m && (m.model || m.name), cap=m && Array.isArray(m.capabilities) ? m.capabilities : null;
+    if(typeof id!=="string" || !id) return;
+    if(m.remote_host || /[:-]cloud$/.test(id)){ out.cloud++; return; }
+    if(cap && cap.length ? cap.indexOf("completion")<0 : /embed|rerank/i.test(id)) return;
+    out.push({id:id.replace(/:latest$/,""), size:+m.size>0 ? +m.size : 0, params:String((m.details && m.details.parameter_size) || ""),
+      pictures:cap && cap.length ? cap.indexOf("vision")>=0 : null});
+  });
+  return out;
+}
+
 /* Is this host near the player? "loopback": the same machine; "local": the home network, a private IPv4 address or a
    .local name, which no public site can hold; "": anywhere else. Only what the name itself proves: a bare "nas" may be anybody. */
 function near(hostname){
@@ -186,10 +240,12 @@ function patience(prov,base){
   return prov && prov.custom && cleanBase(base).near ? NEAR_IDLE : prov && prov.idle || IDLE;
 }
 /* where one request goes: the table's own addresses, or for "custom" (and only there) the line's */
-function target(prov,base){
+function target(prov,base,via){
   if(!prov.custom) return {url:prov.url, models:prov.models};
-  var b=cleanBase(base);
-  return b.base ? {url:b.base+"/chat/completions", models:b.base+"/models"} : null;
+  var b=cleanBase(base), at;
+  if(!b.base) return null;
+  if(via==="ollama" && b.near){ at=b.base.replace(/\/v1$/,"")+"/api"; return {url:at+"/chat", models:at+"/tags", loaded:at+"/ps"}; }
+  return {url:b.base+"/chat/completions", models:b.base+"/models"};
 }
 /* OpenAI's thinking models by name, also behind a relay ("openai/gpt-6-luna"): they want max_completion_tokens and no
    temperature, and take reasoning_effort */
@@ -208,14 +264,16 @@ function provider(id){
 }
 
 /* A server-sent event stream, fed in pieces: whole lines only, comments (": OPENROUTER PROCESSING") skipped.
-   push(text) returns the data payloads it completed; "[DONE]" is one of them. */
-function lines(){
+   push(text) returns the data payloads it completed; "[DONE]" is one of them. bare: every line is a payload (Ollama's
+   own stream, one JSON object a line). */
+function lines(bare){
   var rest="";
   return {push:function(text){
     var out=[], parts=(rest+text).split("\n");
     rest=parts.pop();
     parts.forEach(function(l){
       l=l.replace(/\r$/,"");
+      if(bare){ if(l) out.push(l); return; }
       if(l.indexOf("data:")===0) out.push(l.slice(5).replace(/^ /,""));
     });
     return out;
@@ -239,6 +297,9 @@ function bodyCode(id,status,json){
   /* the relays people run (one-api, new-api) say these with a 401, 403 or 503 and words of their own */
   if(id==="custom" && e){
     var w=[e.type,e.code,e.message].join(" ");
+    /* Ollama: "model requires more system memory (18.1 GiB) than is available (9.6 GiB)" */
+    if(/requires more (system |gpu |video )?memory|out of memory|insufficient memory|unable to allocate/i.test(w)) return "memory";
+    if(tooLong(e.message)) return "long";
     if(/insufficient_(user_)?quota|insufficient balance|额度不足|额度已用尽|余额不足/i.test(w)) return "credit";
     if(e.code==="model_not_found" || /无可用渠道|无权访问.{0,8}模型|模型.{0,40}不存在|model\b.{0,80}(does not exist|not found)/i.test(w)) return "model";
     if(e.code==="unsupported_country_region_territory") return "region";
@@ -299,23 +360,26 @@ function retryAfter(res){
    | "think" | "write", think, text}: called once the response arrives and again for every piece, keep-alive comments
    included; think and text count characters.
    json: the answer should be a JSON object; only a model near the player is held to it.
-   base: the address of a "custom" line (cleanBase()), ignored for every other provider.
+   base: the address of a "custom" line (cleanBase()), ignored for every other provider. via: "ollama" speaks Ollama's own
+   API there (section 147), and onLoad(ms) then says how long the model took to load, 0 when it was in memory.
    models({provider, base, key}) -> Promise of the provider's parsed model list (see models() below).
    probe({base}) -> Promise of whether a custom line's host answers at all (see probe() below). */
 function host(env){
   var later=env.setTimeout||setTimeout, unlater=env.clearTimeout||clearTimeout;
+  var ctxOf={};  // the context each Ollama model was last asked for: it only grows, since every other size loads the model again
   function ask(o){
     var prov=provider(o.provider || "openrouter"), stopped=false, ctl=null;
     var quick=!!(o.quick && prov && prov.quick);
     /* OpenAI's older models refuse the field with a 400 a web page cannot read, so it goes only to those that think */
     if(prov && prov.id==="openai" && !thinks(o.model || o.fallbackModel || prov.model)) quick=false;
     var ant=!!(prov && prov.kind==="anthropic"), own=!!(prov && prov.custom), otherMax=false, halt=null;
-    var by=own ? cleanBase(o.base).near : "", extra=(by && prov.quickNear) || (prov && prov.quick);
+    var by=own ? cleanBase(o.base).near : "", oll=!!(by && o.via==="ollama"), full=false, extra=(by && prov.quickNear) || (prov && prov.quick);
     /* plain (a custom line's second try after HTTP 400): the model, the messages and the limit, nothing optional */
     function body(withQuick,plain){
       var openai=own && thinks(o.model), maxField=(prov && prov.maxField) || (openai ? "max_completion_tokens" : "max_tokens");
       if(otherMax) maxField=maxField==="max_tokens" ? "max_completion_tokens" : "max_tokens";
       var b={model:o.model || o.fallbackModel || (prov ? prov.model : MODEL), messages:o.messages, stream:true}, k;
+      if(oll) return ollamaBody(b,withQuick,plain);
       if(ant){
         var am=anthropicMessages(o.messages);
         b.messages=am.messages;
@@ -340,11 +404,37 @@ function host(env){
       else if((o.room || (plain && quick)) && b[maxField]) b[maxField]+=(by && quick && prov.roomNear) || (prov && prov.thinkRoom) || THINK_ROOM;
       return b;
     }
+    /* Ollama's own names for the same things. truncate:false: a conversation that does not fit is refused (and asked again
+       with more room, below) instead of losing its oldest messages; full: the model itself cannot hold more, so the
+       oldest go after all */
+    function ollamaBody(b,withQuick,plain){
+      var room=withQuick ? prov.roomNear : o.room || (plain && quick) ? prov.thinkRoom : 0, key=o.base+" "+b.model;
+      b.messages=ollamaMessages(o.messages);
+      b.options={num_ctx:ctxOf[key]=Math.max(ctxOf[key]||0,ollamaCtx(roughTokens(o.messages)+(o.max ? o.max+room : THINK_ROOM)))};
+      if(o.max) b.options.num_predict=o.max+room;
+      if(typeof o.temperature==="number") b.options.temperature=o.temperature;
+      b.truncate=full;
+      if(withQuick) b.think=false;
+      if(o.json && !plain) b.format={type:"object"};
+      return b;
+    }
+    /* the prompt did not fit: what is to be asked again, or null when more room is no help */
+    function roomier(e){
+      var t=oll && e && e.message==="HTTP 400" && tooLong(e.said), key=o.base+" "+o.model, now=ctxOf[key];
+      if(!t || full) return false;
+      /* it got less than it was asked for: that is all this model can hold */
+      if(t.had<now || now>=OLLAMA_CTX_MAX) full=true;
+      else ctxOf[key]=Math.max(now*2,ollamaCtx(t.need+(o.max||0)+1000));
+      return true;
+    }
     /* one request; a short turn whose extra fields the provider refused (HTTP 400) goes once more without them, and a
        custom line's request goes once more as plain as it can be */
     var p=run(quick).then(null,function(e){
       /* the player has just allowed this page to reach the computer: the same request once more */
       if(e && e.code==="again" && !stopped) return run(quick);
+      throw e;
+    }).then(null,function again(e){
+      if(!stopped && roomier(e)) return run(quick).then(null,again);
       throw e;
     }).then(null,function(e){
       if((quick || own) && !stopped && e && e.message==="HTTP 400"){ otherMax=own && !!e.otherMax; return run(false,own); }
@@ -352,7 +442,7 @@ function host(env){
     });
     function run(withQuick,plain){
       ctl=typeof AbortController==="function" ? new AbortController() : null;
-      var my=ctl, why=null, timer=0, all="", model="", think=0, sse=lines(), use=null, answered=false, status=0, asked="";
+      var my=ctl, why=null, timer=0, all="", model="", think=0, sse=lines(oll), use=null, answered=false, status=0, asked="";
       function idle(){ unlater(timer); timer=later(function(){ why="timeout"; if(my) my.abort(); }, patience(prov,o.base)); }
       function signal(){ if(o.onSignal) o.onSignal({phase:all ? "write" : think ? "think" : "open", think:think, text:all.length}); }
       /* one decoded piece: true once the stream said [DONE] */
@@ -362,6 +452,7 @@ function host(env){
           if(d==="[DONE]"){ done=true; return; }
           var j; try{ j=JSON.parse(d); }catch(e){ return; }
           if(ant){ if(anthropicEvent(j)) done=true; return; }
+          if(oll){ if(ollamaEvent(j)) done=true; return; }
           /* a provider reports a failure after the headers as an event with an error in it */
           if(j && j.error) throw fail(bodyCode(prov.id,+j.error.code||0,j) || httpCode(+j.error.code||0),j.error.message);
           if(j && j.model && !model){ model=j.model; if(o.onModel) o.onModel(model); }
@@ -389,6 +480,19 @@ function host(env){
         if(all && o.onText) o.onText(all,all);
         return all;
       }
+      /* one line of Ollama's stream: true at the last, which carries the counts and how long the model took to load */
+      function ollamaEvent(j){
+        if(!j || typeof j!=="object") return false;
+        if(j.error) throw fail(bodyCode(prov.id,0,{error:{message:String(j.error.message || j.error)}}) || "server",String(j.error.message || j.error));
+        var m=j.message || {};
+        if(j.model && !model){ model=j.model; if(o.onModel) o.onModel(model); }
+        if(typeof m.thinking==="string") think+=m.thinking.length;
+        if(typeof m.content==="string" && m.content){ all+=m.content; if(o.onText) o.onText(m.content,all); }
+        if(j.done!==true) return false;
+        if(o.onUsage) o.onUsage(usageOf({prompt_tokens:j.prompt_eval_count, completion_tokens:j.eval_count, cached_tokens:j.prompt_eval_cached_count}));
+        if(o.onLoad) o.onLoad(Math.round((+j.load_duration||0)/1e6));
+        return true;
+      }
       /* one event of Anthropic's stream: true at message_stop. Its counts come in two parts (the prompt at the start, the
          answer at the end), kept together so the caller hears the whole */
       function anthropicEvent(j){
@@ -414,7 +518,7 @@ function host(env){
       return Promise.resolve().then(function(){
         if(!prov) throw fail("http","unknown provider");
         if(!o.key && !(own && prov.keyless(o.base))) throw fail("nokey");
-        var to=target(prov,o.base);
+        var to=target(prov,o.base,o.via);
         if(!to || (own && !o.model)) throw fail("http","no address or model");
         if(stopped) throw fail("stopped");
         idle();
@@ -431,7 +535,7 @@ function host(env){
           var type=""; try{ type=String(res.headers.get("content-type")||""); }catch(e){ type=""; }
           /* a web page is not an answer: the address leads to the service's site, not its API */
           if(/text\/html/i.test(type)) throw fail("page","a web page");
-          if(/application\/json/i.test(type)) return res.text().then(whole);
+          if(!oll && /application\/json/i.test(type)) return res.text().then(whole);
         }
         if(!res.body || !res.body.getReader) return res.text().then(function(t){ take(t+"\n"); return all; });
         var rd=res.body.getReader(), dec=new TextDecoder();
@@ -479,6 +583,8 @@ function host(env){
   }
   /* A list that has not arrived after LIST_MS is given up as "listtimeout" (issue #416): the picker then falls back to the
      list it keeps, and says why, instead of waiting on a request that may never answer. o.wait overrides it (tests). */
+  /* o.via "ollama": Ollama's own list, with sizes and what each model can do (ollamaModels()); o.loaded: the models in its
+     memory now. */
   function list(o){
     var prov=provider(o && o.provider), key=(o && o.key) || "", free=!!(prov && prov.keyless && prov.keyless(o.base));
     var wait=(o && o.wait) || (free ? NEAR_MS : LIST_MS);
@@ -486,10 +592,10 @@ function host(env){
     var work=Promise.resolve().then(function(){
       if(!prov) throw fail("http","unknown provider");
       if(prov.id!=="openrouter" && !key && !free) throw fail("nokey");
-      var to=target(prov,o.base);
+      var to=target(prov,o.base,o.via);
       if(!to) throw fail("http","no address");
       var headers=prov.id!=="openrouter" ? keyHeaders(prov,key) : {};
-      return env.fetch(to.models,{method:"GET", redirect:prov.custom ? "error" : "follow", signal:ctl ? ctl.signal : undefined, credentials:"omit", referrerPolicy:"no-referrer", cache:"no-store",
+      return env.fetch(o.loaded && to.loaded || to.models,{method:"GET", redirect:prov.custom ? "error" : "follow", signal:ctl ? ctl.signal : undefined, credentials:"omit", referrerPolicy:"no-referrer", cache:"no-store",
         headers:headers});
     }).then(function(res){
       if(!res.ok) return failed(res, prov.id);
@@ -565,5 +671,5 @@ function host(env){
 
 window.LopdaAI={host:host, lines:lines, httpCode:httpCode, bodyCode:bodyCode, usageOf:usageOf, anthropicMessages:anthropicMessages,
   anthropicUsage:anthropicUsage, URL:URL_CHAT, MODEL:MODEL, IDLE:IDLE, LIST_MS:LIST_MS,
-  PROVIDERS:PROVIDERS, provider:provider, cleanBase:cleanBase, listed:listed, patience:patience};
+  PROVIDERS:PROVIDERS, provider:provider, cleanBase:cleanBase, listed:listed, patience:patience, OLLAMA:OLLAMA, OLLAMA_CTX:OLLAMA_CTX, ollamaModels:ollamaModels, ollamaMessages:ollamaMessages, ollamaCtx:ollamaCtx};
 })();
