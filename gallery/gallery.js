@@ -9,12 +9,15 @@
  *
  * Every text field is {en, zh}. "uses" are keys of LOPDA_GALLERY_USES below.
  * kind (optional): the label on the card when the store's category says too little ("music" for the music tools,
- * which the store files under tools). The first eight entries are one of each kind, so the page opens on the
+ * which the store files under tools). The first eight or so entries are one of each kind, so the page opens on the
  * whole handheld, not only its games (owner, 2026-11-27 and 2026-12-06).
  *
  * scene: what the capture tool does in the runtime after starting the app (tools/gallery-shots.mjs runs it):
  *   setup  steps before filming (past a title card, into play)
  *   clip   steps while the short loop is filmed (about four seconds; keep it moving)
+ *   ai     true: a stand-in AI line is in Settings, so an AI app's menu looks as it does for a player who has one; nothing
+ *          is ever sent on it (the films reach no site, and its key is no key)
+ *   lead   ms: the film opens on the cover for this long (an app whose play is all words shows its picture first)
  *   after  steps after filming (optional: more stills for the detail page)
  *   steps: ["wait", ms]  ["key", name, holdMs] (x = A, z = B, Enter = START, Shift = SELECT, Arrow*)
  *          ["tap", fx, fy] (a point of the app's screen, 0-1)   ["tapIn", selector, fx, fy] (a point of an element in the app)
@@ -121,7 +124,60 @@ var KC_KV = { save: { v: 1, runs: { standup: 6, cubicle: 6, report: 5, commute: 
   days: { last: "", streak: 0, today: 0, total: 26 } } };
 var KC_SKIP = function (f, sec) { return "P.start-=(P.end*" + f + "+(" + sec + "))-songNow()"; };
 
+/* 狼人杀 staging: the twelve-seat game that comes with the app (看一局), a real one, from the third night on: the witch is
+   attacked and takes a werewolf with her, then a werewolf claims to be the seer and the table votes out a villager. The
+   film stops before the game does. WW_NEXT(n) presses the replay's own 下一句 n times. The game was played in Chinese;
+   for the English film the lines on screen are put into English (WW_EN, a translation by event: t the speech, m the
+   thoughts by seat), the moves and votes stay as they were. */
+var WW_NEXT = function (n) { return "for(var i=0;i<" + n + ";i++)document.querySelector('[data-v=\"rp-next\"]').click()"; };
+/* 想法 开 / 关, the key above the seats */
+var WW_THINK = "document.getElementById('thinkBtn').click()";
+var WW_EN = {
+  names: ["Otto", "Hana", "Cleo", "Nia", "Bo", "Jun", "Ash", "Moe", "Dov", "Kit", "Lux", "Gus"],
+  at: {
+    48: {}, 49: { t: "I'm a villager, not a werewolf. Nia started it today, and Otto and the seats after her piled on. Look at the votes: the pack is in there.", m: { 1: "Voted out, and I'm a villager. The pack steered today. I suspect Nia and Otto." } },
+    50: { m: { 0: "Ash talks sense and hasn't claimed the seer: reads as good. 9 left, 4 of us, 5 of them. Take 7 tonight, see what tomorrow brings." } },
+    51: { m: { 6: "Moe suspected Cleo on day 1, defended Hana on day 2 and still voted for her. Lux pointed at Moe and died. I'll poison Moe tonight." } },
+    53: { t: "So many dead in two days. I suspect Bo: he always goes along with the others. Vote 5 today.", m: { 3: "Otto only agrees with the majority. Bo has not spoken yet today, and I suspect him most." } },
+    54: { t: "Nia, you led the vote on Hana, and now you name me. You're the one in a hurry for a target.", m: { 4: "She has nothing solid. Say she's the one steering today." } },
+    55: { t: "I suspect Nia: two days in a row she's first to push someone, on thin reasons. I vote 4.", m: { 5: "Nia and Bo voted alike, then Nia turns on Bo. More like a werewolf looking for a scapegoat." } },
+    56: { t: "7 and 8 both died last night. Poison, or the hunter? I had 8 down as a werewolf, now I'm lost. Why is there no seer in this game? Come out and lead us!" },
+    57: { t: "I suspect Nia. She and Bo vote the same, but today she bites him first. Leaning 4.", m: { 9: "Nia and Bo may be faking a fight. Leaning 4: she has steered two days running." } },
+    58: { t: "I suspect Nia too: first to push, twice, on thin reasons. Let's hear Otto, but I lean 4.", m: { 11: "She keeps steering with no real evidence. I want to hear Otto before I decide." } },
+    59: { t: "I'm the seer. I kept quiet so I wouldn't be killed. Night 1: 5 is good. Night 2: 4 is a werewolf. Night 3: 12 is good. Vote Nia out today.",
+      m: { 0: "Nia does sound like a good player. Seven left, three of us, four of them: I can't wait any longer. I'll claim the seer and call Nia a werewolf. She goes out today, we kill one more tonight, and it's nearly won." } },
+    60: { m: { 3: "He says he checked me and found a werewolf. I know I'm good, so he's a fake seer. I vote Otto.", 0: "I called her a werewolf, so I have to vote for her, or I give myself away.",
+      4: "Nobody has backed Otto's claim, but voting Nia out moves our plan along.", 9: "He knew 4 was a werewolf on day 2 and voted for 2 anyway? Odd. Still, nobody disputes him. I'll trust Otto.",
+      11: "Otto has been consistent. I'll go with his check.", 5: "A seer who found 4 on night 2 would have voted 4 on day 2. But he finally came out... I'll trust him." } },
+    62: { t: "I'm a villager. Otto is a fake seer and made up my check. 5, 6 and 12 went along with him. Good side, vote 1.", m: { 3: "Otto made it up. My last words have to say so." } }
+  }
+};
+var WW_FILM = "if(PAD.lang==='en')(function(E){var g=WW_SHOWCASE[1].game;g.names=E.names;g.lang='en';" +
+  "g.events.forEach(function(e,k){if(E.at[k]&&E.at[k].t)e.text=E.at[k].t;else if(k<48&&e.text)e.text='...'});" +
+  "g.minds.forEach(function(m){var x=E.at[m.at];if(x&&x.m&&x.m[m.s])m.think=x.m[m.s];else if(m.at<48)m.think=''})})(" + JSON.stringify(WW_EN) + ")";
+
 window.LOPDA_GALLERY = [
+  {
+    id: "werewolf",
+    title: { en: "One seat is yours, the other eleven are AI", zh: "你坐一席，另外十一个是 AI" },
+    note: {
+      en: "Werewolf for six, nine or twelve, roles dealt at random. At night the werewolves pick a victim, the seer checks a player and the witch has one save and one poison; nine seats add a hunter, twelve an idiot. By day everyone speaks, then votes. A referee in code keeps the rules and decides what each seat may know; what to say and whom to vote for, the AI players work out for themselves, on your own AI line, at one of three levels. Once you are out, or the game is over, every role, night move and private thought is laid open. Export a game and load it back to replay it line by line. Two real games of one person among AI players come with it and need no AI line. The film is one of them, put into English; in the app they are in Chinese.",
+      zh: "六人、九人、十二人三种局，身份随机。夜里狼人刀人，预言家查验，女巫手里一瓶解药一瓶毒药；九人局多一个猎人，十二人局再多一个白痴。天亮了挨个发言，然后投票。规则和谁能知道什么由裁判程序管，说什么、投谁，AI 自己想，走你自己的 AI 线路，分初级、中级、高级。你出局了，或者一局打完，所有人的身份、夜里干了什么、心里怎么想的，全部亮出来。一局能导出，再载入一句句重放。自带两局真人和 AI 打完的真局，不接 AI 线路也能看，影片里就是其中一局。"
+    },
+    uses: ["ai", "files", "save"],
+    scene: {
+      /* the cover menu as a player with an AI line sees it (scene.ai), 看一局, the twelve-seat game up to the third night */
+      ai: true, lead: 2000,
+      setup: [["wait", 2400], ["cover"], ["eval", WW_FILM], ["tap", 0.83, 0.713], ["wait", 500], ["tap", 0.83, 0.713], ["wait", 500], ["tap", 0.5, 0.713], ["wait", 700],
+        ["tapIn", "[data-v=\"show1\"]", 0.5, 0.5], ["wait", 500], ["eval", "document.querySelector('[data-v=\"rp-pause\"]').click()"], ["wait", 200], ["eval", WW_NEXT(35)], ["wait", 1200]],
+      /* the night with every thought shown; the morning's talk without; then the claim, and a moment later what its speaker
+         thinks; the vote, and the villager's last words */
+      clip: [["wait", 700], ["eval", WW_NEXT(1)], ["wait", 2600], ["eval", WW_NEXT(1)], ["wait", 2800], ["eval", WW_NEXT(1)], ["wait", 1600], ["eval", WW_THINK],
+        ["eval", WW_NEXT(1)], ["wait", 450], ["eval", WW_NEXT(1)], ["wait", 450], ["eval", WW_NEXT(1)], ["wait", 450], ["eval", WW_NEXT(1)], ["wait", 450], ["eval", WW_NEXT(1)], ["wait", 450],
+        ["eval", WW_NEXT(1)], ["wait", 450], ["eval", WW_NEXT(1)], ["wait", 2800], ["eval", WW_THINK], ["wait", 4200], ["still"], ["eval", WW_THINK],
+        ["eval", WW_NEXT(1)], ["wait", 1600], ["eval", WW_NEXT(1)], ["wait", 900], ["eval", WW_NEXT(1)], ["wait", 2800]]
+    }
+  },
   {
     id: "night-market",
     title: { en: "A night market to wander, stall by stall", zh: "一条可以慢慢逛的夜市" },
@@ -226,8 +282,8 @@ window.LOPDA_GALLERY = [
     id: "kana-cards",
     title: { en: "Japanese kana, a lesson a day", zh: "每天一课学假名" },
     note: {
-      en: "Hiragana and katakana on a path of short lessons: meet a few kana, hear them, pick their sounds, match pairs and spell real words. The kana you miss come back for review when they are due.",
-      zh: "平假名和片假名排成一条课程小路，一课几分钟：认新字、听发音、选读音、配对、用假名拼真词。答错的假名到期会回来复习。"
+      en: "Hiragana and katakana on a path of short lessons: meet a few kana, hear them, pick their sounds, match pairs, trace them stroke by stroke and spell real words. The kana you miss come back for review when they are due.",
+      zh: "平假名和片假名排成一条课程小路，一课几分钟：认新字、听发音、选读音、配对、描红，用假名拼真词。答错的假名到期会回来复习。"
     },
     uses: ["save", "touch"],
     scene: {
@@ -262,16 +318,18 @@ window.LOPDA_GALLERY = [
     id: "odd-word",
     title: { en: "Who's the undercover, at a table of AI", zh: "和一桌 AI 玩谁是卧底" },
     note: {
-      en: "Six seats, one or two undercovers with a word next to everyone else's. Each round a clue, a talk, a vote. The AI players run on your own AI line: each keeps a private note of who it suspects, thinks the round over, and after the game says what fooled it. Play a seat, or watch six AI play with every word and thought open; export a game and load it back to replay it line by line. A recorded game plays with no AI at all.",
-      zh: "六个座位，一两个卧底拿到和别人挨着的另一个词。每轮一句描述、一轮讨论、一次投票。AI 玩家走你自己的 AI 线路：各自记着怀疑谁，每轮深度想一次，打完还会说说自己被什么骗了。你可以坐一个位子，也可以看六个 AI 打，词和心里话全亮着；一局能导出，再载入一句句复盘。录像局不用 AI 也能看。"
+      en: "Six seats, one or two undercovers with a word next to everyone else's. Each round a clue, a talk, a vote. The AI players run on your own AI line, at one of three levels: they weigh each clue against their own word, keep a private note of who they suspect, and after the game say what fooled them. Play a seat, or watch six AI play with every word and thought open; export a game and load it back to replay it line by line. A recorded game plays with no AI at all.",
+      zh: "六个座位，一两个卧底拿到和别人挨着的另一个词。每轮一句描述、一轮讨论、一次投票。AI 玩家走你自己的 AI 线路，分初级、中级、高级：拿每条线索和自己的词比一比，各自记着怀疑谁，打完还会说说自己被什么骗了。你可以坐一个位子，也可以看六个 AI 打，词和心里话全亮着；一局能导出，再载入一句句复盘。录像局不用 AI 也能看。"
     },
     uses: ["ai", "files", "save"],
     scene: {
-      /* cover menu, then the recorded game (needs no AI line). With no line the menu opens on 接 AI 线路 with 看录像 next
-         to it (0.15.0): a tap on the right-hand label turns to it, a tap on the middle one starts it. No chin pad in this
-         app, so the runtime passes no keys. */
-      setup: [["wait", 2400], ["cover"]],
-      clip: [["tap", 0.83, 0.713], ["wait", 700], ["tap", 0.5, 0.713], ["wait", 2600], ["still"], ["wait", 4600]]
+      /* cover menu as a player with an AI line sees it (scene.ai): 开一局, 观战, 看录像. Two taps on the right-hand label turn
+         to the recorded game, a tap on the middle one starts it; the recording needs no AI. No chin pad in this app, so
+         the runtime passes no keys. */
+      ai: true,
+      setup: [["wait", 2400], ["cover"], ["tap", 0.83, 0.713], ["wait", 500]],
+      /* the table waits for the reader (0.16.0): a tap on the talk goes on to the next clue */
+      clip: [["tap", 0.83, 0.713], ["wait", 700], ["tap", 0.5, 0.713], ["wait", 2200]].concat(Array(7).fill([["tap", 0.5, 0.8], ["wait", 1300]]).flat(), [["still"], ["wait", 1200]])
     }
   },
   {
@@ -361,8 +419,8 @@ window.LOPDA_GALLERY = [
     id: "clockwork",
     title: { en: "Tower defense in a clocktower", zh: "钟楼里的塔防" },
     note: {
-      en: "Place gears, steam cannons, pendulums and crossbows in brass slots around a moving clock face. Hold fifteen waves and three bosses back from the clock.",
-      zh: "在会走时的钟面周围，把齿轮、蒸汽炮、钟摆和弩箭摆进黄铜槽。守住十五波和三个 Boss。"
+      en: "Place gears, steam cannons, pendulums and crossbows in brass slots around a moving clock face. Three floors to climb, from the mainspring to the escapement, with fifteen waves on each, to get the clock going again.",
+      zh: "在会走时的钟面周围，把齿轮、蒸汽炮、钟摆和弩箭摆进黄铜槽。从主发条、齿轮传动到擒纵轮，一层一层往上守，每层十五波，把停了的钟修好。"
     },
     uses: ["lo-game", "music", "save", "buttons"],
     scene: {
@@ -655,8 +713,8 @@ window.LOPDA_GALLERY_BUILTINS = [
     id: "studio", name: { en: "Tape4", zh: "四轨机" }, src: "runtime/apps/studio.js",
     title: { en: "A four-track tape machine", zh: "一台四轨录音机" },
     note: {
-      en: "Drums, bass, chords and melody on four tracks, 64 patterns chained into a song, swing and tape colour, a mixer, real-time recording and WAV export. With your own AI key it can also edit a tape with you.",
-      zh: "鼓、贝斯、和弦、旋律四条轨，64 段串成一首歌，有摇摆和磁带音色、调音台、实时录音，能导出 WAV。填上自己的 AI key，还能和你一起改一盘磁带。"
+      en: "Drums, bass, chords and melody on four tracks, 64 patterns chained into a song, swing and tape colour, triplets, a mixer, real-time recording and WAV export. On your own AI line it writes a song with you or changes the one you have, and you hear it before you keep it.",
+      zh: "鼓、贝斯、和弦、旋律四条轨，64 段串成一首歌，有三连音、摇摆和磁带音色、调音台、实时录音，能导出 WAV。接上自己的 AI 线路，它能和你一起写歌、改歌，先听过再决定要不要。"
     },
     clip: "studio", from: 0, len: 3, cover: 1.5
   },
@@ -695,6 +753,15 @@ window.LOPDA_GALLERY_BUILTINS = [
       zh: "看 TXT 和 EPUB，可以用自己的字体，有墨水屏式的全屏刷新。按住一个词就在内置英汉词典里查，也能把一段摘抄进记事本。自带两本公版书。"
     },
     clip: "reader", from: 0, len: 4.7, cover: 3.5
+  },
+  {
+    id: "theater", name: { en: "Theater", zh: "剧场" }, src: "runtime/apps/theater.js",
+    title: { en: "Interactive stories on a four-tone stage", zh: "四色舞台上的互动故事" },
+    note: {
+      en: "Plays stories written in Ink. A story with pictures gets a stage; one of words alone reads like a book, page by page. Import .ink, compiled .json or a .zip with its pictures and sounds. It keeps your place as you go, with nine more saves. Two samples come with it: Rain Station, and inkle's The Intercept.",
+      zh: "演用 Ink 写的故事。带图的上舞台，只有文字的像书一样一页页读。可以导入 .ink、编译好的 .json，或者连图片声音一起打包的 .zip。看到哪里自动记着，另外还有九个存档。自带两个示例：《雨站》，和 inkle 的《截获》。"
+    },
+    clip: "theater", from: 3.4, len: 11, cover: 11
   },
   {
     id: "tuner", name: { en: "Tuner", zh: "收音机" }, src: "runtime/apps/tuner.js",

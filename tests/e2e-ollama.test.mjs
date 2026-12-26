@@ -1,4 +1,4 @@
-// The Ollama row of 添加线路 (decisions.md section 146) in a real page: finding it, ticking models, what the page says when
+// The Ollama row of 添加线路 (decisions.md section 147) in a real page: finding it, ticking models, what the page says when
 // Ollama keeps it out, is not there or has no models, which browsers see the row, and a whole Werewolf game with three
 // local models taking the seats in turn. A stand-in answers for http://localhost:11434 as Ollama 0.40.26 does, so a real
 // one on the machine running the test is never asked. Needs Playwright, which the repo does not depend on:
