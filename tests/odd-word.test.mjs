@@ -1312,3 +1312,31 @@ test("watching, and in the recording, a page has the thoughts and no marks", asy
   await run(rec, () => false, 200); assert.ok(!/赢了/.test(rec.els.result.textContent));
   click(rec.els.whoBack); await run(rec, () => /平民赢了/.test(rec.els.result.textContent)); assert.match(rec.els.result.textContent, /平民赢了/);
 });
+
+test("voted out: the pages stay closed until your last words are said, then the words, the thoughts and the export open, and marks stop", async () => {
+  let p = null;
+  const ai = (req) => {
+    const may = /You may vote for seats ([\d, ]+)\./.exec(lastMsg(req)), g = p.saves.game, me = g ? g.seats.findIndex((s) => s.human) + 1 : 0;
+    if (may && may[1].split(",").map(Number).includes(me)) return JSON.stringify({ think: "他的描述最含糊", vote: me, jab: "就你了" });
+    return smartAi(req);
+  };
+  for (const seed of [2, 3, 4]) { /* a seat with the common word leaves words behind; one with the odd word ends the game at once */
+    p = pad({ ai }); const app = bootDom(FILE, { pad: p, seed });
+    await run(app, () => false, 5); pick(app, "play"); await run(app, () => false, 3); click(app.els.go);
+    await playTo(app, p, () => over(p) || /说句遗言/.test(app.els.hint.textContent));
+    const g = p.saves.game, me = g.seats.findIndex((s) => s.human); if (g.phase === "over") continue;
+    assert.equal(g.seats[me].alive, false);
+    const input = voteRow(app)[0]; input.value = "我还没说完";
+    for (let i = 0; i < 6; i++) {
+      const all = openPage(app, i) + app.els.whoSt.textContent;
+      for (const w of [...g.pair, "先说得稳一点", "最含糊", "怀疑度"]) assert.ok(!all.includes(w), w);
+      if (i === me) assert.match(app.els.whoSt.textContent, /第 1 轮出局，是平民/);
+    }
+    click(app.els.whoBack); assert.equal(input.value, "我还没说完");
+    click(voteRow(app)[1]); await run(app, () => p.saves.game.round === 2, 300);
+    const i = g.seats.findIndex((s) => !s.human);
+    assert.match(openPage(app, i), /先说得稳一点/); assert.equal(app.els.whoMarks.hidden, true);
+    return;
+  }
+  assert.fail("no seed had you out with the common word");
+});
