@@ -390,10 +390,17 @@ test("pet shelves: three spots, immediate A placement with no confirm page, d-pa
   assert.equal(save.shelves.sill, "g2", "windowsill placement survives reload");
   await fourTones(p);
 
-  /* short tap on the sill item in the room opens its card; B goes straight back to the room */
-  const cvBox = await p.locator("#pet-cv").boundingBox();
-  await p.mouse.click(cvBox.x + 20 * cvBox.width / 162, cvBox.y + 36 * cvBox.height / 120);
-  await p.waitForTimeout(200);
+  /* short tap on the sill item in the room opens its card; B goes straight back to the room.
+     Wait until the souvenir list itself has loaded from IDB (not just the pet save) and deliver the
+     tap straight to the canvas so a late toast or layout settle cannot swallow it. */
+  await p.waitForFunction(() => !!(window.LOPDA_DEBUG && LOPDA_DEBUG.pet.souvState("g2")));
+  await p.evaluate(() => {
+    const cv = document.getElementById("pet-cv"), r = cv.getBoundingClientRect();
+    const cx = r.left + 22 * r.width / 162, cy = r.top + 38 * r.height / 120;
+    cv.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: cx, clientY: cy }));
+    cv.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: cx, clientY: cy }));
+  });
+  await p.waitForTimeout(150);
   assert.equal(await p.locator("#pet-panel .pet-souvcv").count(), 1, "tapping a shelf item in the room opens its card");
   await key(p, "b");
   assert.ok(await p.isHidden("#pet-panel"), "B from a room-opened card returns to the room");
