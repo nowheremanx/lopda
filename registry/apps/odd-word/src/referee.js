@@ -4,6 +4,8 @@
  * functions of the game state S:
  *   open(S), card(S, i)   what your screen may show: every word and side when you watch, once you are out and have said
  *                         your last words, or when the game is over; before that only your own word
+ *   told(S, i)            how seat i went, as the whole table was told: {r, odd}, or null while it is in
+ *   shows(S, e), page(S, i)   whether your screen may show an entry of the log, and which entries make up seat i's page
  *   record(S)             the public record, a line for each thing said (seat number, name: their words), the same text for every seat and only ever added to, so a provider's prefix
  *                         cache serves one seat's question from another's
  *   facts(S, i, kind)     what the rules make certain for seat i now: who is in, what was told about those who are out,
@@ -32,6 +34,21 @@ var OWRef = (function () {
     if (!open(S)) return null;
     var odd = S.odd.indexOf(i) >= 0;
     return { word: S.pair[odd ? 1 : 0], odd: odd };
+  }
+
+  function told(S, i) {
+    var t = null;
+    S.log.forEach(function (e) { if ((e.k === "out" || e.k === "odd") && e.s === i) t = { r: e.r, odd: e.k === "odd" }; });
+    return t;
+  }
+  /* an entry of the log, on the talk or on a seat's page: a private read is a thought, and a view that was skipped is nothing */
+  function shows(S, e) { return e.k !== "pass" && (e.k !== "note" || open(S)); }
+  /* one seat's page: the places in S.log of what they said and did, and of the votes for them. A vote is in the log only once
+     all are counted, so one still being cast (S.votes) is on nobody's page */
+  function page(S, i) {
+    var out = [];
+    S.log.forEach(function (e, k) { if (shows(S, e) && (e.s === i || (e.k === "vote" && e.v === i))) out.push(k); });
+    return out;
   }
 
   /* ---------- the public record ---------- */
@@ -123,5 +140,5 @@ var OWRef = (function () {
     if (kind !== "clue") out.push(stakes(S));
     return out;
   }
-  return { open: open, card: card, record: record, facts: facts, left: left, stakes: stakes, floor: floor };
+  return { open: open, card: card, told: told, shows: shows, page: page, record: record, facts: facts, left: left, stakes: stakes, floor: floor };
 })();
