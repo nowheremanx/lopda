@@ -1,6 +1,9 @@
 /* Two Pies: the rules, with no DOM. Shares, weeks, the one hint of a week.
    A save: {v: 1, plans: [{from: "2026-12-26", a: [["work", 3], ...]}], names: {c1: "Guitar"},
-            notes: [{i: 1, d: "2026-12-26", a: "work", s: 2, w: "a few words"}], next: 2, seen: "2026-12-21"}
+            notes: [{i: 1, d: "2026-12-26", a: "work", s: 2, w: "a few words", t: 3}], next: 2, seen: "2026-12-21",
+            todo: [{i: 3, a: "body", t: "Run", s: 2, r: 1}, {i: 4, a: "hobby", t: "A song", steps: [{i: 5, t: "Verse", s: 2}]}], tn: 6}
+   What is to do carries its size from the day it was written, so a tick is a whole note. Whether it is done is never stored:
+   a thing is done when a note points at it (t), so deleting the note takes the tick back. r: done again and again.
    A plan is what the player wants from a day on: 3 to 5 areas, each 1 to 5 parts. Old weeks keep the plan of their time. */
 var TPModel = (function () {
   "use strict";
@@ -18,7 +21,7 @@ var TPModel = (function () {
   function monday(n) { return n - dow(n); }
 
   /* ---- the save ---- */
-  function fresh() { return { v: 1, plans: [], names: {}, notes: [], next: 1, seen: "" }; }
+  function fresh() { return { v: 1, plans: [], names: {}, notes: [], next: 1, seen: "", todo: [], tn: 1 }; }
   var DAY = /^\d{4}-\d{2}-\d{2}$/;
   function okDay(d) { return typeof d === "string" && DAY.test(d) && str(num(d)) === d; }
   /* what a loaded value holds that this build can use; anything odd is left out, one line at a time */
@@ -44,12 +47,30 @@ var TPModel = (function () {
       if (!n || !okDay(n.d) || !known(n.a) || !WEIGHT[n.s]) return;
       var m = { i: ++max, d: n.d, a: n.a, s: n.s };
       if (typeof n.w === "string" && n.w) m.w = n.w.slice(0, WORDS);
+      if (okId(n.t)) m.t = n.t;
       o.notes.push(m);
     });
     o.next = max + 1;
     if (okDay(s.seen)) o.seen = s.seen;
+    var used = {};
+    function thing(x, sized) {
+      if (!x || !okId(x.i) || used[x.i] || typeof x.t !== "string" || !x.t || sized && !WEIGHT[x.s]) return null;
+      used[x.i] = 1; o.tn = Math.max(o.tn, x.i + 1);
+      return { i: x.i, t: x.t.slice(0, WORDS) };
+    }
+    (Array.isArray(s.todo) ? s.todo : []).forEach(function (x) {
+      if (!x || !known(x.a)) return;
+      var goal = Array.isArray(x.steps), y = thing(x, !goal), z = y && { i: y.i, a: x.a, t: y.t };
+      if (!z) return;
+      if (goal) z.steps = x.steps.map(function (p) { var q = thing(p, true); return q && { i: q.i, t: q.t, s: p.s }; }).filter(Boolean);
+      else { z.s = x.s; if (x.r) z.r = 1; }
+      o.todo.push(z);
+    });
+    /* a note may outlive the thing it ticked */
+    o.notes.forEach(function (n) { if (n.t && !used[n.t]) delete n.t; });
     return o;
   }
+  function okId(n) { return typeof n === "number" && n >= 1 && n === Math.floor(n); }
   /* a name's width: a Chinese character counts two; 8 is what a row has room for */
   function wide(c) { return c.charCodeAt(0) > 0x2e7f ? 2 : 1; }
   function trimName(t) {
@@ -98,6 +119,45 @@ var TPModel = (function () {
   }
   /* how far back one can go: the first week with a note, and four weeks before this one in any case, to fill in */
   function oldest(s, now) { var f = firstWeek(s), m = monday(now) - 28; return f === null ? m : Math.min(f, m); }
+
+  /* ---- what is to do ---- */
+  /* the notes that ticked a thing; day: only that day's */
+  function ticks(s, i, day) { var d = day === undefined ? "" : str(day); return s.notes.filter(function (n) { return n.t === i && (!d || n.d === d); }); }
+  function done(s, i) { return ticks(s, i).length > 0; }
+  /* o: {a, t, s, r} or {a, t, steps: []}; into a goal: {t, s} */
+  function put(s, o, goal) { var x = { i: s.tn++ }; Object.keys(o).forEach(function (k) { x[k] = o[k]; }); (goal ? goal.steps : s.todo).push(x); return x; }
+  function tick(s, a, x, day) { var n = add(s, day, a, x.s, x.t); n.t = x.i; return n; }
+  /* takes the newest tick back, that day's if a day is given; returns the note it was */
+  function untick(s, i, day) { var a = ticks(s, i, day); return a.length ? drop(s, a[a.length - 1].i) : null; }
+  function next(s, goal) { for (var k = 0; k < goal.steps.length; k++) if (!done(s, goal.steps[k].i)) return goal.steps[k]; return null; }
+  /* what an area has to tick on a day: a goal shows its next step only */
+  function open(s, a, day) {
+    var out = [];
+    s.todo.forEach(function (x) {
+      if (x.a !== a) return;
+      if (x.steps) { var p = next(s, x); if (p) out.push(p); } else if (x.r ? !ticks(s, x.i, day).length : !done(s, x.i)) out.push(x);
+    });
+    return out;
+  }
+  /* what stands on the page: all that is open, and what was finished today, so a wrong tick can be taken back in place */
+  function shown(s, a, day) {
+    return s.todo.filter(function (x) {
+      if (x.a !== a) return false;
+      if (x.steps) return !x.steps.length || !!next(s, x) || x.steps.some(function (p) { return ticks(s, p.i, day).length; });
+      return x.r || !done(s, x.i) || ticks(s, x.i, day).length > 0;
+    });
+  }
+  /* the areas, the one furthest under its wish this week first; gap: wish less share */
+  function order(s, now) {
+    var r = week(s, monday(now));
+    return r.ids.map(function (a, k) { return { a: a, k: k, gap: r.want[k] - r.real[k], sum: r.sum[k] }; })
+      .sort(function (x, y) { return y.gap - x.gap || x.k - y.k; });
+  }
+  /* what was finished long ago is let go; its notes stay */
+  function tidy(s, now) {
+    function old(i) { var a = ticks(s, i); return a.length > 0 && a.every(function (n) { return num(n.d) < now - 28; }); }
+    s.todo = s.todo.filter(function (x) { return x.steps ? !x.steps.length || !x.steps.every(function (p) { return old(p.i); }) : x.r || !old(x.i); });
+  }
 
   /* shares over the notes of some days */
   function count(s, plan, from, to) {
@@ -196,5 +256,6 @@ var TPModel = (function () {
 
   return { PRESETS: PRESETS, WEIGHT: WEIGHT, FEW: FEW, MIN: MIN, MAX: MAX, NAME: NAME, WORDS: WORDS, num: num, str: str, today: today, dow: dow, monday: monday,
     fresh: fresh, clean: clean, trimName: trimName, planAt: planAt, setPlan: setPlan, ids: ids, want: want, add: add, find: find, drop: drop,
+    ticks: ticks, done: done, put: put, tick: tick, untick: untick, next: next, open: open, shown: shown, order: order, tidy: tidy,
     on: on, strip: strip, oldest: oldest, week: week, firstWeek: firstWeek, percents: percents, apart: apart, say: say, habit: habit, hint: hint, due: due };
 })();

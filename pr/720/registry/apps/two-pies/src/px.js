@@ -105,6 +105,20 @@ var TPx = (function () {
     cv.tp.draw(cv);
     return cv;
   }
+  /* the box of a thing to do, 13 dots, ticked or not */
+  var MARK = ["..........1", ".........11", "........11.", "1......11..", "11....11...", ".11..11....", "..1111.....", "...11......"];
+  function check(done) {
+    var cv = document.createElement("canvas");
+    cv.width = cv.height = 13; size(cv); cv.setAttribute("aria-hidden", "true");
+    cv.tp = { draw: function (c) {
+      var g = c.getContext("2d"), d = g.createImageData(13, 13), a = c.tp.inv ? 3 : 0;
+      for (var i = 0; i < 13; i++) { put(d, i, 0, a); put(d, i, 12, a); put(d, 0, i, a); put(d, 12, i, a); }
+      if (done) MARK.forEach(function (r, y) { for (var x = 0; x < 11; x++) if (r[x] === "1") put(d, x + 1, y + 3, a); });
+      g.putImageData(d, 0, 0);
+    } };
+    cv.tp.draw(cv);
+    return cv;
+  }
   /* the bar of one area: what it got, and a mark where the wish is; top: the share at the right end; w dots wide */
   function bar(w, real, want, top) {
     var cv = document.createElement("canvas");
@@ -135,5 +149,5 @@ var TPx = (function () {
     cv.tp.draw(cv);
     return cv;
   }
-  return { K: K, text: text, width: width, has: has, invert: invert, pie: pie, swatch: swatch, bar: bar, piece: piece, wrap: wrap };
+  return { K: K, text: text, width: width, has: has, invert: invert, pie: pie, swatch: swatch, check: check, bar: bar, piece: piece, wrap: wrap };
 })();

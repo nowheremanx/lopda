@@ -5,15 +5,15 @@
   "glyph": "饼",
   "category": "life",
   "version": "0.1.0-beta",
-  "description": "生活分成几块：一张饼是想要的，一张是这一周的。点两下记一笔，每周看看谁没排上。",
+  "description": "生活分成几块：一张饼是想要的，一张是这一周的。点两下记一笔，打个勾也算一笔，每周看看谁没排上。",
   "i18n": {
     "zh": {
       "name": "两张饼",
-      "description": "生活分成几块：一张饼是想要的，一张是这一周的。点两下记一笔，每周看看谁没排上。"
+      "description": "生活分成几块：一张饼是想要的，一张是这一周的。点两下记一笔，打个勾也算一笔，每周看看谁没排上。"
     },
     "en": {
       "name": "Two Pies",
-      "description": "The life you want as one pie, the life you got as another. Two taps to note."
+      "description": "The life you want and the life you got, as two pies. Note it in two taps."
     }
   },
   "author": "Haowei Wu",
