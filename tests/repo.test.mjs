@@ -18,9 +18,11 @@ test("registry/index.json is what build-index.mjs would write", (t) => {
   const copy = tempDir(t);
   for (const d of ["tools", "sdk", "registry"]) cpSync(join(ROOT, d), join(copy, d), { recursive: true });
   /* check-app.mjs reads the cheat rules from runtime/cheats.js, so an app with cheats needs it in the copy, and the
-     roster's rules from runtime/roster.js, so an app that reads PAD.roster has its people's letters checked */
+     roster's rules from runtime/roster.js, so an app that reads PAD.roster has its people's letters checked, and what aiSends
+     may hold from runtime/aigate.js */
   cpSync(join(ROOT, "runtime", "cheats.js"), join(copy, "runtime", "cheats.js"));
   cpSync(join(ROOT, "runtime", "roster.js"), join(copy, "runtime", "roster.js"));
+  cpSync(join(ROOT, "runtime", "aigate.js"), join(copy, "runtime", "aigate.js"));
   execFileSync(process.execPath, [join(copy, "tools", "build-index.mjs")], { stdio: "pipe" });
   const fresh = JSON.parse(readFileSync(join(copy, "registry", "index.json"), "utf8"));
   const cur = readJSON("registry/index.json");
@@ -241,9 +243,11 @@ test("build-index refuses an app that fails the checker", (t) => {
   const copy = tempDir(t);
   for (const d of ["tools", "sdk", "registry"]) cpSync(join(ROOT, d), join(copy, d), { recursive: true });
   /* check-app.mjs reads the cheat rules from runtime/cheats.js, so an app with cheats needs it in the copy, and the
-     roster's rules from runtime/roster.js, so an app that reads PAD.roster has its people's letters checked */
+     roster's rules from runtime/roster.js, so an app that reads PAD.roster has its people's letters checked, and what aiSends
+     may hold from runtime/aigate.js */
   cpSync(join(ROOT, "runtime", "cheats.js"), join(copy, "runtime", "cheats.js"));
   cpSync(join(ROOT, "runtime", "roster.js"), join(copy, "runtime", "roster.js"));
+  cpSync(join(ROOT, "runtime", "aigate.js"), join(copy, "runtime", "aigate.js"));
   const bad = join(copy, "registry", "apps", APP_IDS[0], "manifest.json");
   const m = JSON.parse(readFileSync(bad, "utf8")); m.license = "GPL-3.0";
   writeFileSync(bad, JSON.stringify(m));
