@@ -2916,15 +2916,20 @@ function buildBox(panel){
       var cv=el("canvas","pet-souvcv"); cv.width=16; cv.height=16; cv.setAttribute("aria-hidden","true");
       var oneView=souvenirView(one,isOnShelfAny(one.id));
       paintSouvenir(cv,oneView ? oneView.px : one.px);
-      card.appendChild(cv);
-      var body=el("div","pet-souvtext");
-      body.appendChild(el("b","pet-souvname",souvText(one,"name")));
+      /* the date goes under the picture and 摆着 beside the name: the fullest card (a note, a state, on show) is one
+         line from the edge of the smallest LCD */
+      var side=el("div","pet-souvside");
+      side.appendChild(cv);
+      side.appendChild(el("p","pet-souvdate",LP.fmt(one.at)));
+      card.appendChild(side);
+      var body=el("div","pet-souvtext"), title=el("p","pet-souvtitle");
+      title.appendChild(el("b","pet-souvname",souvText(one,"name")));
+      if(isOnShelfAny(one.id)) title.appendChild(el("span","pet-souvtag",tr("pet.shelf.on")));
+      body.appendChild(title);
       body.appendChild(el("p","pet-souvline",souvText(one,"line")));
-      body.appendChild(el("p","pet-souvdate",LP.fmt(one.at)));
       var from=souvFrom(one);
       if(from) body.appendChild(el("p","pet-souvfrom",from));
       if(one.state) body.appendChild(el("p","pet-souvstate",tr(stateHasGrow(one.state)?"pet.souv.grows":"pet.souv.changes")));
-      if(isOnShelfAny(one.id)) body.appendChild(el("p","pet-souvtag",tr("pet.shelf.on")));
       card.appendChild(body);
       panel.appendChild(card);
       var noteTxt=souvText(one,"note");
