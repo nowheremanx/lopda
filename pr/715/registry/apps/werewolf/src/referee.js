@@ -501,6 +501,22 @@ var WWRef = (function () {
     t.card = function (i) { return open || i === me || WW.flipped(w, i) || (isWolf(w, me) && isWolf(w, i)); };
     t.mates = function () { return w.roles.map(function (r, k) { return k; }).filter(function (k) { return me !== null && k !== me && isWolf(w, me) && isWolf(w, k); }); };
     t.hears = function (e) { return open || hears(e, me); };
+    /* one player's page: the places in w.events of what the screen may show about seat i, and nothing the talk does not
+       show. What they did, and what was done to them: votes for them, a seer's check on them, a claim that named them. A night move counts as
+       theirs only by the event's own list of seats, which nobody else hears */
+    t.record = function (i) {
+      var out = [], gone = false;
+      w.events.forEach(function (e, k) {
+        if ((e.k === "dawn" && e.dead.indexOf(i) >= 0) || (e.k === "out" && e.s === i) || (e.k === "shot" && e.t === i)) gone = true;
+        if (!t.hears(e) || e.k === "role" || e.k === "mates" || e.k === "end" || (e.k === "victim" && open)) return;
+        var on = e.s === i || e.t === i || e.saved === i || e.poison === i || (!!e.to && !(gone && e.k === "knife") && e.to.indexOf(i) >= 0); /* the kill's list has the werewolves who are out too */
+        if (e.k === "votes") on = e.voters.indexOf(i) >= 0 || e.votes.indexOf(i) >= 0;
+        if (e.dead || e.seats || e.tied) on = (e.dead || e.seats || e.tied).indexOf(i) >= 0;
+        if (talk(e) && e.claim && e.claim.results) on = on || e.claim.results.some(function (r) { return r.s === i; });
+        if (on) out.push(k);
+      });
+      return out;
+    };
     /* at night nobody is shown at work */
     t.dark = !open && w.phase === "night";
     /* an AI hunter is deciding the shot; a shot kept is told to nobody, so neither may the asking show */
