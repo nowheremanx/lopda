@@ -75,7 +75,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [1/3, 2/3, 3/3, studio]
+        group: [1/4, 2/4, 3/4, 4/4, studio]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

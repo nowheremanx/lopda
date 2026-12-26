@@ -127,7 +127,7 @@ test("two-pies: set up, then a note in two taps, words, undo", { skip, timeout: 
   assert.deepEqual(s.notes, [{ i: 1, d: "2026-12-23", a: "body", s: 2 }]);
   /* done: the page's own keys never went away, and the line on top asks for nothing */
   assert.match(await a.text(), /记下：身体 一块/);
-  assert.equal(await a.f.evaluate(() => [...document.querySelectorAll("footer button")].map((b) => b.getAttribute("aria-label")).join()), "+ 记一笔,按天看");
+  assert.equal(await a.f.evaluate(() => [...document.querySelectorAll("footer button")].map((b) => b.getAttribute("aria-label")).join()), "记一笔,要做的,按天看");
   await a.shot("noted");
   await a.tap("记下：身体 一块"); assert.equal(await a.page(), "edit"); await a.tap("写一句");
   await a.f.fill("input", "骑车  去河边"); await a.p.keyboard.press("Enter"); await sleep(80);
@@ -195,7 +195,7 @@ test("two-pies: any day can be noted: from the week, from By day, in an older we
   await a.tap("记下：身体"); await a.tap("写一句"); await a.f.fill("input", "拉伸"); await a.p.keyboard.press("Enter"); await sleep(80); await a.tap("好了");
   assert.equal(await a.page(), "list"); assert.equal((await a.save()).notes[1].w, "拉伸");
   /* the key for noting on the home asks which part first */
-  await a.tap("返回"); await a.tap("+ 记一笔"); await a.tap("家人"); await a.tap("一大块");
+  await a.tap("返回"); await a.tap("记一笔"); await a.tap("家人"); await a.tap("一大块");
   assert.equal((await a.save()).notes[2].d, "2026-12-23");
   /* an older week: its own seven days */
   await a.tap("前一周"); await a.tap("朋友"); await a.tap("周三 12/16"); await a.tap("一块");
@@ -230,6 +230,62 @@ test("two-pies: a note can be moved, resized, deleted and brought back; a new wi
   assert.match(await a.text(), /爱好/, "last week still has the five areas of its time");
 });
 
+test("two-pies: what is to do: write it, tick it, take it back, a goal in steps, the neediest area first", { skip, timeout: 60000 }, async (t) => {
+  const a = await open(t, { save: seed() }), n = seed().notes.length;
+  await a.tap("要做的"); assert.equal(await a.page(), "todo");
+  assert.match(await a.text(), /^要做的 \| 最缺的在前 \| 身体 \| 这周还没有/, "the body has had nothing this week and is wanted most");
+  await a.tap("加一件，身体"); assert.equal(await a.page(), "thing");
+  await a.f.fill("input", "跑步三公里"); await a.tap("好了");
+  assert.equal(await a.page(), "todo");
+  await a.tap("加一件，身体"); await a.f.fill("input", "拉伸"); await a.tap("常做"); await a.tap("一小块"); await a.tap("好了");
+  await a.tap("加一件，爱好"); await a.f.fill("input", "学会弹一首歌"); await a.tap("分几步"); await a.shot("thing-new"); await a.tap("好了");
+  assert.equal(await a.page(), "goal", "a goal opens to get its steps");
+  for (const x of ["主歌四个和弦", "副歌合上节拍"]) { await a.tap("+ 加一步"); await a.f.fill("input", x); await a.p.keyboard.press("Enter"); await sleep(80); }
+  await a.shot("goal");
+  await a.tap("返回"); assert.match(await a.text(), /学会弹一首歌 \| 0\/2/); assert.match(await a.text(), /下一步：主歌四个和弦/); assert.doesNotMatch(await a.text(), /副歌/);
+  await a.shot("todo");
+  assert.deepEqual((await a.save()).todo, [{ i: 1, a: "body", t: "跑步三公里", s: 2 }, { i: 2, a: "body", t: "拉伸", s: 1, r: 1 },
+    { i: 3, a: "hobby", t: "学会弹一首歌", steps: [{ i: 4, t: "主歌四个和弦", s: 2 }, { i: 5, t: "副歌合上节拍", s: 2 }] }]);
+  /* a tick is a note */
+  await a.tap("跑步三公里");
+  assert.deepEqual((await a.save()).notes.at(-1), { i: n + 1, d: "2026-12-23", a: "body", s: 2, w: "跑步三公里", t: 1 });
+  assert.match(await a.text(), /记下：身体 一块/);
+  await a.shot("todo-ticked");
+  assert.match(await a.text(), /^要做的 \| 最缺的在前 \| 身体 /, "nothing moves while one is on the page");
+  /* and the tick taken back is the note gone; undo brings it again */
+  await a.tap("跑步三公里, ✓"); assert.equal((await a.save()).notes.length, n);
+  await a.tap("取消：跑步三公里"); assert.equal((await a.save()).notes.length, n + 1);
+  /* the next step moves up */
+  await a.tap("主歌四个和弦"); assert.match(await a.text(), /1\/2/); assert.match(await a.text(), /下一步：副歌合上节拍/);
+  /* from the home: the area's things come before the bare sizes */
+  await a.tap("返回"); await a.tap("身体"); assert.match(await a.text(), /拉伸/); assert.match(await a.text(), /或者随手记/);
+  await a.shot("sheet-things");
+  await a.tap("拉伸, 一小块"); assert.equal(await a.page(), "home");
+  assert.deepEqual((await a.save()).notes.at(-1), { i: n + 3, d: "2026-12-23", a: "body", s: 1, w: "拉伸", t: 2 });
+  /* done today, so not offered today; yesterday it still is */
+  await a.tap("身体"); assert.doesNotMatch(await a.text(), /拉伸/); await a.tap("昨天"); assert.match(await a.text(), /拉伸/); await a.key("z");
+  /* deleting the note unticks the thing */
+  await a.tap("按天看"); await a.tap("身体, 一块, 跑步三公里"); await a.tap("删掉"); await a.tap("返回"); await a.tap("要做的");
+  assert.equal(await a.f.evaluate(() => [...document.querySelectorAll("[role=checkbox]")].map((b) => b.getAttribute("aria-label") + "=" + b.getAttribute("aria-checked")).join()), "跑步三公里=false,拉伸, ✓=true,副歌合上节拍=false");
+  /* changing and deleting a thing */
+  await a.tap("改, 跑步三公里"); await a.f.fill("input", "跑步五公里"); await a.tap("一大块"); await a.tap("好了"); assert.match(await a.text(), /跑步五公里/);
+  await a.tap("改, 跑步五公里"); await a.tap("删掉"); assert.doesNotMatch(await a.text(), /\| 跑步五公里 \|/); await a.tap("删掉：跑步五公里"); assert.equal((await a.save()).todo[0].s, 3);
+  /* adding from the sheet comes back to the sheet, with it on offer */
+  await a.tap("返回"); await a.tap("家人"); await a.tap("+ 加一件想做的"); await a.f.fill("input", "给家里打电话"); await a.tap("好了");
+  assert.equal(await a.f.evaluate(() => !!document.querySelector(".over .item")), true);
+  await a.tap("给家里打电话"); assert.equal((await a.save()).notes.at(-1).a, "family");
+});
+
+test("two-pies: what is to do by keys, and a long or rare name wraps", { skip, timeout: 60000 }, async (t) => {
+  const todo = [{ i: 1, a: "body", t: "沿着河一直骑到桥那头再慢慢骑回来，不赶时间", s: 3, r: 1 }, { i: 2, a: "work", t: "饕餮饕餮饕餮饕餮饕餮饕餮饕餮饕餮饕餮饕餮", s: 1 }];
+  const a = await open(t, { w: 331, h: 473, save: seed({ todo }) }), n = seed().notes.length;
+  await a.p.focus("#app"); await a.tap("要做的"); await a.fits("long names"); await a.shot("todo-long");
+  await a.key("ArrowDown"); assert.match(await a.focus(), /^沿着河/);
+  await a.key("ArrowRight"); assert.match(await a.focus(), /^改, 沿着河/); await a.key("ArrowLeft");
+  await a.key("x"); assert.equal((await a.save()).notes.length, n + 1);
+  await a.key("z"); await a.key("z"); assert.equal(await a.page(), "home", "B puts the line away, then goes back");
+});
+
 test("two-pies: a new week starts empty and says who came up short in the last", { skip, timeout: 60000 }, async (t) => {
   const s = seed(); s.notes = s.notes.filter((n) => n.d < day(2)); s.seen = "2026-12-14";
   const a = await open(t, { save: s });
@@ -257,11 +313,11 @@ test("two-pies: every step by keys alone, and B goes back", { skip, timeout: 600
   await a.key("ArrowUp"); assert.match(await a.focus(), /^一大块/);
   await a.key("z"); assert.equal(await a.f.evaluate(() => !!document.querySelector(".over")), false, "B closes it");
   assert.equal((await a.save()).notes.length, n);
-  for (let i = 0; i < 8 && !/记一笔/.test(await a.focus()); i++) await a.key("ArrowDown");
-  assert.equal(await a.focus(), "+ 记一笔");
+  for (let i = 0; i < 8 && await a.focus() !== "要做的"; i++) await a.key("ArrowDown");
+  await a.key("ArrowLeft"); assert.equal(await a.focus(), "记一笔");
   await a.key("x"); assert.equal(await a.focus(), "工作", "which part: the first one");
   await a.key("z");
-  for (let i = 0; i < 8 && !/记一笔/.test(await a.focus()); i++) await a.key("ArrowDown");
+  for (let i = 0; i < 8 && await a.focus() !== "要做的"; i++) await a.key("ArrowDown");
   await a.key("ArrowRight"); assert.equal(await a.focus(), "按天看");
   await a.key("x"); assert.equal(await a.page(), "list");
   await a.shot("keys-list");
@@ -291,10 +347,11 @@ test("two-pies: a save that cannot be read or is newer is left alone", { skip, t
 });
 
 const L = {
-  zh: { next: "接着切", split: "切好了", prev: "前一周", now: "后一周", add: "+ 记一笔", list: "按天看", note: "家人, 一小块", body: "身体", size: "一块", undo: "记下：身体 一块", del: "删掉" },
-  en: { next: "Now cut", split: "Done", prev: "The week before", now: "The week after", add: "+ Note", list: "By day", note: "Family, sliver", body: "Body", size: "slice", undo: "+ Body, slice", del: "Delete" }
+  zh: { next: "接着切", split: "切好了", prev: "前一周", now: "后一周", add: "记一笔", list: "按天看", note: "家人, 一小块", body: "身体", size: "一块", undo: "记下：身体 一块", del: "删掉", todo: "要做的", plus: "加一件", change: "改, ", no: "不了" },
+  en: { next: "Now cut", split: "Done", prev: "The week before", now: "The week after", add: "Note", list: "By day", note: "Family, sliver", body: "Body", size: "slice", undo: "+ Body, slice", del: "Delete", todo: "To do", plus: "Add, ", change: "Edit, ", no: "Never mind" }
 };
-for (const lang of ["zh", "en"]) for (const [w, h] of [[331, 359], [331, 473], [346, 650], [386, 738]])
+/* the English lines are tightest on the narrow screens; the tall ones are run once */
+for (const [lang, w, h] of [["zh", 331, 359], ["zh", 331, 473], ["zh", 346, 650], ["zh", 386, 738], ["en", 331, 359], ["en", 331, 473]])
   test(`two-pies (${lang} ${w}x${h}): every page fits`, { skip, timeout: 60000 }, async (t) => {
     const k = L[lang], tag = `${lang}-${w}x${h}-`;
     const n = await open(t, { lang, w, h });
@@ -311,6 +368,13 @@ for (const lang of ["zh", "en"]) for (const [w, h] of [[331, 359], [331, 473], [
     await a.tap(k.add); await a.fits("which part"); await a.shot(tag + "9which"); await a.key("z");
     await a.tap(k.prev); await a.fits("last week"); await a.shot(tag + "6week"); await a.tap(k.now);
     await a.tap(k.list); await a.fits("list"); await a.shot(tag + "7list");
-    await a.tap(k.note); await a.fits("edit"); await a.shot(tag + "8edit");
+    await a.tap(k.note); await a.fits("edit"); await a.shot(tag + "8edit"); await a.p.click("#back"); await sleep(60);
+    const todo = [{ i: 1, a: "body", t: lang === "zh" ? "跑步三公里" : "Run 3 km", s: 2 }, { i: 2, a: "body", t: lang === "zh" ? "拉伸" : "Stretch", s: 1, r: 1 }, { i: 3, a: "hobby", t: lang === "zh" ? "学会弹一首歌" : "Learn a song", steps: [{ i: 4, t: lang === "zh" ? "副歌合上节拍" : "Chorus in time", s: 2 }] }];
+    const b = await open(t, { lang, w, h, save: seed({ todo }) });
+    await b.tap(k.body); await b.fits("a sheet with things"); await b.shot(tag + "10things"); await b.key("z");
+    await b.tap(k.todo); await b.fits("todo"); await b.shot(tag + "11todo");
+    await b.tap(todo[2].t); await b.fits("goal"); await b.shot(tag + "12goal"); await b.key("z");
+    await b.tap(k.plus); await b.fits("a new thing"); await b.shot(tag + "13new"); await b.tap(k.no);
+    await b.tap(k.change + todo[0].t); await b.fits("an old thing"); await b.shot(tag + "14old");
     await a.p.click("#help"); await sleep(60); await a.fits("help"); assert.equal(await a.page(), "help");
   });

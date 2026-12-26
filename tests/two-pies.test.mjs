@@ -159,6 +159,59 @@ test("two-pies: a damaged or strange save loads what is whole, and a good one co
   assert.equal(bad.names.c1, "吉他吉他");
 });
 
+test("two-pies: a tick is a note with the size and words written before; without the note there is no tick", () => {
+  const s = book(), now = MON + 2;
+  const run = M.put(s, { a: "body", t: "Run", s: 2 }), stretch = M.put(s, { a: "body", t: "Stretch", s: 1, r: 1 });
+  assert.deepEqual(plain(M.open(s, "body", now).map((x) => x.t)), ["Run", "Stretch"]);
+  const n = M.tick(s, "body", run, now), m = M.tick(s, "body", stretch, now);
+  assert.deepEqual(plain(n), { i: 1, d: "2026-12-16", a: "body", s: 2, w: "Run", t: run.i });
+  assert.equal(M.week(s, MON).sum[1], 3, "both count in the pie");
+  assert.deepEqual(plain(M.open(s, "body", now)), []);
+  assert.deepEqual(plain(M.open(s, "body", now + 1).map((x) => x.t)), ["Stretch"], "what is done often is there again the next day");
+  assert.deepEqual(plain(M.shown(s, "body", now).map((x) => x.t)), ["Run", "Stretch"], "today a done thing still stands there");
+  assert.deepEqual(plain(M.shown(s, "body", now + 1).map((x) => x.t)), ["Stretch"]);
+  M.drop(s, n.i);
+  assert.equal(M.done(s, run.i), false, "the note is gone, so is the tick");
+  assert.equal(M.untick(s, stretch.i, now).i, m.i);
+  assert.equal(s.notes.length, 0);
+});
+
+test("two-pies: a goal shows its next step only", () => {
+  const s = book(), g = M.put(s, { a: "hobby", t: "A song", steps: [] });
+  assert.deepEqual(plain(M.open(s, "hobby", MON)), []);
+  assert.equal(M.shown(s, "hobby", MON).length, 1, "a goal with no steps yet can be reached");
+  const [a, b] = ["Verse", "Chorus"].map((t) => M.put(s, { t, s: 2 }, g));
+  assert.equal(M.open(s, "hobby", MON)[0], a);
+  M.tick(s, "hobby", a, MON);
+  assert.equal(M.open(s, "hobby", MON)[0], b);
+  M.tick(s, "hobby", b, MON + 1);
+  assert.equal(M.next(s, g), null);
+  assert.equal(M.shown(s, "hobby", MON + 1).length, 1, "finished today");
+  assert.equal(M.shown(s, "hobby", MON + 2).length, 0);
+  M.tidy(s, MON + 28); assert.equal(s.todo.length, 1);
+  M.tidy(s, MON + 30); assert.equal(s.todo.length, 0, "four weeks later it is let go");
+  assert.equal(s.notes.length, 2, "its notes stay");
+});
+
+test("two-pies: the area most short of its wish this week comes first", () => {
+  const s = book();
+  assert.deepEqual(plain(M.order(s, MON).map((o) => o.a)), ["work", "body", "family", "hobby", "friends"], "an empty week: by the wish");
+  put(s, MON, { work: [[3, 0]], family: [[2, 0]], hobby: [[1, 0]] });
+  assert.equal(M.order(s, MON + 1)[0].a, "body");
+  assert.equal(M.order(s, MON + 1).at(-1).a, "work");
+});
+
+test("two-pies: what is to do comes back from a save, and damage costs one line", () => {
+  const s = book(); const x = M.put(s, { a: "body", t: "Run", s: 2, r: 1 }), g = M.put(s, { a: "hobby", t: "Song", steps: [] }); M.put(s, { t: "Verse", s: 1 }, g);
+  M.tick(s, "body", x, MON);
+  assert.deepEqual(plain(M.clean(plain(s))), plain(s));
+  const bad = M.clean({ v: 1, plans: s.plans, notes: [{ d: "2026-12-14", a: "work", s: 2, t: 99 }],
+    todo: [null, { i: 1, a: "nope", t: "x", s: 1 }, { i: 2, a: "body", t: "", s: 1 }, { i: 3, a: "body", t: "ok", s: 9 }, { i: 4, a: "body", t: "fine", s: 1 }, { i: 4, a: "body", t: "twice", s: 1 }, { i: 7, a: "hobby", t: "g", steps: [null, { i: 8, t: "s", s: 1 }, { i: 9, t: "t" }] }] });
+  assert.deepEqual(plain(bad.todo), [{ i: 4, a: "body", t: "fine", s: 1 }, { i: 7, a: "hobby", t: "g", steps: [{ i: 8, t: "s", s: 1 }] }]);
+  assert.equal(bad.notes[0].t, undefined);
+  assert.ok(bad.tn > 8);
+});
+
 test("two-pies: a name of the player's own fits a row", () => {
   assert.equal(M.trimName("  my   garden plot "), "my garde");
   assert.equal(M.trimName("一二三四五"), "一二三四");
@@ -189,7 +242,10 @@ test("two-pies: both languages have every line, in letters the packed font holds
     check(w.want + w.change, 64, "the left pie's key"); check(w.week0 + "12/28-3", 105, "the head"); check(w.week1 + "12/28-3", 103, "the head");
     check(w.carry(long), 157, "carry"); check(w.even, 157, "even"); check(w.none, 157, "none"); check(w.few(3), 157, "few");
     if (lang === "zh") check(w.lean("工作", "身体", true), 157, "lean"); else check(w.lean("Work", "Family", true), 157, "lean");
-    for (const k of ["noteKey", "list", "back", "done", "undo", "del", "cancel", "add", "got", "gotThen"]) check(w[k], 70, k);
+    for (const k of ["noteKey", "todo", "list"]) check(w[k], 41, k);
+    for (const k of w.kinds) check(k, 43, "kind");
+    check(w.todo + w.todoOrder, 145, "todo"); check(long + w.sumLess, 104, "an area's head"); check(w.thingSize, 155, "thingSize"); check(w.addThing, 140, "addThing");
+    for (const k of ["back", "done", "undo", "del", "cancel", "add", "got", "gotThen"]) check(w[k], 70, k);
     for (const k of ["next", "splitDone", "own", "hPlanKey"]) check(w[k], 140, k);
     for (const s of [1, 2, 3]) check(w.size[s] + w.sizeHint[s], 165 - 8 - 12 - 27 - 14, "size " + s);
     const flat = (v) => (typeof v === "string" ? [v] : typeof v === "function" ? [v(own, w.days[5], true), v(own, 3, false)] : v && typeof v === "object" ? Object.values(v).flatMap(flat) : []);
