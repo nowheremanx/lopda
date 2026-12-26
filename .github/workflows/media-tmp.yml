@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         lang: [en, zh]
-        part: [gallery, rest]
+        part: [gallery]
     steps:
       - uses: actions/checkout@v4
         with:

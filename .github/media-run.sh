@@ -3,7 +3,7 @@ L=$2; W=/tmp/lv
 HERO=lost-deck,fake-yu,kana-cards,luck-compass,clockwork,string-tuner,zhenyao-tower
 if [ "$1" = gallery ]; then
   # midlife's and night-market's films are drawn by hand in Node (see gallery.js): not filmed here
-  for id in odd-word chord-book rain-station daily-box lao-zhang crossing whack-a-mole gomoku sisyphus shanjiao-diner paper-tower klotski photo-puzzle guitar-strum ear-drills metronome kegel-crew english-travel chinese-travel; do
+  for id in odd-word; do
     node tools/gallery-shots.mjs --only=$id --lang=$L || echo "FAILED $id"
   done
   exit 0

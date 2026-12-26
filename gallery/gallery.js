@@ -327,7 +327,8 @@ window.LOPDA_GALLERY = [
          the runtime passes no keys. */
       ai: true,
       setup: [["wait", 2400], ["cover"], ["tap", 0.83, 0.713], ["wait", 500]],
-      clip: [["tap", 0.83, 0.713], ["wait", 700], ["tap", 0.5, 0.713], ["wait", 2600], ["still"], ["wait", 4600]]
+      /* the table waits for the reader (0.16.0): a tap on the talk goes on to the next clue */
+      clip: [["tap", 0.83, 0.713], ["wait", 700], ["tap", 0.5, 0.713], ["wait", 2200]].concat(Array(7).fill([["tap", 0.5, 0.8], ["wait", 1300]]).flat(), [["still"], ["wait", 1200]])
     }
   },
   {
