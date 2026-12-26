@@ -669,7 +669,8 @@ function glowMarks(g,ch){
     var x=p[0], y=p[1];
     if(getC(g,x,y)===".") setC(g,x,y,ch);
     if(getC(g,x-1,y)===".") setC(g,x-1,y,"d");
-    if(getC(g,x+1,y)===".") setC(g,x,y-1,"d");
+    if(getC(g,x+1,y)===".") setC(g,x+1,y,"d");
+    if(getC(g,x,y-1)===".") setC(g,x,y-1,"d");
     if(getC(g,x,y+1)===".") setC(g,x,y+1,"d");
   });
 }

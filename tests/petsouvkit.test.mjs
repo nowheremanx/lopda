@@ -144,3 +144,45 @@ test("cleanTaught and cleanNotes strip junk, dedupe, and cap at 12 and 60", () =
   assert.equal(cn[cn.length - 1].kind, "ai", "known kind kept");
   assert.equal(cn[0].kind, "day", "unknown kind normalised to day");
 });
+
+test("parseAiGift: words the prompt itself gave may come back in Chinese text; other long Latin words may not", () => {
+  const gift = (o) => JSON.stringify({ base: "cup", name: "旧茶杯", line: "桥洞下捡到的。", note: "给你。", where: "桥洞下", diary: "今天出门了。", ...o });
+  const ctx = { lang: "zh", word: "river", petName: "Bobby", taught: ["我爱吃 pizza"], recent: [], shelfName: "" };
+  const r = P.parseAiGift(gift({ line: "杯底刻着 river 这个词。", note: "Bobby 记得你爱吃 pizza。", diary: "River 的声音很轻。" }), { lang: "zh", ctx });
+  assert.ok(!r.err, r.err);
+  assert.ok(r.note && r.diary, "the note and the diary are kept too");
+  assert.ok(P.parseAiGift(gift({ line: "杯底刻着 river 这个词。" }), { lang: "zh" }).err, "without that prompt the word is still refused");
+  assert.match(P.parseAiGift(gift({ line: "一个 wonderful 的杯子。" }), { lang: "zh", ctx }).err, /line.*英文/, "and the retry is told what was wrong");
+});
+
+test("parseAiGift: English with curly quotes, dashes, an ellipsis or an accent is written plainly, not refused", () => {
+  const r = P.parseAiGift(JSON.stringify({ base: "cup", name: "Caf\u00e9 cup", line: "It\u2019s warm \u2014 still\u2026", note: "\u201cFor you.\u201d", where: "bridge arch",
+    diary: "I saw a bird. ".repeat(12).trim() }), { lang: "en" });
+  assert.ok(!r.err, r.err);
+  assert.equal(r.name.en, "Caf\u00e9 cup");
+  assert.equal(r.line.en, "It's warm - still...");
+  assert.equal(r.note.en, '"For you."');
+  assert.ok(r.diary, "a 167-letter diary is inside the limit");
+  assert.equal(P.cleanNotes([{ day: "2026-12-25", kind: "ai", text: "a".repeat(180) }]).length, 1, "the notebook holds the longest diary the parser lets through");
+});
+
+test("tidyWords: emoji go, the sentence stays; <> cannot become markup; a full 40 characters reach the prompt", () => {
+  assert.equal(P.tidyWords("今天好开心\u{1F60A}！ "), "今天好开心！");
+  assert.equal(P.tidyWords("爱你<3"), "爱你\uFF1C3");
+  assert.equal(P.tidyWords("\u{1F60A}\u2764\uFE0F"), "");
+  const long = "今".repeat(40);
+  assert.equal(P.cleanTaught([{ text: long, day: "2026-12-25" }]).length, 1);
+  assert.ok(P.aiPrompt({ lang: "zh", taught: [long] }).messages[1].content.includes(long), "what is kept is what is sent");
+});
+
+test("wrapText: fills the last line, breaks English between words, ends with an ellipsis only when text is left", () => {
+  const width = (s) => [...s].reduce((n, c) => n + (c.codePointAt(0) >= 0x2e80 ? 2 : 1), 0);
+  const wrap = (s, w, n) => [...P.wrapText(width, s, w, n)];
+  assert.deepEqual(wrap("一二三四五六七八九", 8, 3), ["一二三四", "五六七八", "九"]);
+  assert.deepEqual(wrap("一二三四五六七八九", 8, 2), ["一二三四", "五六七\u2026"]);
+  assert.deepEqual(wrap("一二三四，五六", 8, 2), ["一二三", "四，五六"], "a comma never starts a line");
+  assert.deepEqual(wrap("When you cannot sleep", 10, 3), ["When you", "cannot", "sleep"]);
+  assert.deepEqual(wrap("supercalifragilistic", 8, 2), ["supercal", "ifragil\u2026"], "a word wider than a line is cut");
+  assert.deepEqual(wrap("", 8, 2), []);
+  for (const l of wrap("在桥洞下捡到的，拧一下 radio 还会沙沙响，像在说悄悄话。", 14, 9)) assert.ok(width(l) <= 14, l);
+});

@@ -94,7 +94,7 @@ var P={
   eggMs:0, hatching:null, action:null, actionUntil:0, heartUntil:0,
   washUntil:0, washStart:0, flash:null, outing:null, foodSel:0, boxPage:0, boxSel:0, boxItem:null, boxAsk:null,
   naming:null, task:null, at:null, feeds:[], awakeLeft:0, puffUntil:0, pendingNeed:null, lightReturn:false,
-  ignoreAUp:false,
+  ignoreAUp:false, selDown:false,
   wasAsleep:null, pausedAt:0, lastScene:null, flashSeq:0,
   game:null, gameSel:0, gameTimer:0, gameLabel:"", gameHeld:{left:false,right:false,a:false}, gamePress:{left:false,right:false,a:false}, gameTouch:null,
   gameSeed:null,
@@ -103,7 +103,7 @@ var P={
   confirmStage:0, panelKey:"",
   saveTimer:0, lastWants:null, bringing:false,
   pickSeq:0, wordWord:"", wordMeaning:null, wordBusy:false, aiJob:null,
-  boxSlot:"wall", shelfMsg:"", boxBack:null, boxFromRoom:false,
+  boxSlot:"wall", shelfMsg:"", shelfBusy:false, boxBack:null, boxFromRoom:false,
   bookSel:0, bookId:null, sayValue:"", sayMsg:"",
   foodCacheKey:"", foodCache:null, halfWakeUntil:0, sleepTicks:0,
   weatherOverride:null, ambName:null,
@@ -982,6 +982,9 @@ function stopAiJob(){
     if(job.resolve) job.resolve(null);
   }
 }
+/* The two tries share one cap; a second one is only sent while it still has time to come back (a request stopped halfway
+   is paid for all the same). */
+var AI_CAP_MS=30000, AI_RETRY_MS=12000;
 /* The job stays in P.aiJob until P.aiJob=null by its caller, so the out phase can see the answer. */
 function startAiJob(td){
   var ai=LP.ai;
@@ -998,12 +1001,15 @@ function startAiJob(td){
     if(job.resolve) job.resolve(result);
     if(isOpen()) render();
   };
+  /* one context for both tries: the categories are what happened since the last request, so they are read before
+     aiUse moves on, and the answer is checked against the very words the prompt gave */
+  var askCtx=null, askedAt=0;
   var askOnce=function(prevText,prevErr){
     if(job.done || P.restoring || P.aiJob!==job || !P.save || !P.save.today || P.save.today.day!==td.day){ finish(null); return; }
     var prompt;
-    try{ prompt=Pet.aiPrompt(aiContext()); }catch(e){ finish(null); return; }
+    try{ prompt=Pet.aiPrompt(askCtx); }catch(e){ finish(null); return; }
     var messages=prompt.messages.slice();
-    if(prevText) messages.push({role:"assistant",content:String(prevText).slice(0,900)},{role:"user",content:Pet.retryHint(I18N.lang,prevErr)});
+    if(prevText) messages.push({role:"assistant",content:String(prevText).slice(0,900)},{role:"user",content:Pet.retryHint(askCtx.lang,prevErr)});
     job.tries++;
     var pr;
     try{
@@ -1015,26 +1021,28 @@ function startAiJob(td){
     var stoppedOne=false;
     job.stop=function(){ if(stoppedOne) return; stoppedOne=true; try{ if(pr && typeof pr.stop==="function") pr.stop(); }catch(e){} };
     if(!job.timer){
+      askedAt=now();
       job.timer=setTimeout(function(){
         job.timer=0;
         if(job.stop) job.stop();
         finish(null);
-      },30000);
+      },AI_CAP_MS);
     }
     Promise.resolve(pr).then(function(text){
       if(job.done) return;
       var v=null;
-      try{ v=Pet.parseAiGift ? Pet.parseAiGift(text,{lang:I18N.lang==="zh"?"zh":"en"}) : Pet.validateSouvenir(stripFence(text)); }
+      try{ v=Pet.parseAiGift ? Pet.parseAiGift(text,{lang:askCtx.lang==="zh"?"zh":"en",ctx:askCtx}) : Pet.validateSouvenir(stripFence(text)); }
       catch(e){ v={err:"exception"}; }
       if(v && !v.err){
         finish(v);
-      } else if(job.tries<2 && !job.done){
+      } else if(job.tries<2 && !job.done && AI_CAP_MS-(now()-askedAt)>=AI_RETRY_MS){
         askOnce(text, v && v.err);
       } else finish(null);
     },function(){ finish(null); });
   };
   var fire=function(){
     if(P.aiJob!==job || job.done || !P.save || !P.save.today || P.save.today.day!==td.day){ finish(null); return; }
+    try{ askCtx=aiContext(); }catch(e){ finish(null); return; }
     P.save.aiUse=copyCounts(P.usage);
     saveNow();
     askOnce("", "");
@@ -1864,38 +1872,39 @@ function shelfPut(s,then){
   updateSouv(s,{plantedAt:now(),grownMs:+s.grownMs||0},then);
 }
 /* Put item nextId on `slot` (or take null down from it) at once: placing on a shelf can be undone with one press,
-   so it never asks a yes/no question. Only the items that actually leave every spot bank their grow time. */
+   so it never asks a yes/no question. Only the items that actually leave every spot bank their grow time. The items'
+   own documents are written first and the spots change only when all of them landed: a failed write leaves the room as
+   it was and says so, instead of losing what a plant has grown. */
 function setShelfSlot(slot,nextId,then){
-  var s=P.save;
-  if(!s){ if(then) then(false); return; }
-  slot=slot||"wall"; nextId=nextId||null;
-  var oldIds=shelfIdsAll(), beforeIn={};
-  oldIds.forEach(function(id){ beforeIn[id]=true; });
-  /* take nextId off any other slot it sits on */
-  for(var i=0;i<SLOTS.length;i++) if(slotGet(s,SLOTS[i])===nextId) slotSetLocal(s,SLOTS[i],null);
-  slotSetLocal(s,slot,nextId);
-  var newIds=shelfIdsAll(), inNew={};
-  newIds.forEach(function(id){ inNew[id]=true; });
-  var leavers=[], joiners=[];
-  oldIds.forEach(function(id){ if(!inNew[id]) leavers.push(id); });
-  newIds.forEach(function(id){ if(!beforeIn[id]) joiners.push(id); });
-  function finish(){
-    var cur=P.save;
+  if(!P.save || P.shelfBusy){ if(then) then(false); return; }
+  slot=SLOTS.indexOf(slot)>=0 ? slot : "wall"; nextId=nextId||null;
+  var before=shelfIdsAll(), after={}, kept={}, steps=[], i=0;
+  SLOTS.forEach(function(k){ var v=slotGet(P.save,k); after[k]=v===nextId ? null : v; });
+  after[slot]=nextId;
+  SLOTS.forEach(function(k){ if(after[k]) kept[after[k]]=true; });
+  before.forEach(function(id){ if(!kept[id]) steps.push([shelfTake,id]); });
+  if(nextId && before.indexOf(nextId)<0) steps.push([shelfPut,nextId]);
+  P.shelfBusy=true;
+  function end(ok){
+    P.shelfBusy=false;
+    var cur=P.save;                    /* a care action may have cloned the save while the souvenirs were written */
     if(!cur){ if(then) then(false); return; }
-    shelfGainJoy();
-    if(nextId){ P.action="happy"; P.actionUntil=now()+2500; P.idle=null; }
+    if(ok){
+      SLOTS.forEach(function(k){ slotSetLocal(cur,k,after[k]); });
+      shelfGainJoy();
+      if(nextId){ P.action="happy"; P.actionUntil=now()+2500; P.idle=null; }
+    } else repairShelf();              /* one taken down before the write that failed is still on show: it grows on */
     P.boxAsk=null; P.panelKey="";
-    beep("ok"); saveNow(); renderKeys(); render(); homeMaybeRender();
-    if(then) then(true);
+    if(then) then(ok);
+    beep(ok?"ok":"err");
+    if(ok) saveNow();
+    renderKeys(); render(); homeMaybeRender();
   }
-  var chain=Promise.resolve();
-  leavers.forEach(function(id){
-    chain=chain.then(function(){ return new Promise(function(res){ shelfTake(findSouv(id),function(ok){ res(ok); }); }); });
-  });
-  joiners.forEach(function(id){
-    chain=chain.then(function(){ return new Promise(function(res){ shelfPut(findSouv(id),function(ok){ res(ok); }); }); });
-  });
-  chain.then(function(){ finish(); },function(){ finish(); });
+  (function next(){
+    if(i>=steps.length){ end(true); return; }
+    var st=steps[i++];
+    st[0](findSouv(st[1]),function(ok){ if(ok) next(); else end(false); });
+  })();
 }
 function setShelf(id){
   setShelfSlot("wall",id||null);
@@ -1903,15 +1912,12 @@ function setShelf(id){
 function toggleShelfOnSlot(){
   var s=findSouv(P.boxItem);
   if(!s || !P.save) return;
-  var slot=P.boxSlot||"wall", next;
-  if(slotGet(P.save,slot)===s.id){
-    next=null; P.shelfMsg=tr("pet.shelf.takeDone");
-  } else {
-    var curSlot=slotOfItem(s.id);
-    next=s.id;
-    P.shelfMsg=curSlot && curSlot!==slot ? tr("pet.shelf.movedDone") : tr("pet.shelf.putDone");
-  }
-  setShelfSlot(slot,next);
+  if(P.shelfBusy) return;                      /* a second press while the first is being written */
+  var slot=P.boxSlot||"wall", next=slotGet(P.save,slot)===s.id ? null : s.id;
+  var done=!next ? "pet.shelf.takeDone" : slotOfItem(s.id) ? "pet.shelf.movedDone" : "pet.shelf.putDone";
+  setShelfSlot(slot,next,function(ok){
+    if(P.boxItem===s.id) P.shelfMsg=tr(ok ? done : "pet.shelf.failed");
+  });
 }
 function askShelfAction(){ toggleShelfOnSlot(); }
 function answerShelf(yes){ if(yes) toggleShelfOnSlot(); else { P.boxAsk=null; P.panelKey=""; render(); } }
@@ -1935,7 +1941,8 @@ function pushNote(kind,text,itemId){
   e.id=LP.uid(); e.day=day; e.kind=kind;
   if(itemId) e.itemId=itemId;
   P.save.notes.push(e);
-  while(P.save.notes.length>60) P.save.notes.shift();
+  /* bookSeen counts entries from the front: when an old one goes, what is unread stays unread */
+  while(P.save.notes.length>60){ P.save.notes.shift(); if(P.save.bookSeen>0) P.save.bookSeen--; }
   saveSoon(); homeMaybeRender();
   return e;
 }
@@ -2001,17 +2008,45 @@ function openSouvCardFrom(id,from){
   P.boxBack=from||null; P.boxFromRoom=from==="room";
   beep("tap"); renderKeys(); render();
 }
+/* the notebook's line for a sentence it was told, in either language: the interface may have changed since */
+function isTaughtNote(n,text){
+  return !!n && n.kind==="taught" && I18N.LANGS.some(function(l){
+    return n.text===langText(l,"pet.note.taught","").split("{text}").join(text);
+  });
+}
+/* Forgetting is whole: the sentence leaves its memory (and so every later request) and the notebook. */
+function forgetTaught(text){
+  var s=P.save, kept=[], seen=+s.bookSeen||0;
+  s.taught=(s.taught||[]).filter(function(t){ return t.text!==text; });
+  notesArray().forEach(function(n,i){
+    if(!isTaughtNote(n,text)) kept.push(n);
+    else if(i<(+s.bookSeen||0)) seen--;
+  });
+  s.notes=kept; s.bookSeen=seen;
+}
 function forgetLastTaught(){
-  if(!P.save || !P.save.taught || !P.save.taught.length){ beep("err"); return; }
-  P.save.taught=P.save.taught.slice(0,P.save.taught.length-1);
-  saveSoon(); P.panelKey=""; beep("tap"); renderKeys(); render();
+  var list=(P.save && P.save.taught)||[];
+  if(!list.length){ beep("err"); return; }
+  forgetTaught(list[list.length-1].text);
+  saveNow(); P.panelKey=""; beep("tap"); renderKeys(); render();
+}
+/* SELECT on one 你的话 entry of the notebook: any sentence can go, not only the last one */
+function forgetOpenNote(){
+  var n=bookLinkedNote(), list=(P.save && P.save.taught)||[], i;
+  if(!n || n.kind!=="taught"){ beep("err"); return; }
+  for(i=0;i<list.length;i++) if(isTaughtNote(n,list[i].text)){ forgetTaught(list[i].text); break; }
+  /* the memory may have let it go long ago (it keeps twelve); the notebook's line goes all the same */
+  i=notesArray().indexOf(n);
+  if(i>=0){ P.save.notes.splice(i,1); if(i<(+P.save.bookSeen||0)) P.save.bookSeen--; }
+  P.bookId=null; P.bookSel=Math.max(0,Math.min(P.bookSel,notesArray().length-1));
+  saveNow(); P.panelKey=""; beep("tap"); renderKeys(); render();
 }
 function openSay(){
   P.sub="say"; P.sayValue=""; P.sayMsg="";
   renderKeys(); beep("tap"); render();
 }
 function cleanWhisperText(v){
-  var s=String(v==null?"":v).replace(/\s+/g," ").trim();
+  var s=Array.from(Pet.tidyWords(v)).slice(0,40).join("");
   var clean=Pet.cleanTaught([{text:s,day:dayKey(now())}]);
   return clean.length ? clean[0].text : "";
 }
@@ -2020,12 +2055,16 @@ function saveTaughtFromInput(){
   var inp=$("pet-say-input");
   var raw=inp ? inp.value : P.sayValue;
   var t=cleanWhisperText(raw);
-  if(!t){ P.sayMsg=tr("pet.say.hint"); P.sayValue=""; P.panelKey=""; beep("err"); renderKeys(); render(); return; }
+  if(!t){
+    /* nothing to keep: what was typed stays in the field, and the line says why (only emoji, or empty) */
+    P.sayValue=raw||""; P.sayMsg=tr(String(raw||"").trim() ? "pet.say.nowords" : "pet.say.hint");
+    P.panelKey=""; beep("err"); renderKeys(); render(); return;
+  }
   if(!Array.isArray(P.save.taught)) P.save.taught=[];
   var cleaned=Pet.cleanTaught(P.save.taught.concat([{text:t,day:dayKey(now())}]));
   /* if it was already at 12 distinct other items, cleanTaught drops the oldest; tell which happened */
   P.save.taught=cleaned;
-  P.sayValue=""; P.sayMsg=tr("pet.say.saved");
+  P.sayValue=""; P.sayMsg=tr("pet.say.saved"); P.panelKey="";
   pushNote("taught",tr("pet.note.taught",{text:t}));
   P.action="happy"; P.actionUntil=now()+1500;
   beep("ok"); saveSoon(); renderKeys(); render();
@@ -2700,7 +2739,9 @@ function boxes(n){
   return wrap;
 }
 function panelKey(){
+  /* a panel with a field is rebuilt only for its own reasons: a new field under the finger closes the keyboard */
   if(P.sub==="name") return ["name",P.naming&&P.naming.confirm?1:0,I18N.lang].join("|");
+  if(P.sub==="say") return ["say",P.sayMsg,aiAvailable()?1:0,I18N.lang].join("|");
   var s=P.save||{}, st=gameState();
   var shelvesKey=s.shelves?String(s.shelves.sill||"")+"/"+String(s.shelves.low||""):"";
   return [P.sub,P.foodSel,P.boxPage,P.menuSel,P.confirmStage,I18N.lang,P.souv.length,P.boxSel,P.boxItem||"",activePick()?activePick().kind:"",
@@ -2984,12 +3025,15 @@ function buildSay(panel){
   inp.value=P.sayValue||"";
   inp.addEventListener("input",function(){ P.sayValue=inp.value; });
   inp.addEventListener("keydown",function(e){
+    if(e.isComposing || e.keyCode===229) return;       /* Enter that only confirms the pinyin is not the end */
     if(e.key==="Enter"){ e.preventDefault(); e.stopPropagation(); saveTaughtFromInput(); }
   });
   panel.appendChild(inp);
   var b=el("button","btn pet-saybtn",tr("pet.say.save"));
   b.type="button"; b.id="pet-say-save"; b.onclick=function(){ saveTaughtFromInput(); };
   panel.appendChild(b);
+  /* these words leave the phone with the day's request: said here, where they are typed, not only in Settings */
+  panel.appendChild(el("p","pet-saynote",tr(aiAvailable() ? "pet.say.aiOn" : "pet.say.aiOff")));
   panel.appendChild(el("p","pet-phint",P.sayMsg || tr("pet.say.hint")));
 }
 /* Export one souvenir and its note as a four-tone keepsake card PNG through the runtime's download sheet.
@@ -3000,26 +3044,15 @@ function paintToneRect(cv,x,y,w,h,hex){
 }
 function paintPixelGrid(cv,gridOrPx,x,y,scale,isPx){
   var tones=["#1f2a14","#4a5a32","#7d8a58","#a3ad7e"], map={"k":0,"d":1,"m":2,"p":3,".":3}, r, c, t, line;
-  for(r=0;r<16;r++){
+  var h=isPx ? 16 : gridOrPx.length, w=isPx ? 16 : String(gridOrPx[0]||"").length;     /* the pet is 32 x 32 */
+  for(r=0;r<h;r++){
     line=isPx ? String(gridOrPx).substr(r*16,16) : String(gridOrPx[r]||"");
-    for(c=0;c<16;c++){
+    for(c=0;c<w;c++){
       var ch=line.charAt(c);
       t=isPx ? (+ch>=0 && +ch<=3 ? +ch : 3) : (map[ch]!==undefined ? map[ch] : 3);
       paintToneRect(cv,x+c*scale,y+r*scale,scale,scale,tones[t]);
     }
   }
-}
-function wrapLines(ctx2,text,maxW,maxLines){
-  var chars=Array.from(String(text||"")), lines=[], cur="", i;
-  for(i=0;i<chars.length;i++){
-    var test=cur+chars[i];
-    if(cur && ctx2.measureText(test).width>maxW){
-      lines.push(cur); cur=chars[i];
-      if(lines.length>=maxLines-1){ break; }
-    } else cur=test;
-  }
-  if(cur) lines.push(cur);
-  return lines.slice(0,maxLines);
 }
 function exportSouvCard(){
   var s=findSouv(P.boxItem);
@@ -3040,17 +3073,18 @@ function exportSouvCard(){
     paintToneRect(cv,96,43,3,162,"#1f2a14"); paintToneRect(cv,261,43,3,162,"#1f2a14");
     var c2=cv.getContext("2d");
     c2.textAlign="center"; c2.fillStyle="#1f2a14";
-    c2.font='600 25px "DotGothic16", sans-serif';
-    c2.fillText(fitText(souvText(s,"name"),12),180,256);
+    var width=function(t){ return c2.measureText(t).width; }, i, size=25, nm=souvText(s,"name");
+    do c2.font='600 '+size+'px "DotGothic16", sans-serif'; while(width(nm)>300 && --size>=18);
+    c2.fillText(Pet.wrapText(width,nm,300,1)[0]||"",180,250);
     c2.font='17px "DotGothic16", sans-serif';
-    var lns=wrapLines(c2,souvText(s,"line"),290,2), i;
-    for(i=0;i<lns.length;i++) c2.fillText(lns[i],180,288+i*24);
+    var lns=Pet.wrapText(width,souvText(s,"line"),296,3);
+    for(i=0;i<lns.length;i++) c2.fillText(lns[i],180,280+i*23);
     var note=souvText(s,"note"), pack=packOf(P.save), marks=P.save?markNames(P.save,pack):{ant:0,eye:0};
     if(note){
-      paintPixelGrid(cv,petFrame(pack,P.save?P.save.stage:"adult",marks,"front","idle1"),30,350,2,false);
-      c2.textAlign="left"; c2.font='16px "DotGothic16", sans-serif'; c2.fillStyle="#4a5a32";
-      var nl=wrapLines(c2,note,226,3);
-      for(i=0;i<nl.length;i++) c2.fillText(nl[i],112,368+i*24);
+      paintPixelGrid(cv,petFrame(pack,P.save?P.save.stage:"adult",marks,"front","idle1"),32,356,2,false);
+      c2.textAlign="left"; c2.font='15px "DotGothic16", sans-serif'; c2.fillStyle="#4a5a32";
+      var nl=Pet.wrapText(width,note,222,5);
+      for(i=0;i<nl.length;i++) c2.fillText(nl[i],110,364+i*20);
     }
     c2.textAlign="center"; c2.fillStyle="#4a5a32"; c2.font='15px "DotGothic16", sans-serif';
     c2.fillText(souvDay(s),180,464);
@@ -3273,6 +3307,7 @@ function clearHold(){ if(P.hold){ clearTimeout(P.hold); P.hold=0; } }
 
 function selectKey(){
   if(P.sub==="look" && P.save && (P.save.taught||[]).length) return {label:tr("pet.look.forget"),fn:forgetLastTaught};
+  if(P.sub==="book" && P.bookId && (bookLinkedNote()||{}).kind==="taught") return {label:tr("pet.look.forget"),fn:forgetOpenNote};
   if(P.sub==="box" && P.boxItem) return {label:tr("pet.shelf.card"),fn:exportSouvCard};
   return null;
 }
@@ -3412,7 +3447,7 @@ function leave(){
   persistOuting();
   stopTimer(); stopGameTimer(); clearHold();
   if(P.roomHold){ clearTimeout(P.roomHold); P.roomHold=0; }
-  P.holdFired=false;
+  P.holdFired=false; P.selDown=false;
   P.sub=null; P.confirmStage=0; P.game=null; P.outing=null;
   P.go=null; P.roomAt=null;
   P.naming=null; P.boxAsk=null; P.wasAsleep=null; P.boxBack=null; P.boxFromRoom=false; P.bookId=null; P.halfWakeUntil=0;
@@ -3770,12 +3805,17 @@ LP.padRoute("pet",function(b,down){
     }
     return true;
   }
+  /* SELECT is the current card's extra key (export card, or forget a sentence). On release: the export opens the share
+     sheet, which a touch only allows then; and only for a press that began on this screen. */
+  if(b==="select"){
+    if(down) P.selDown=true;
+    else if(P.selDown){ P.selDown=false; pressSelect(); }
+    return true;
+  }
   if(!down) return true;
   if(b==="up" || b==="left" || b==="down" || b==="right"){ nav(b==="up" || b==="left"?-1:1,b); return true; }
   if(b==="b"){ back(); return true; }
   if(b==="start"){ openMenu(); return true; }
-  /* SELECT is the current card's extra key (export card, or forget the last whisper on 状态) */
-  if(b==="select"){ if(down) pressSelect(); return true; }
   return true;
 });
 

@@ -7303,7 +7303,8 @@ test("pet: an old save's marks load, A puts a souvenir on a shelf at once, and a
   assert.equal((await save()).joy, 3, "the first shelf change of the day gives +1 joy");
   assert.equal((await save()).today.shelf, true);
   assert.match(await p.locator("#pet-panel").innerText(), /摆着/);
-  assert.notEqual(await shelfSig(), empty, "the room canvas changed at the wall shelf");
+  const onS1 = await shelfSig();
+  assert.notEqual(onS1, empty, "the room canvas changed at the wall shelf");
   assert.equal(await p.locator("#pet-keys .sk-a span").innerText(), "收");
 
   /* replacing on the same slot happens with no second question and no second joy */
@@ -7316,7 +7317,7 @@ test("pet: an old save's marks load, A puts a souvenir on a shelf at once, and a
   await p.waitForTimeout(200);
   assert.equal((await save()).shelf, "s2", "second find replaced the first on the wall shelf at once");
   assert.equal((await save()).joy, 3, "one joy a day for changing shelves");
-  assert.notEqual(await shelfSig(), empty);
+  assert.notEqual(await shelfSig(), onS1, "the other souvenir has its own shelf picture");
 
   /* putting s1 on another spot does not remove s2 from the wall */
   await key("b");
@@ -7341,7 +7342,6 @@ test("pet: an old save's marks load, A puts a souvenir on a shelf at once, and a
   await p.locator("#pet-keys .sk-start").click();
   await p.locator('#pet-panel .pet-menu[data-sub="box"]').click();
   await key("a");                                    /* newest is s1 or s2; select explicitly by label */
-  if (!(await save()).shelf) { /* opened one already off wall: back to grid */ }
   await key("b");
   await p.locator('#pet-panel .pet-tile[aria-label^="红叶"]').click();
   await key("a");                                    /* on selected slot wall, so A takes it off */
@@ -7368,8 +7368,10 @@ test("pet: an old save's marks load, A puts a souvenir on a shelf at once, and a
   await p.waitForTimeout(250);
   const restarted = await save();
   assert.equal(restarted.stage, "egg", "restart reset to an egg");
-  assert.ok(restarted.shelf || restarted.shelves.sill, "restart keeps shelf displays");
+  assert.equal(restarted.shelf, "s1", "重新开始 keeps the item on the wall shelf");
+  assert.deepEqual(restarted.shelves, { sill: null, low: null }, "and the other spots as they were");
   assert.equal((await idb.under(p, "data/users/local/pet/souvenirs")).length, 2, "the souvenirs themselves are kept");
+  assert.equal(await shelfSig(), onS1, "the kept souvenir is still drawn on the shelf");
   await fourTones();
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });

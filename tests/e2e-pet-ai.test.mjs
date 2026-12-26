@@ -132,6 +132,7 @@ test("pet AI: a recipe gift with one retry makes kit pixels, a state and a note;
   }, start);
   assert.ok(egg, "found a birth seed with an open AI gate today");
   await idb.setDoc(p, "data/users/local/pet", egg);
+  await idb.setDoc(p, "data/users/local/usage", { counts: { reader: 3 } });
   await p.evaluate((list) => localStorage.setItem("__petAiAnswers", JSON.stringify(list)), ["{\"name\":\"少了一句\"}", recipeAns]);
   await p.reload({ waitUntil: "networkidle" });
   await p.waitForFunction(() => document.getElementById("savestate").textContent !== "启动中…");
@@ -154,6 +155,7 @@ test("pet AI: a recipe gift with one retry makes kit pixels, a state and a note;
   assert.equal(calls[0].quick, true); assert.equal(calls[0].json, true); assert.equal(calls[0].use, "pet");
   assert.equal(calls[1].messages.length, calls[0].messages.length + 2, "retry appends assistant answer and fix hint");
   for (const c of calls) {
+    assert.match(c.messages[1].content, /这周主人做过：.*read/, "both tries say what its owner did since the last request");
     const raw = JSON.stringify(c.messages);
     for (const secret of ["秘密紫河豚", "私密纪念日名称", "机密书名XYZ", "secret9", "privbook"]) assert.ok(!raw.includes(secret), "never leaks " + secret);
   }
@@ -555,5 +557,207 @@ test("pet menu hierarchy: B from each START subpage returns to START with cursor
   await p.waitForSelector("#pet-panel:not([hidden])");
   await key(p, "b");
   assert.ok(await p.isHidden("#pet-panel"), "food panel from room icon closes directly to room");
+  assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
+});
+
+/* a named adult-to-be with whatever a test needs on top; the day already had its outing, so nothing moves by itself */
+async function seedPet(p, over, souvenirs) {
+  const save = await p.evaluate((over) => {
+    const P = window.LopdaPet, t = Date.now(), s = P.fresh(t - 5 * 86400000, P.rng(7)), day = P.dayKey(t, -new Date(t).getTimezoneOffset());
+    Object.assign(s, { stage: "baby", name: "芯仔", opened: 2, hunger: 4, joy: 4, last: t, lastDay: day, boxSeen: 99 });
+    s.today = { day, shown: null, picked: true, pick: null, used: false, rewarded: false, ai: false, out: 9, back: true, snacks: 0, pats: 0, played: 0, burp: false, shelf: false, cared: true };
+    return Object.assign(s, over);
+  }, over || {});
+  await idb.setDoc(p, "data/users/local/pet", save);
+  for (const [id, d] of Object.entries(souvenirs || {})) await idb.setDoc(p, "data/users/local/pet/souvenirs/" + id, d);
+  await p.reload({ waitUntil: "networkidle" });
+  await p.waitForFunction(() => document.getElementById("savestate").textContent !== "启动中…");
+  await openPet(p);
+}
+const petSave = (p) => p.evaluate(() => LOPDA_DEBUG.pet.save());
+
+test("pet 跟它说一句: says what leaves the phone, keeps a sentence with an emoji, and 忘掉 forgets it everywhere", { skip, timeout: 90000 }, async (t) => {
+  const { p, errors } = await openPage(t);
+  await boot(p, new Date(2026, 11, 25, 10, 0).getTime());
+  await seedPet(p);
+  await p.locator("#pet-keys .sk-start").click();
+  await p.locator('#pet-panel .pet-menu[data-sub="say"]').click();
+  assert.match(await p.locator("#pet-panel .pet-saynote").innerText(), /最近三句.*发给/, "the page itself says the words go to the AI line");
+  const say = async (text) => { await p.locator("#pet-say-input").fill(text); await p.locator("#pet-say-save").click(); await p.waitForTimeout(80); };
+  await say("今天好开心\u{1F60A}");
+  await say("我怕打雷");
+  assert.equal(await p.locator("#pet-say-input").inputValue(), "", "a kept sentence empties the field");
+  await say("\u{1F60A}");
+  assert.equal(await p.locator("#pet-say-input").inputValue(), "\u{1F60A}", "what cannot be kept is not thrown away");
+  assert.match(await p.locator("#pet-panel .pet-phint").innerText(), /表情/, "and the line says why");
+  let s = await petSave(p);
+  assert.deepEqual(s.taught.map((x) => x.text), ["今天好开心", "我怕打雷"]);
+
+  /* typing goes on through a change of its hunger: the field under the finger is the same one */
+  await p.locator("#pet-say-input").fill("还没打完");
+  await p.evaluate(() => { document.getElementById("pet-say-input").__same = true; LOPDA_DEBUG.pet.setStats(2, 2); });
+  await p.waitForTimeout(100);
+  assert.ok(await p.evaluate(() => document.getElementById("pet-say-input").__same === true), "the field was not rebuilt");
+  await key(p, "b");
+
+  /* the older sentence, from its own notebook page */
+  await p.locator('#pet-panel .pet-menu[data-sub="book"]').click();
+  await p.locator("#pet-panel .pet-bookrow", { hasText: "好开心" }).click();
+  await p.locator("#pet-keys .sk-select").click();
+  await p.waitForTimeout(80);
+  s = await petSave(p);
+  assert.deepEqual(s.taught.map((x) => x.text), ["我怕打雷"], "any sentence can go, not only the last");
+  assert.ok(!JSON.stringify(s.notes).includes("好开心"), "its notebook line went with it");
+  await key(p, "b");
+  await p.locator('#pet-panel .pet-menu[data-sub="look"]').click();
+  await p.locator("#pet-keys .sk-select").click();
+  await p.waitForTimeout(80);
+  s = await petSave(p);
+  assert.equal(s.taught.length, 0);
+  assert.ok(!JSON.stringify(s.notes).includes("打雷"), "忘掉 on 状态 clears the notebook line too");
+  assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
+});
+
+test("pet 小本本: a full notebook still shows its unread dot", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await openPage(t);
+  await boot(p, new Date(2026, 11, 25, 10, 0).getTime());
+  const notes = Array.from({ length: 60 }, (_, i) => ({ id: "n" + i, day: "2026-11-" + String(1 + (i % 28)).padStart(2, "0"), kind: "day", text: "第" + i + "条" }));
+  await seedPet(p, { notes, bookSeen: 60 });
+  await key(p, "start");
+  assert.equal(await p.locator('#pet-panel .pet-menu[data-sub="book"] .pet-dot').count(), 1, "today's entry is unread");
+  assert.equal((await petSave(p)).notes.length, 60);
+  await key(p, "a", "b");
+  assert.equal(await p.locator('#pet-panel .pet-menu[data-sub="book"] .pet-dot').count(), 0, "read once it was opened");
+  assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
+});
+
+const LONG_ZH = { name: "桥洞边上的小盆栽呀", line: "系着丝带的小盆子，摆在架子上会慢慢发芽开花，你要记得常常来看看它长高了没有。",
+  note: "今天桥洞下面比家里暖和，我把它抱回来了，一路都没有松手，你要记得看看它长高没有，好不好呀？我会等你的。", where: "很旧很旧的桥洞" };
+const LONG_EN = { name: "A little bridge pot", line: "A small pot tied with ribbon; leave it on the shelf and it will sprout and bloom.",
+  note: "It was warmer under the bridge than at home, so I carried it all the way back. Please look at it with me every day.", where: "the old bridge arch" };
+async function plantDoc(p, lang, over) {
+  const x = lang === "zh" ? LONG_ZH : LONG_EN;
+  const pair = (v) => (lang === "zh" ? { zh: v, en: "" } : { zh: "", en: v });
+  const r = await p.evaluate(() => { const k = LopdaPetSouvKit.render({ base: "pot", deco: "star", state: "sprout" }); return { px: k.px, state: k.state }; });
+  const now = await p.evaluate(() => Date.now());
+  return Object.assign({ name: pair(x.name), line: pair(x.line), note: pair(x.note), where: pair(x.where), px: r.px, state: r.state, at: now, day: "2026-12-25", ai: true,
+    grownMs: 0, plantedAt: now - 20 * 3600000 }, over);
+}
+
+test("pet 陈列: a write that fails leaves the plant on show with its growth, and says so", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await openPage(t);
+  await p.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (v) {
+      if (window.__failSouv && v && /souvenirs/.test(v.path || "")) { this.transaction.abort(); return null; }
+      return put.apply(this, arguments);
+    };
+  });
+  await boot(p, new Date(2026, 11, 25, 10, 0).getTime());
+  const doc = await plantDoc(p, "zh");
+  await seedPet(p, { shelf: "g1" }, { g1: doc });
+  await key(p, "start");
+  await p.locator('#pet-panel .pet-menu[data-sub="box"]').click();
+  await key(p, "a");
+  await p.evaluate(() => { window.__failSouv = true; });
+  await key(p, "a");
+  await p.waitForTimeout(250);
+  assert.equal((await petSave(p)).shelf, "g1", "still on the wall shelf");
+  assert.match(await p.locator("#pet-panel .pet-phint").innerText(), /没存上/);
+  assert.equal((await idb.doc(p, "data/users/local/pet/souvenirs/g1")).plantedAt, doc.plantedAt, "its growing time is untouched");
+  await p.evaluate(() => { window.__failSouv = false; });
+  await key(p, "a");
+  await p.waitForTimeout(250);
+  assert.equal((await petSave(p)).shelf, null, "the next press works");
+  assert.ok((await idb.doc(p, "data/users/local/pet/souvenirs/g1")).grownMs >= 20 * 3600000, "and banks what it grew");
+  assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
+});
+
+/* What the panel cuts off cannot be seen from the view's own scroll height (.pet-panel hides its overflow): every child's
+   box must end inside the panel's padding, and no line box may be squeezed under its own text. */
+const panelFit = (p) => p.evaluate(() => {
+  const panel = document.getElementById("pet-panel"), r = panel.getBoundingClientRect(), pad = parseFloat(getComputedStyle(panel).paddingBottom);
+  const kids = [...panel.children].map((c) => ({ cls: c.className, h: Math.round(c.getBoundingClientRect().height * 10) / 10, over: Math.round((c.getBoundingClientRect().bottom - (r.bottom - pad)) * 10) / 10 }));
+  return { panel: r.height, content: panel.scrollHeight, kids, over: Math.max(...kids.map((k) => k.over)) };
+});
+
+for (const lang of ["zh", "en"]) {
+  test(`pet 礼物卡片 (${lang}): the fullest card and the longest diary fit the smallest LCD; the keepsake card draws whole lines`, { skip, timeout: 90000 }, async (t) => {
+    const { p, errors } = await openPage(t, { locale: lang === "zh" ? "zh-CN" : "en-US", viewport: { width: 375, height: 587 } });
+    await p.clock.install({ time: new Date(2026, 11, 25, 10, 0) });
+    await p.goto(base + "/runtime/?debug", { waitUntil: "networkidle" });
+    const ready = () => p.waitForFunction(() => !["启动中…", "Starting…"].includes(document.getElementById("savestate").textContent) && window.LOPDA_DEBUG && LOPDA_DEBUG.pet);
+    await ready();
+    const save = await p.evaluate((lang) => {
+      const P = window.LopdaPet, t = Date.now(), s = P.fresh(t - 5 * 86400000, P.rng(7)), day = P.dayKey(t, -new Date(t).getTimezoneOffset());
+      Object.assign(s, { stage: "baby", name: "Chip", opened: 2, hunger: 4, joy: 4, last: t, lastDay: day, boxSeen: 9, shelf: "g1" });
+      s.today = { day, shown: null, picked: true, pick: null, used: false, rewarded: false, ai: false, out: 9, back: true, snacks: 0, pats: 0, played: 0, burp: false, shelf: false, cared: true };
+      s.notes = [{ id: "d1", day, kind: "ai", itemId: "g1", text: lang === "zh" ? "今天桥洞下面的风小很多。".repeat(8).slice(0, 90) : "I saw a small bird on the rail today. ".repeat(5).slice(0, 180).trim() }];
+      return s;
+    }, lang);
+    await idb.setDoc(p, "data/users/local/pet", save);
+    await idb.setDoc(p, "data/users/local/pet/souvenirs/g1", await plantDoc(p, lang));
+    await p.reload({ waitUntil: "networkidle" });
+    await ready();
+    await p.locator("#home .app", { hasText: lang === "zh" ? "宠物" : "Pet" }).first().click();
+    await p.waitForFunction(() => LOPDA_DEBUG.pet.save() && LOPDA_DEBUG.pet.souv("g1"));
+    assert.deepEqual(await p.evaluate(() => { const s = document.getElementById("screen"); return [s.clientWidth, s.clientHeight]; }), [331, 359]);
+
+    await key(p, "start", "a", "a");
+    const diary = await panelFit(p);
+    t.diagnostic(`${lang} diary page: content ${diary.content} of ${diary.panel} px, over by ${diary.over}`);
+    const cut = await p.locator("#pet-panel .pet-bookfull").evaluate((e) => e.scrollHeight - e.clientHeight);
+    await key(p, "a");
+    await p.waitForSelector("#pet-panel .pet-souvcv");
+    const card = await panelFit(p);
+    t.diagnostic(`${lang} gift card: content ${card.content} of ${card.panel} px, over by ${card.over}: ${JSON.stringify(card.kids)}`);
+    assert.ok(cut <= 1, "the whole diary shows, " + cut + " px cut");
+    assert.ok(diary.over <= 0.5, "the diary page ends inside the panel: " + JSON.stringify(diary.kids));
+    assert.ok(card.over <= 0.5, "the gift card ends inside the panel: " + JSON.stringify(card.kids));
+
+    /* the exported picture: SELECT acts on release, and no line is a lone leftover */
+    await p.evaluate(() => {
+      window.__saved = 0; window.__text = [];
+      LP.saveCanvas = () => { window.__saved++; return Promise.resolve({ status: "saved" }); };
+      const f = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (s) { window.__text.push(String(s)); return f.apply(this, arguments); };
+      LOPDA_DEBUG.setButton("select", true);
+    });
+    assert.equal(await p.evaluate(() => window.__saved), 0, "nothing on the press: a touch may only share on release");
+    await p.evaluate(() => LOPDA_DEBUG.setButton("select", false));
+    await p.waitForFunction(() => window.__saved === 1);
+    const text = await p.evaluate(() => window.__text), x = lang === "zh" ? LONG_ZH : LONG_EN, flat = (s) => s.replace(/[\s\u2026]/g, "");
+    assert.equal(text[0], x.name, "the whole name");
+    const all = flat(text.join(""));
+    assert.ok(all.includes(flat(x.line)), "the whole line: " + JSON.stringify(text));
+    assert.ok(all.includes(flat(x.note)), "the whole note: " + JSON.stringify(text));
+    assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
+  });
+}
+
+test("pet AI: a bad answer that comes too late is not asked again: a request cut off halfway is paid for", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await openPage(t);
+  await p.addInitScript(() => {
+    window.__aiCalls = 0;
+    const fake = { on: () => true, err: () => "", watch: () => {}, ask: () => { window.__aiCalls++; const pr = new Promise((r) => { window.__answer = r; }); pr.stop = () => {}; return pr; } };
+    let lp;
+    Object.defineProperty(window, "LP", { configurable: true, get() { return lp; }, set(v) { lp = v; try { Object.defineProperty(v, "ai", { configurable: true, get() { return fake; }, set() {} }); } catch (e) {} } });
+  });
+  const start = new Date(2026, 11, 25, 10, 0).getTime();
+  await boot(p, start);
+  const born = await p.evaluate((t) => {
+    const P = window.LopdaPet, key = P.dayKey(t, -new Date(t).getTimezoneOffset());
+    for (let b = t - 5 * 86400000, k = 0; k < 400; k++) if (P.aiSouvenirAllowed(b - k * 1000, key, 1)) return b - k * 1000;
+    return 0;
+  }, start);
+  assert.ok(born);
+  await seedPet(p, { born, care: 1 });
+  await p.evaluate(() => LOPDA_DEBUG.pet.forceOuting());
+  await p.waitForFunction(() => window.__aiCalls === 1);
+  await p.clock.runFor(20000);
+  await p.evaluate(() => window.__answer("not json"));
+  await p.clock.runFor(4000);
+  assert.equal(await p.evaluate(() => window.__aiCalls), 1, "ten seconds are too few for a second answer");
+  await p.waitForFunction(() => LOPDA_DEBUG.pet.save().today.back === true, null, { timeout: 15000 });
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
