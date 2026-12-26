@@ -7,7 +7,9 @@
  * come from env, so Node tests run it with fakes (tests/aigate.test.mjs). No DOM, no LP, no addresses.
  *
  * The ledger, `data/users/local/ai-usage`:
- *   {v:1, days:{"YYYY-MM-DD":{<who>:{calls, in, out, cached, est}}}, games:[{app, game, start, last, calls, in, out, end?}]}
+ *   {v:1, days:{"YYYY-MM-DD":{<who>:{calls, in, out, cached, est}}}, games:[{app, game, start, last, calls, in, out, end?,
+ *     cached?, est?, cost?:{CNY, USD, of}}]}  cached and est since 1.22.21 (a game begun before has none); cost only while
+ *     every call of the game went down a line whose price is known (ai.js PRICES)
  *   who is "app:<id>" for a store app, or a built-in use: scripts, studio, score, pet. est counts the calls whose numbers
  *   were estimated because the provider reported none. Days older than KEEP_DAYS and games past KEEP_GAMES are dropped.
  *   It never holds what was said.
@@ -38,6 +40,8 @@ var PICTURES={max:4, side:1024, up:512, thin:16, chars:Math.ceil(2*1024*1024*4/3
 var KEEP_DAYS=400, KEEP_GAMES=50, BUILTIN=["scripts","studio","score","pet"];
 
 function own(o,k){ return Object.prototype.hasOwnProperty.call(o,k); }
+/* money: a call costs a hundredth of a cent, so no rounding here */
+function sum(x){ return typeof x==="number" && isFinite(x) && x>=0 ? x : 0; }
 function num(x){ return typeof x==="number" && isFinite(x) && x>=0 ? Math.floor(x) : 0; }
 function pad2(n){ return n<10 ? "0"+n : ""+n; }
 /* the player's own calendar day and month, as the keys of the ledger */
@@ -207,6 +211,8 @@ function loadLedger(doc){
     if(!g || typeof g!=="object" || typeof g.app!=="string" || !idOk(g.game)) return;
     var c={app:g.app, game:g.game, start:num(g.start), last:num(g.last), calls:num(g.calls), "in":num(g["in"]), out:num(g.out)};
     if(g.end) c.end=num(g.end);
+    if(typeof g.cached==="number"){ c.cached=num(g.cached); c.est=num(g.est); }
+    if(g.cost && typeof g.cost==="object" && typeof g.cost.of==="string") c.cost={CNY:sum(g.cost.CNY), USD:sum(g.cost.USD), of:g.cost.of.slice(0,20)};
     led.games.push(c);
   });
   return led;
@@ -225,14 +231,27 @@ function findGame(led,app,game){
   for(var i=0;i<led.games.length;i++) if(led.games[i].app===app && led.games[i].game===game) return led.games[i];
   return null;
 }
-/* one finished call: use {in, out, cached, est} where est is true when the numbers are estimates */
+/* what tokens cost at a price from ai.js priceOf() -> {CNY, USD, of}, or null without one */
+function costOf(use,price){
+  if(!price) return null;
+  var c=Math.min(num(use.cached),num(use["in"])), n=num(use["in"])-c, o=num(use.out);
+  function at(p){ return (c*p.cached+n*p["in"]+o*p.out)/1e6; }
+  return {CNY:at(price.CNY), USD:at(price.USD), of:price.of};
+}
+/* one finished call: use {in, out, cached, est, cost?} where est is true when the numbers are estimates */
 function record(led,who,use,now,app,game){
   var d=dayKey(now), day=led.days[d] || (led.days[d]={}), e=day[who] || (day[who]=entry(null));
   e.calls++; e["in"]+=num(use["in"]); e.out+=num(use.out); e.cached+=num(use.cached); if(use.est) e.est++;
   if(app && game){
     var g=findGame(led,app,game);
-    if(!g){ g={app:app, game:game, start:now, last:now, calls:0, "in":0, out:0}; led.games.push(g); }
+    if(!g){ g={app:app, game:game, start:now, last:now, calls:0, "in":0, out:0, cached:0, est:0, cost:{CNY:0, USD:0, of:""}}; led.games.push(g); }
     g.last=now; g.calls++; g["in"]+=num(use["in"]); g.out+=num(use.out);
+    if(typeof g.cached==="number"){ g.cached+=num(use.cached); if(use.est) g.est++; }
+    /* one call at an unknown price and the sum would be short: the game has none from then on */
+    if(g.cost && use.cost){
+      g.cost.CNY+=use.cost.CNY; g.cost.USD+=use.cost.USD;
+      if(use.cost.of) g.cost.of=!g.cost.of || g.cost.of===use.cost.of ? use.cost.of : "-";
+    } else delete g.cost;
   }
   prune(led,now);
 }
@@ -250,6 +269,15 @@ function appsMonth(led,now){
     for(w in day) if(own(day,w) && w.indexOf("app:")===0) t+=day[w]["in"]+day[w].out;
   }
   return t;
+}
+/* one game's totals as the app gets them (PAD.ai.usage): cached, est and cost only where the ledger has them */
+function gameUse(led,app,game){
+  var g=findGame(led,app,game), u={calls:0, "in":0, out:0};
+  if(!g) return u;
+  u.calls=g.calls; u["in"]=g["in"]; u.out=g.out;
+  if(typeof g.cached==="number"){ u.cached=g.cached; u.est=g.est; }
+  if(g.cost) u.cost={CNY:g.cost.CNY, USD:g.cost.USD, of:g.cost.of==="-" ? "" : g.cost.of};
+  return u;
 }
 function gameSpent(led,app,game){ var g=findGame(led,app,game); return g ? g["in"]+g.out : 0; }
 /* the month's and today's totals for each who, for the usage page: [{who, today:{calls,in,out}, month:{calls,in,out,est}}] */
@@ -336,6 +364,7 @@ function limiter(){
    near(line) -> is that line ("" for the runtime's own pick) a model on the player's own computer? Those take turns by
    model: a vote of twelve seats over three models that do not fit in memory together loaded a model twelve times, and
    three times this way (decisions.md section 147). Lines elsewhere are never held up by it.
+   price(r) -> what the model that answers costs now (ai.js priceOf()), or null.
    For a call with pictures, env also has sees(r) -> null or the code that refuses it before anything is opened ("blind":
    the line cannot read pictures) and pictures(list) -> Promise<[{url, w, h}]> (pictures.js ready). consent(ready) ->
    Promise<boolean> is the caller's question to the player, asked with the very pictures that would go out; without one the
@@ -429,7 +458,10 @@ function gate(env){
       /* a provider that reported nothing is estimated; a call that failed before any text cost nothing to meter */
       var u=usage ? {"in":num(usage["in"]), out:num(usage.out), cached:num(usage.cached), est:false}
         : (got || text) ? {"in":c.inEst, out:estimate(got || text), cached:0, est:true} : null;
-      if(u){ record(env.ledger(),"app:"+c.app,u,env.now(),c.app,c.r.game || ""); if(env.changed) env.changed(); }
+      if(u){
+        var m={"in":u["in"], out:u.out, cached:u.cached, est:u.est, cost:costOf(u,env.price ? env.price(c.r) : null)};
+        record(env.ledger(),"app:"+c.app,m,env.now(),c.app,c.r.game || ""); if(env.changed) env.changed();
+      }
       if(err && err.code==="busy"){ var e2=fail("rate"); if(err.wait) e2.wait=err.wait; err=e2; }
       if(err && err.code==="rate") cool[lane(c)]=env.now()+RATE_COOL;
       if(err && !c.stopped && RETRY.indexOf(err.code)>=0 && c.tries<LIMITS.tries){ again(c,err.code,err.wait); pump(); return; }
@@ -515,6 +547,6 @@ window.LopdaAiGate={LIMITS:LIMITS, DEFAULTS:DEFAULTS, BUILTIN:BUILTIN, KEEP_DAYS
   PICTURES:PICTURES, pictureTokens:pictureTokens, estimateMessages:estimateMessages, fit:fit, enlarge:enlarge, hasPictures:hasPictures, withPictures:withPictures,
   dayKey:dayKey, monthKey:monthKey, estimate:estimate, messagesText:messagesText, clean:clean, extractJson:extractJson,
   emptyLedger:emptyLedger, loadLedger:loadLedger, toDoc:toDoc, record:record, endGame:endGame, spentBy:spentBy,
-  appsMonth:appsMonth, gameSpent:gameSpent, rows:rows, loadBudget:loadBudget, budgetDoc:budgetDoc, limitsFor:limitsFor,
+  appsMonth:appsMonth, gameSpent:gameSpent, gameUse:gameUse, costOf:costOf, rows:rows, loadBudget:loadBudget, budgetDoc:budgetDoc, limitsFor:limitsFor,
   left:left, allow:allow, limiter:limiter, gate:gate, RETRY:RETRY, RETRY_WAIT:RETRY_WAIT, RATE_WAIT:RATE_WAIT, RATE_COOL:RATE_COOL, RATE_GAP:RATE_GAP};
 })();

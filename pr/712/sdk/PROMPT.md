@@ -144,6 +144,11 @@ Hard rules for index.html:
 - A help screen (how to play, what things mean), if the app needs one: reach it from the app itself, and also call
     PAD.on("help", openHelp) so the runtime's ... menu offers 说明 / Help (runtime 1.8.0 and later; older runtimes
     never call it). B closes it; a game pauses first.
+- Switches and pages that are not used all the time (sound on/off, settings, an export): do not spend a row of buttons on
+    them. If typeof PAD.menu === "function" (runtime 1.22.20 and later), call PAD.menu([{id: "sound", on: true},
+    {id: "hints", text: "Hints", on: false}, {id: "settings"}, {id: "home", text: "Main menu"}]) and listen with
+    PAD.on("menu", function (m) { ... m.id, m.on ... }); at most four rows besides "sound", texts of a few characters;
+    call it again whenever they change. Without PAD.menu show the same things in the app.
 - Back and HOME (runtime 1.9.0 and later; check typeof PAD.guard === "function" first): on every screen but the main
   one (the screen the app opens on), PAD.on("back", toMain) so the runtime's back arrow goes straight to the main
   screen; on the main screen PAD.off("back", toMain), so the arrow closes the app. While play would be lost if the

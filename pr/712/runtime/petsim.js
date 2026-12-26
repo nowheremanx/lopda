@@ -657,11 +657,40 @@ function timeWord(h,zh){
   if(h<22) return zh ? "晚上" : "evening";
   return zh ? "夜里" : "night";
 }
+/* What the owner types for the pet: emoji and control marks are taken out and <> become their full-width twins, so a
+   sentence is never lost over one of them. "" when nothing readable is left. */
+function tidyWords(v){
+  var out="";
+  Array.from(String(v==null?"":v)).forEach(function(ch){
+    var c=ch.codePointAt(0);
+    if(emojiCp(c)) return;
+    if(c<32 || (c>=0x7f && c<=0x9f) || c===0x2028 || c===0x2029) out+=" ";
+    else out+=c===60 ? "\uFF1C" : c===62 ? "\uFF1E" : ch;
+  });
+  return out.replace(/\s+/g," ").trim();
+}
+/* The Latin words a prompt itself hands to the model (the day's word, the pet's name, what its owner told it...): an
+   answer that uses them is not a mistake. ctx is the one aiPrompt was built from. */
+var LATIN_RUN=/[A-Za-z\u00C0-\u024F]+/g;
+function promptWords(ctx){
+  ctx=ctx||{};
+  var out={};
+  [ctx.word,ctx.petName,ctx.shelfName].concat(ctx.taught||[],ctx.recent||[]).forEach(function(v){
+    (String(v==null?"":v).match(LATIN_RUN)||[]).forEach(function(w){ out[w.toLowerCase()]=1; });
+  });
+  return out;
+}
+/* Models like typographic marks; the LCD's English is plain ASCII, so they are written plainly rather than refused. */
+function plainMarks(s){
+  return s.replace(/[\u2018\u2019]/g,"'").replace(/[\u201C\u201D]/g,'"').replace(/\s*[\u2013\u2014]\s*/g," - ")
+    .replace(/\u2026/g,"...").replace(/\u00A0/g," ");
+}
 /* Single-language text for the recipe path: Chinese needs Chinese characters and may carry a short Latin word or
-   digits (USB, CD, 2026); English uses Latin letters and digits. Emoji, markup and control characters are refused
-   by plainText before anything else. Returns the text or null. */
-var EN_GIFT=/^[A-Za-z0-9][A-Za-z0-9 .,!?'"()\-:;]*$/;
-function cleanGiftText(v,lang,maxZh,maxEn){
+   digits (USB, CD, 2026) and any word the prompt itself gave (words, from promptWords); English uses Latin letters
+   and digits. Emoji, markup and control characters are refused by plainText before anything else. Returns the text
+   or null. */
+var EN_GIFT=/^[A-Za-z0-9\u00C0-\u024F"'(][A-Za-z0-9\u00C0-\u024F .,!?'"()\-:;&]*$/;
+function cleanGiftText(v,lang,maxZh,maxEn,words){
   var s=null;
   if(typeof v==="string") s=v;
   else if(v && typeof v==="object" && !Array.isArray(v)){
@@ -669,6 +698,7 @@ function cleanGiftText(v,lang,maxZh,maxEn){
     if(typeof cand==="string") s=cand;
   }
   if(typeof s!=="string") return null;
+  if(lang!=="zh") s=plainMarks(s);
   s=plainText(s, (lang==="zh" ? maxZh : maxEn) + 8);
   if(s===null) return null;
   var cp=Array.from(s), limit=lang==="zh"?maxZh:maxEn;
@@ -676,7 +706,7 @@ function cleanGiftText(v,lang,maxZh,maxEn){
   if(lang==="zh"){
     if(!CJK_TEXT.test(s)) return null;
     /* a couple of short Latin tokens such as USB or CD are fine, a Latin sentence is not */
-    var runs=s.match(/[A-Za-z]+/g)||[];
+    var runs=(s.match(LATIN_RUN)||[]).filter(function(w){ return !(words && words[w.toLowerCase()]===1); });
     if(runs.length>2) return null;
     for(var i=0;i<runs.length;i++) if(runs[i].length>4) return null;
     return s;
@@ -754,7 +784,7 @@ function aiPrompt(ctx){
   });
   var petName=shortText(ctx.petName,12).replace(/[「」"']/g,"");
   var shelfName=shortText(ctx.shelfName,16).replace(/[「」"']/g,"");
-  var taught=validStrList(ctx.taught,3,36);
+  var taught=validStrList(ctx.taught,3,TAUGHT_LEN);
   var traitMap=zh ? {lively:"活泼好动",sleepy:"爱睡懒觉",curious:"好奇"} : {lively:"lively",sleepy:"sleepy",curious:"curious"};
   var traitWord=traitMap[ctx.trait]||"";
   var wMap=zh ? {sun:"晴",cloud:"阴",rain:"雨",snow:"雪",wind:"风"} : {sun:"sun",cloud:"cloud",rain:"rain",snow:"snow",wind:"wind"};
@@ -806,19 +836,25 @@ function aiPrompt(ctx){
   lines.push("wrap must be one of: "+wraps);
   lines.push("deco must be one of: "+decos);
   lines.push("state must be one of: none (ordinary find), sprout (a small potted gift that grows), glow (glows at night), weather (changes with rain or snow), season (changes with the seasons)");
-  lines.push("Reply with JSON only, no explanation: {\"base\":\"...\",\"wrap\":\"...\",\"deco\":\"...\",\"state\":\"...\",\"name\":\"a name, 20 characters at most\",\"line\":\"one line about this thing, 60 characters at most\",\"note\":\"one first-person sentence from you to your owner, 100 characters at most\",\"where\":\"a made-up ordinary little place like an old book stall or bridge arch, never a real place name or address, 20 characters at most\",\"diary\":\"2 or 3 short sentences in your own voice about what you saw or thought on your walk today, 180 characters at most\"}");
+  lines.push("Reply with JSON only, no explanation: {\"base\":\"...\",\"wrap\":\"...\",\"deco\":\"...\",\"state\":\"...\",\"name\":\"a name, 20 characters at most\",\"line\":\"one line about this thing, 60 characters at most\",\"note\":\"one first-person sentence from you to your owner, 100 characters at most\",\"where\":\"a made-up ordinary little place like an old book stall or bridge arch, never a real place name or address, 20 characters at most\",\"diary\":\"2 or 3 short sentences in your own voice about what you saw or thought on your walk today, 160 characters at most\"}");
   return {messages:[
     {role:"system", content:"You are a small creature living inside a 1986 four-tone handheld computer, out on a walk to find a little gift. Your whole world is this handheld, its little room and the street outside. Speak plainly and warmly, a young creature's voice: never lecture, never give advice, no internet slang, never call yourself an AI, no emoji. Use only the given English keys for base, wrap, deco and state; write all other text in English. Reply with JSON only."},
     {role:"user", content:lines.join("\n")}
   ], max:560, quick:true, json:true, temperature:0.8};
 }
 
+/* What the retry tells the model was wrong, with the limits it was judged by. */
+function giftErr(field,lang,maxZh,maxEn){
+  return lang==="zh" ? field+" 要用中文写，"+maxZh+" 个字以内，不要长的英文单词、表情符号和 <>"
+    : "write "+field+" in plain English, "+maxEn+" characters at most, letters and basic punctuation only, no emoji or <>";
+}
 /* Parse and validate one AI answer. Recipe answers render through the kit (deterministic pixels and an optional
    validated state); legacy freeform {name,line,px} answers with a 16x16 grid are also accepted so old tests and
-   hand-written mocks keep working. Returns a clean souvenir entry, or {err:"..."} when a retry could fix it. */
+   hand-written mocks keep working. opts.ctx is the prompt's own context (its words may come back in the answer).
+   Returns a clean souvenir entry, or {err:"..."} when a retry could fix it. */
 function parseAiGift(input,opts){
   opts=opts||{};
-  var lang=opts.lang==="en" ? "en" : "zh", zh=lang==="zh";
+  var lang=opts.lang==="en" ? "en" : "zh", words=promptWords(opts.ctx);
   var o=parseJsonLoose(input);
   if(!o || typeof o!=="object" || Array.isArray(o)) return {err:"not json"};
   var name=null, line=null;
@@ -826,18 +862,18 @@ function parseAiGift(input,opts){
   var bpName=bilingualText(o.name,10,24), bpLine=bilingualText(o.line,40,80);
   if(bpName && bpLine){ name=bpName; line=bpLine; }
   else {
-    var n1=cleanGiftText(o.name,lang,10,24), l1=cleanGiftText(o.line,lang,40,80);
-    if(!n1) return {err:"bad name: use Chinese characters for a zh name or Latin letters for an en name, within length"};
-    if(!l1) return {err:"bad line: write one short plain sentence in the requested language, without emoji or <> "};
+    var n1=cleanGiftText(o.name,lang,10,24,words), l1=cleanGiftText(o.line,lang,40,80,words);
+    if(!n1) return {err:giftErr("name",lang,10,24)};
+    if(!l1) return {err:giftErr("line",lang,40,80)};
     name=pairIn(lang,n1); line=pairIn(lang,l1);
   }
   var note=null, where=null, diary=null, out=null;
-  var nt=cleanGiftText(o.note,lang,60,120);
+  var nt=cleanGiftText(o.note,lang,60,120,words);
   if(nt) note=pairIn(lang,nt);
   else if(o.note && bilingualText(o.note,60,120)) note=bilingualText(o.note,60,120);
-  var wh=cleanGiftText(o.where,lang,8,24);
+  var wh=cleanGiftText(o.where,lang,8,24,words);
   if(wh) where=pairIn(lang,wh);
-  var di=cleanGiftText(o.diary,lang,90,180);
+  var di=cleanGiftText(o.diary,lang,90,180,words);
   if(di) diary=pairIn(lang,di);
   if(Array.isArray(o.px)){
     var rows=validPxRows(o.px);
@@ -903,13 +939,15 @@ function dailyFoods(born,key,season,weather,opts){
   if(ss) out.push({id:ss.id,kind:"snack",icon:ss.id,nameKey:ss.nameKey,special:true});
   return out;
 }
+/* one sentence the owner tells it, and one notebook entry: the longest diary an answer may bring (180) must fit */
+var TAUGHT_LEN=40, NOTE_LEN=200;
 var NOTE_KINDS={ai:1,day:1,taught:1,food:1,gift:1,fest:1};
 function cleanTaught(list){
   if(!Array.isArray(list)) return [];
   var out=[], seen={};
   for(var i=list.length-1;i>=0 && out.length<12;i--){
     var t=list[i];
-    var text=plainText(t && (typeof t.text==="string"?t.text:""),40);
+    var text=plainText(t && (typeof t.text==="string"?t.text:""),TAUGHT_LEN);
     if(!text) continue;
     var day=typeof (t && t.day)==="string" ? t.day.slice(0,10) : "";
     if(seen[text]) continue;
@@ -924,7 +962,7 @@ function cleanNotes(list){
   for(var i=list.length-1;i>=0 && out.length<60;i--){
     var n=list[i];
     if(!n || typeof n!=="object") continue;
-    var text=plainText(typeof n.text==="string"?n.text:"",160);
+    var text=plainText(typeof n.text==="string"?n.text:"",NOTE_LEN);
     if(!text) continue;
     var day=typeof n.day==="string" && /^\d{4}-\d{2}-\d{2}$/.test(n.day) ? n.day : "";
     var kind=NOTE_KINDS[n.kind]?n.kind:"day";
@@ -933,6 +971,42 @@ function cleanNotes(list){
     out.unshift(e);
   }
   return out;
+}
+
+/* Lines for a picture's text (the keepsake card), measured by the caller: width(string) -> pixels. Chinese breaks
+   between characters, Latin between words (a word wider than a line is cut), closing marks stay with what they close,
+   and text that does not fit in maxLines ends with an ellipsis. */
+var NO_START=/^[\uFF0C\u3002\uFF01\uFF1F\u3001\uFF1B\uFF1A\u300D\u300F\u201D\u2019\uFF09\u2026,.!?;:)]$/;
+function wrapText(width,text,maxW,maxLines){
+  var parts=[], cur="", lines=[], i=0;
+  Array.from(String(text==null?"":text).replace(/\s+/g," ").trim()).forEach(function(ch){
+    var last=parts.length-1, wide=ch.codePointAt(0)>=0x2E80;
+    if(last>=0 && ch!==" " && NO_START.test(ch) && parts[last]!==" ") parts[last]+=ch;
+    else if(last>=0 && ch!==" " && !wide && parts[last]!==" " && parts[last].codePointAt(0)<0x2E80) parts[last]+=ch;
+    else parts.push(ch);
+  });
+  while(i<parts.length){
+    var p=parts[i];
+    if(!cur && p===" "){ i++; continue; }
+    if(width(cur+p)<=maxW){ cur+=p; i++; continue; }
+    if(!cur){
+      /* one word alone is too wide: keep what fits and leave the rest for the next line */
+      var cp=Array.from(p), n=1;
+      while(n<cp.length && width(cp.slice(0,n+1).join(""))<=maxW) n++;
+      cur=cp.slice(0,n).join(""); parts[i]=cp.slice(n).join("");
+      if(!parts[i]) i++;
+    }
+    lines.push(cur.replace(/ +$/,"")); cur="";
+    if(lines.length===maxLines) break;
+  }
+  if(cur && lines.length<maxLines) lines.push(cur.replace(/ +$/,""));
+  while(i<parts.length && parts[i]===" ") i++;
+  if(i<parts.length && lines.length){
+    var tail=Array.from(lines[lines.length-1]);
+    while(tail.length>1 && width(tail.join("")+"\u2026")>maxW) tail.pop();
+    lines[lines.length-1]=tail.join("").replace(/[ ,.;:\uFF0C\u3002\u3001]+$/,"")+"\u2026";
+  }
+  return lines;
 }
 
 /* ---------- the AI's small vocabulary ---------- */
@@ -969,7 +1043,7 @@ window.LopdaPet={
   feed:feed, play:play, wash:wash, pat:pat, setLight:setLight, wants:wants,
   outingToday:outingToday, pickOfDay:pickOfDay,
   validateSouvenir:validateSouvenir, builtinSouvenir:builtinSouvenir, aiPrompt:aiPrompt,
-  parseAiGift:parseAiGift, retryHint:retryHint, cleanGiftText:cleanGiftText,
+  parseAiGift:parseAiGift, retryHint:retryHint, cleanGiftText:cleanGiftText, tidyWords:tidyWords, wrapText:wrapText,
   favDishOf:favDishOf, dailyFoods:dailyFoods, cleanTaught:cleanTaught, cleanNotes:cleanNotes,
   pickSouvenir:pickSouvenir, souvenirLocalChance:souvenirLocalChance,
   careScore:careScore, souvenirMood:souvenirMood, aiSouvenirAllowed:aiSouvenirAllowed, updateCare:updateCare,

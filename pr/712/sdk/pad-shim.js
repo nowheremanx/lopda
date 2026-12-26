@@ -40,6 +40,8 @@
  *                           {pad:1, op:"help", has}   (has: true while the app listens to PAD.on("help"))
  *                           {pad:1, op:"back", has}   (has: true while the app listens to PAD.on("back"), runtime 1.9.0+)
  *                           {pad:1, op:"guard", text}   (text: a string while the app guards its progress, else null)
+ *                           {pad:1, op:"menu", items:[{id, text, on}]}   (PAD.menu: the app's own rows in the ⋯ menu, runtime 1.22.20+)
+ *                           {pad:1, op:"menukey"}   (Escape, which the app did not take: open the ⋯ menu)
  * Messages runtime -> app:  {pad:1, op:"loaded", i, v}  or  {pad:1, op:"loaded", i, error}
  *                           {pad:1, op:"infoed", i, v}  or  {pad:1, op:"infoed", i, error}
  *                           {pad:1, op:"filed", i, v}  or  {pad:1, op:"filed", i, error}
@@ -60,6 +62,7 @@
  *                           {pad:1, op:"release-all"}
  *                           {pad:1, op:"help"}   (the player chose 说明 / Help in the runtime's menu, runtime 1.8.0 and later)
  *                           {pad:1, op:"back"}   (the player tapped the runtime's ◂ while the app listens, runtime 1.9.0 and later)
+ *                           {pad:1, op:"menu", id, on}   (the player picked a row of PAD.menu; on: a switch's new state, runtime 1.22.20 and later)
  */
 function lopdaPadShim(opts) {
   var seq = 0, waiting = {}, infoing = {}, filing = {}, sensing = {}, noting = {}, saying = {}, snapping = {}, dicting = {};
@@ -111,7 +114,7 @@ function lopdaPadShim(opts) {
   var SOUNDS = ["tap", "tick", "move", "ok", "err", "hit", "miss", "coin", "win", "lose"];
   var KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
     x: "a", X: "a", z: "b", Z: "b", Enter: "start", Shift: "select" };
-  var held = {}, on = { press: [], release: [], tilt: [], shake: [], sound: [], link: [], help: [], back: [] };
+  var held = {}, on = { press: [], release: [], tilt: [], shake: [], sound: [], link: [], help: [], back: [], menu: [] };
   var listening = function () { return on.press.length + on.release.length > 0; };
   var emit = function (type, arg) {
     on[type].slice().forEach(function (f) {
@@ -364,6 +367,11 @@ function lopdaPadShim(opts) {
     return { w: p.w, h: p.h, px: Uint8Array.from(p.px) };
   };
   var aiSees = function (v) { return v === "yes" || v === "no" ? v : "maybe"; };
+  var aiPrice = function (p) {
+    if (!p || typeof p !== "object") return null;
+    var row = function (r) { return Object.freeze({ cached: +(r && r.cached) || 0, "in": +(r && r["in"]) || 0, out: +(r && r.out) || 0 }); };
+    return Object.freeze({ of: String(p.of || ""), at: String(p.at || ""), peak: p.peak === true, CNY: row(p.CNY), USD: row(p.USD) });
+  };
   var aiError = function (what, d) {
     var code = AI_CODES.indexOf(d.error) >= 0 ? d.error : "offline";
     var e = new Error("PAD.ai." + what + ": " + code); e.code = code;
@@ -384,13 +392,15 @@ function lopdaPadShim(opts) {
     /* -> Promise<{state: "ready"|"off"|"nokey"|"over"|"busy", left: {day, month}, pictures: "yes"|"no"|"maybe"}>: pictures,
        can the line the runtime picks read them? */
     status: function () { return aiAsk("status", {}); },
-    /* -> Promise<[{id, name, model, def, pictures}]>: the player's lines that are on (names and models, never a key), the one
-       PAD.ai uses by itself first (def: true). Pass an id as chat({line}) to send a call down that line. */
+    /* -> Promise<[{id, name, model, def, pictures, price}]>: the player's lines that are on (names and models, never a key), the one
+       PAD.ai uses by itself first (def: true). Pass an id as chat({line}) to send a call down that line. price (runtime
+       1.22.21, undefined before): null when the runtime does not know what the model costs, else {of, at, peak, CNY, USD},
+       CNY and USD each {cached, in, out} for a million tokens now; all 0 and of "" for a model on the player's own computer. */
     lines: function () {
       return aiAsk("lines", {}).then(function (v) {
         return (Array.isArray(v) ? v : []).filter(function (e) {
           return e && typeof e.id === "string" && typeof e.name === "string" && typeof e.model === "string";
-        }).map(function (e) { return Object.freeze({ id: e.id, name: e.name, model: e.model, def: e.def === true, pictures: aiSees(e.pictures) }); });
+        }).map(function (e) { return Object.freeze({ id: e.id, name: e.name, model: e.model, def: e.def === true, pictures: aiSees(e.pictures), price: aiPrice(e.price) }); });
       });
     },
     /* o: {messages: [{role, content, pictures?}], max, json, temperature, game, who, line, quick, onText(piece, all), onRetry({n, of, why})}
@@ -421,7 +431,9 @@ function lopdaPadShim(opts) {
       p.stop = function () { post({ op: "ai", kind: "stop", target: id }); };
       return p;
     },
-    /* -> Promise<{calls, in, out}>: one game's total, or today's without a game */
+    /* -> Promise<{calls, in, out, cached?, est?, cost?}>: one game's total, or today's without a game. Since runtime 1.22.21 a
+       game also has cached (the part of in that the provider read from its cache), est (how many calls the provider sent no
+       counts for) and, while the price of every call was known, cost: {CNY, USD, of} */
     usage: function (game) { return aiAsk("usage", { game: typeof game === "string" ? game : "" }); },
     /* the game is over: its total is closed in the player's usage page */
     endGame: function (game) { if (typeof game === "string") post({ op: "ai", kind: "end", game: game }); },
@@ -512,6 +524,19 @@ function lopdaPadShim(opts) {
        guard(null) ends it. One short line (at most 60 characters); PAD.exit() is never held. */
     guard: function (text) {
       post({ op: "guard", text: typeof text === "string" ? text.slice(0, 60) : null });
+    },
+    /* menu(items) (runtime 1.22.20+, SPEC.md 6.13): the app's own rows in the runtime's ⋯ menu, for what need not stand on
+       its screen all the time. {id, text} is an action, {id, text, on: true | false} a switch; at most four, short words.
+       {id: "sound", on} is the shared sound switch: the runtime draws it as a speaker beside the ⋯, the same in every app.
+       What the player picks comes to PAD.on("menu", fn) as {id, on}. Each call replaces the rows before; menu([]) takes
+       them away. The runtime checks the list (lopdaMenuItems below). */
+    menu: function (items) {
+      post({ op: "menu", items: !Array.isArray(items) ? [] : items.slice(0, 12).map(function (it) {
+        it = it && typeof it === "object" ? it : {};
+        var o = { id: str(it.id), text: str(it.text) };
+        if (typeof it.on === "boolean") o.on = it.on;
+        return o;
+      }) });
     },
     isDown: function (b) { return !!held[b]; },
     /* -> Promise<"saved" | "cancelled">. data: a data: URL (images) or a string (text). */
@@ -614,9 +639,17 @@ function lopdaPadShim(opts) {
     else if (d.op === "release-all") releaseAll();
     else if (d.op === "help") { releaseAll(); emit("help"); }
     else if (d.op === "back") { releaseAll(); emit("back"); }
+    else if (d.op === "menu" && typeof d.id === "string") {
+      var mi = { id: d.id };
+      if (typeof d.on === "boolean") mi.on = d.on;
+      releaseAll(); emit("menu", Object.freeze(mi));
+    }
   });
   var typing = function (t) { return t && (t.nodeName === "INPUT" || t.nodeName === "TEXTAREA" || t.isContentEditable); };
   addEventListener("keydown", function (e) {
+    /* Escape opens the runtime's ⋯ menu, unless the app takes the key itself (preventDefault): asked once every listener has run */
+    if (e.key === "Escape" && !e.repeat && !e.isComposing && !typing(e.target))
+      setTimeout(function () { if (!e.defaultPrevented) post({ op: "menukey" }); });
     var b = KEYS[e.key]; if (!b || !listening() || typing(e.target)) return;
     e.preventDefault(); if (!e.repeat) setButton(b, true);
   });
@@ -675,6 +708,28 @@ function lopdaPadShim(opts) {
       });
     }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
   } catch (err) { /* older engines: skip the scrubber */ }
+}
+
+/* PAD.menu's list as the runtime and the dev harness take it (SPEC.md 6.13). The words come from an app, so nothing in them
+   is trusted: an id is up to 24 of a-z, 0-9, - and _, a text is one line of at most 16 characters without control or
+   direction marks, a second row with the same id is dropped, and so is everything after the fourth.
+   -> {sound: true | false | null, items: [{id, text, on: true | false | null}]}; the text of "settings" may be left out
+   (the runtime has its own word for it, as for "sound"). */
+var LOPDA_MENU_MAX = 4;
+function lopdaMenuItems(list) {
+  var out = { sound: null, items: [] }, seen = {};
+  (Array.isArray(list) ? list : []).forEach(function (it) {
+    if (!it || typeof it !== "object" || typeof it.id !== "string" || !/^[A-Za-z0-9_-]{1,24}$/.test(it.id)) return;
+    var key = "#" + it.id, on = typeof it.on === "boolean" ? it.on : null;
+    if (seen[key]) return;
+    if (it.id === "sound") { if (on !== null) { seen[key] = 1; out.sound = on; } return; }
+    var text = typeof it.text === "string" ? it.text.slice(0, 200).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ")
+      .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, "").trim() : "";
+    text = Array.from(text).slice(0, 16).join("").trim();
+    if ((!text && it.id !== "settings") || out.items.length >= LOPDA_MENU_MAX) return;
+    seen[key] = 1; out.items.push({ id: it.id, text: text, on: on });
+  });
+  return out;
 }
 
 /* The CSP every app runs under. Kept here so the runtime and the dev harness agree. */
