@@ -16,7 +16,7 @@ Keep an empty block in `index.html` and run `node tools/bundle-app.mjs <dir>`, w
 copy (the checker accepts only released copies, `sdk/lo-agents.versions.json`):
 
 ```html
-<script data-lo-agents="0.2.1"></script>
+<script data-lo-agents="0.3.0"></script>
 ```
 
 Declare `"permissions": ["ai"]` in the manifest.
@@ -149,3 +149,16 @@ send: a game of a few dozen calls of 1–3 thousand tokens each costs the player
 A character with a memory costs more as the game goes on, because each turn sends the whole game so far: a played
 four-round 谁是卧底 (six AI, about 80 calls) took about 340 thousand tokens before `memory()` kept only short tags of
 the questions, roughly a fifth less after. The default budget is 2,000,000 tokens a game (SPEC.md 6.12).
+
+A count of tokens reads as dear to many players when it comes to a few cents, so say the money where it is known (0.3.0,
+runtime 1.22.21; registry/apps/werewolf's start key and last line are the example):
+
+```js
+const words = { cur: "USD", small: "under $0.01", whole: "about ${n}" };       // zh: cur "CNY", dime: "约 {n} 毛钱"
+const c = LoAgents.estimate(linesThatPlay, { in: 200000, cached: 100000, out: 10000 });  // your own measuring
+if (c) show(LoAgents.money(c, words, true) || "free: your own computer");      // rounded up; name c.of beside it
+const u = await PAD.ai.usage(game);
+if (u.cost) show(LoAgents.money(u.cost, words) || "free");                     // what it came to
+```
+
+`estimate()` is `null` as soon as one line's price is not known; then say the tokens alone.

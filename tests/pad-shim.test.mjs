@@ -946,10 +946,12 @@ test("PAD.ai: only with the runtime's ai option; chat sends only known fields, s
   const ls = a.PAD.ai.lines();
   const li = a.posted().pop();
   assert.equal(li.kind, "lines");
-  a.fromRuntime({ pad: 1, op: "aied", i: li.i, v: [{ id: "l1", name: "DeepSeek", model: "m", def: true, pictures: "yes", key: "sk-x" }, { id: 5 }, { id: "l2", name: "Old", model: "m" }] });
+  a.fromRuntime({ pad: 1, op: "aied", i: li.i, v: [{ id: "l1", name: "DeepSeek", model: "m", def: true, pictures: "yes", key: "sk-x", price: { of: "DeepSeek", at: "2026-12-25", peak: true, CNY: { cached: 0.04, in: 2, out: 8, x: 1 }, USD: null } }, { id: 5 }, { id: "l2", name: "Old", model: "m" }] });
   const got = await ls;
   assert.equal(got.length, 2);
-  assert.deepEqual({ ...got[0] }, { id: "l1", name: "DeepSeek", model: "m", def: true, pictures: "yes" });
+  assert.deepEqual(JSON.parse(JSON.stringify(got[0])), { id: "l1", name: "DeepSeek", model: "m", def: true, pictures: "yes",
+    price: { of: "DeepSeek", at: "2026-12-25", peak: true, CNY: { cached: 0.04, in: 2, out: 8 }, USD: { cached: 0, in: 0, out: 0 } } });
+  assert.equal(got[1].price, null, "a model whose price nobody told us");
   assert.equal(got[1].pictures, "maybe", "a line nobody has tried");
   assert.ok(Object.isFrozen(got[0]));
   a.PAD.ai.endGame("g1");

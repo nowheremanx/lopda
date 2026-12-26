@@ -35,7 +35,7 @@ function pad(opts = {}) {
       pr.stop = () => {};
       return pr;
     },
-    usage: () => Promise.resolve({ calls: calls.length, in: calls.length * 1000, out: calls.length * 40 }),
+    usage: () => Promise.resolve(opts.used || { calls: calls.length, in: calls.length * 1000, out: calls.length * 40 }),
     endGame: (g) => ended.push(g),
   };
   return p;
@@ -1339,4 +1339,30 @@ test("voted out: the pages stay closed until your last words are said, then the 
     return;
   }
   assert.fail("no seed had you out with the common word");
+});
+
+/* ---------- what a game costs (decisions.md section 152) ---------- */
+const FLASH = { of: "DeepSeek", at: "2026-12-25", peak: false, CNY: { cached: 0.02, in: 1, out: 4 }, USD: { cached: 0.003, in: 0.15, out: 0.6 } };
+const HERE = { of: "", at: "", peak: false, CNY: { cached: 0, in: 0, out: 0 }, USD: { cached: 0, in: 0, out: 0 } };
+test("the start key says about how much money, the undercover's own line counted in; the end what came from the cache", async () => {
+  const L = (id, price) => ({ id, name: id, model: "m" + id, def: id === "l1", price });
+  const say = async (lines, setup, lang) => {
+    const p = pad({ ai: smartAi, lines, setup, lang }), app = bootDom(FILE, { pad: p, seed: 7 });
+    await run(app, () => false, 5);
+    pick(app, "watch"); await run(app, () => false, 3);
+    seg(app, 0, 0);
+    return textOf(app.els.go);
+  };
+  assert.match(await say([L("l1", FLASH)]), /初级 · 打四轮约 18 万 token\s*按 DeepSeek 官方价约 2 毛钱$/);
+  assert.match(await say([L("l1", FLASH)], null, "en"), /about \$0\.02 at DeepSeek's prices$/);
+  assert.match(await say([L("l1", HERE)]), /自己电脑上的模型，不花钱$/);
+  assert.match(await say([L("l1", FLASH), L("l2", null)]), /官方价约 2 毛钱$/, "a line that does not play does not matter");
+  assert.match(await say([L("l1", FLASH), L("l2", null)], { v: 1, ai: [], lv: { civ: "", odd: "l2" } }), /18 万 token$/, "the undercover's line has no known price");
+  const used = { calls: 70, in: 220000, out: 7000, cached: 119000, est: 0, cost: { CNY: 0.131, USD: 0.02, of: "DeepSeek" } };
+  const p = pad({ ai: smartAi, used }), app = bootDom(FILE, { pad: p, seed: 7 });
+  await run(app, () => false, 5);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => over(p));
+  await run(app, () => /token/.test(app.els.cost.textContent), 200);
+  assert.equal(app.els.cost.textContent, "这一局用了 70 次 AI，22.7 万 token，54% 命中缓存，按 DeepSeek 官方价约 1 毛钱。");
 });

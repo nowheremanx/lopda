@@ -32,7 +32,10 @@ var WW_TEXT = {
     postW: "感言", mLoad: "载入", loadNote: "导出的一局，逐句重放", loadBad: "这不是狼人杀导出的一局", replayAt: "回放：第 {n} / {m} 句", replayDone: "回放完了。", nextLine: "下一句", toEnd: "看结局", replayAgain: "从头再看", exportBtn: "导出这局", shareBtn: "分享图", shared: "分享图存好了。", shareSaid: "嘴上说", shareDid: "做了什么", didVote: "投给 {who}", holdGame: "这局存着，回来接着玩", holdEnd: "这局还没导出，走了就没了", pickLine: "点一句话或一段心里话，做成分享图。", pickOk: "做成图片", shareThought: "心里想", shareQuote: "「」", shareAi: { human: "这位{role}是真人玩家", wolf: "这匹狼是 AI", other: "这位{role}是 AI" }, exported: "导出了。", exportFail: "没导出成功。", posting: "打完了，AI 们在说感言……", lastW: "遗言", pkW: "平票再发言", votes: "投票：", runoff: "平票重投：", abst: "弃票", tie: "{who} 平票，再发言后重投。",
     out: "{who} 被投出局。", nobody: "又平票，今天没人出局。", nobodyLeft: "{who} 平票，剩下的人都没有票，今天没人出局。", claimSeer: "跳预言家：", claimWolf: "{n} 号是狼", claimGood: "{n} 号是好人", claimNone: "没报查验",
     bot: "规则机器人代打（{why}）", win: { good: "好人赢了。", wolf: "狼人赢了。", draw: "打到第 12 天，平局。" },
-    read: "好人的票有 {pct}% 投在狼身上（{hit}/{all}）。", used: "这一局用了 {calls} 次调用、{tok} 个 token。",
+    read: "好人的票有 {pct}% 投在狼身上（{hit}/{all}）。", used: "这一局用了 {calls} 次调用、{tok} token{hit}{cost}。",
+    /* money (sdk/lo-agents.js money()): tenths of a yuan under one; {of} comes with its spaces */
+    cash: { cur: "CNY", small: "不到 1 毛钱", dime: "约 {n} 毛钱", whole: "约 {n} 元" }, byPrice: "按{of}官方价{m}", byPeak: "按{of}高峰价{m}", byFree: "自己电脑上的模型，不花钱",
+    usedHit: "，{p}% 命中缓存", usedPrice: "，按{of}官方价{m}", usedFree: "，自己电脑上的模型，没花钱",
     paused: "暂停了，点继续接着打。", thinking: "{name} 在想", retry: "{name} 的线路没回应，重试 {n}/{of}",
     why: { none: "没有 AI", nokey: "没有线路", off: "线路关了", over: "预算用完", busy: "太忙", offline: "连不上", timeout: "超时", invalid: "回答不合规则", badjson: "回答格式不对", noline: "线路不在了" }
   },
@@ -68,7 +71,9 @@ var WW_TEXT = {
     postW: "after the game", mLoad: "Load", loadNote: "Replay an exported game", loadBad: "Not a Werewolf export", replayAt: "Replay: line {n} / {m}", replayDone: "End of the replay.", nextLine: "Next line", toEnd: "Skip to end", replayAgain: "Replay", exportBtn: "Export this game", shareBtn: "Share picture", shared: "Picture saved.", shareSaid: "Said", shareDid: "Did", didVote: "Votes for {who}", holdGame: "This game is kept for later", holdEnd: "This game is not exported yet", pickLine: "Tap a line or a thought for the picture.", pickOk: "Make picture", shareThought: "Thought", shareQuote: "\u201c\u201d", shareAi: { human: "This {role} is a person", wolf: "This werewolf is an AI", other: "This {role} is an AI" }, exported: "Exported.", exportFail: "Export failed.", posting: "Game over. The AI players are sharing their thoughts...", lastW: "last words", pkW: "tiebreak speech", votes: "Votes: ", runoff: "Runoff: ", abst: "abstain", tie: "{who} are tied. They speak again, then a runoff vote.",
     out: "{who} is voted out.", nobody: "Another tie. No one is out today.", nobodyLeft: "{who} are tied and no one else has a vote. No one is out today.", claimSeer: "claims the seer: ", claimWolf: "{n} werewolf", claimGood: "{n} good", claimNone: "no check given",
     bot: "a rule bot played this ({why})", win: { good: "The good side wins.", wolf: "The werewolves win.", draw: "Day 12: a draw." },
-    read: "{pct}% of the good side's votes hit a werewolf ({hit}/{all}).", used: "This game used {calls} calls and {tok} tokens.",
+    read: "{pct}% of the good side's votes hit a werewolf ({hit}/{all}).", used: "This game used {calls} calls and {tok} tokens{hit}{cost}.",
+    cash: { cur: "USD", small: "under $0.01", whole: "about ${n}" }, byPrice: "{m} at{of}prices", byPeak: "{m},{of}peak price", byFree: "free: runs on your own computer",
+    usedHit: ", {p}% read from cache", usedPrice: ", {m} at{of}prices", usedFree: ", free on your own computer",
     paused: "Paused. Tap Resume to continue.", thinking: "{name} is thinking", retry: "{name}'s line did not answer, try {n}/{of}",
     why: { none: "no AI", nokey: "no line", off: "line off", over: "budget spent", busy: "busy", offline: "offline", timeout: "timed out", invalid: "broke a rule", badjson: "bad format", noline: "line gone" }
   }

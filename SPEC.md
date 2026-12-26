@@ -907,13 +907,22 @@ const call = PAD.ai.chat({
 });
 call.stop();
 const r = await call;  // {text, json?, usage: {in, out, cached, est}}
-await PAD.ai.usage("g7");   // -> {calls, in, out} of one game, or of today without an argument
-await PAD.ai.lines();       // -> [{id, name, model, def, pictures}]: the player's lines that are on, the runtime's own pick first
+await PAD.ai.usage("g7");   // -> {calls, in, out, cached?, est?, cost?} of one game, or {calls, in, out} of today without an argument
+await PAD.ai.lines();       // -> [{id, name, model, def, pictures, price}]: the player's lines that are on, the runtime's own pick first
                             //    (def: true). Names and models only, never a key. Let the player choose; don't store an
                             //    id for long: a line can be turned off or deleted (then the call fails as `noline`).
 PAD.ai.endGame("g7");       // the game is over: its total is closed on the player's usage page
 PAD.ai.openSettings();      // runtime 1.22.1: leave for Settings -> AI line; its back key starts the app again
 ```
+
+- **What it costs** (runtime 1.22.21). `lines()[i].price` is what that line's model costs now, for a million tokens:
+  `{of, at, peak, CNY: {cached, in, out}, USD: {...}}`. `of` names whose price list it is (a relay may charge something else, so say
+  the name), `at` the day it was read, `peak` that this is that provider's dearer hour. It is all 0 with `of: ""` for a model on the
+  player's own computer, and `null` for a model whose price the runtime does not know (only DeepSeek's are listed so far) or on
+  an older runtime (undefined): then speak of tokens, never guess. After a game `usage(game)` also has `cached` (the part of `in` the
+  provider read from its cache; 0 may only mean that it does not say), `est` (how many calls came back without counts and were
+  estimated) and `cost: {CNY, USD, of}`, which is there only while the price of every call in the game was known. These are
+  words for the player, not a bill. `LoAgents.estimate()` and `LoAgents.money()` do the sums (sdk/LO-AGENTS.md).
 
 - **`openSettings()`** (runtime 1.22.1; check `typeof PAD.ai.openSettings === "function"`) takes the player straight to the
   runtime's Settings → AI line page, where they connect a line, turn this app's AI back on or raise its budget. The app

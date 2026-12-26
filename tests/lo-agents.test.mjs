@@ -190,3 +190,22 @@ test("memory: a history saved before 0.2.0 (no meta) is read and folded, never m
   assert.equal(t.messages[0].content, "S\n\nUP TO 6");
   assert.equal(state.meta.length * 2, state.msgs.length);
 });
+
+test("estimate() and money(): a game's cost on the player's lines, in the app's own words", () => {
+  const flash = { of: "DeepSeek", peak: false, CNY: { cached: 0.02, in: 1, out: 4 }, USD: { cached: 0.003, in: 0.15, out: 0.6 } };
+  const zero = { cached: 0, in: 0, out: 0 }, near = { of: "", peak: false, CNY: zero, USD: zero };
+  const use = { in: 200000, cached: 100000, out: 10000 }, zh = { cur: "CNY", small: "<1", dime: "{n} dimes", whole: "{n} yuan" }, en = { cur: "USD", small: "<$0.01", whole: "${n}" };
+  const c = A.estimate([{ price: flash }], use);
+  assert.ok(Math.abs(c.CNY - 0.142) < 1e-9 && Math.abs(c.USD - 0.0213) < 1e-9);
+  assert.deepEqual([c.of, c.peak, A.money(c, zh), A.money(c, zh, true), A.money(c, en), A.money(c, en, true)], ["DeepSeek", false, "1 dimes", "2 dimes", "$0.02", "$0.03"]);
+  const half = A.estimate([{ price: flash }, { price: near }], use);
+  assert.ok(Math.abs(half.CNY - 0.071) < 1e-9, "a line near by takes its share for nothing");
+  assert.equal(A.estimate([{ price: flash }, { price: null }], use), null, "one unknown price: no figure at all");
+  assert.equal(A.estimate([{ price: flash }, { price: { ...flash, of: "Other" } }], use), null, "two price lists have no one name");
+  assert.equal(A.estimate([], use), null);
+  assert.equal(A.estimate([{}], use), null, "a runtime before 1.22.21 gives no price");
+  assert.equal(A.money(A.estimate([{ price: near }], use), zh), "", "nothing to pay is said in the app's own way");
+  assert.deepEqual([0.04, 0.96, 1.04, 2.5].map((x) => A.money({ CNY: x }, zh)), ["<1", "1 yuan", "1 yuan", "2.5 yuan"]);
+  assert.deepEqual([0.004, 1.5].map((x) => A.money({ USD: x }, en)), ["<$0.01", "$1.50"]);
+  assert.equal(A.money(undefined, zh), "");
+});

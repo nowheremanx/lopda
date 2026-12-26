@@ -32,12 +32,12 @@ async function run(app, until, steps = 4000) { for (let i = 0; i < steps && !unt
 function pad(opts = {}) {
   const saves = {}, calls = [], ended = [], handlers = {};
   const p = {
-    lang: "zh", saves, calls, ended, handlers,
+    lang: opts.lang || "zh", saves, calls, ended, handlers,
     save: (k, v) => { saves[k] = JSON.parse(JSON.stringify(v)); }, remove: (k) => { delete saves[k]; },
     load: (k) => Promise.resolve(k === "game" ? opts.saved || null : null),
     sfx() {}, guards: [], guard(t) { this.guards.push(t); }, on(ev, f) { (handlers[ev] = handlers[ev] || []).push(f); }, off() {}, exit() {},
     ai: {
-      lines: () => Promise.resolve([{ id: "l1", name: "Line A", model: "m", def: true }]),
+      lines: () => Promise.resolve([{ id: "l1", name: "Line A", model: "m", def: true, price: opts.price }]),
       status: () => Promise.resolve({ state: "ready", left: { day: 1e6, month: 1e7 } }),
       chat(req) {
         calls.push(req);
@@ -54,7 +54,7 @@ function pad(opts = {}) {
         pr.stop = () => {};
         return pr;
       },
-      usage: () => Promise.resolve({ calls: calls.length, in: calls.length * 1000, out: calls.length * 40 }),
+      usage: () => Promise.resolve(opts.used || { calls: calls.length, in: calls.length * 1000, out: calls.length * 40 }),
       endGame: (g) => ended.push(g),
     },
     exports: [],
@@ -2059,4 +2059,45 @@ test("the cover from the runtime's menu while a player's page is open: the page 
   assert.equal(app.els.whoPage.hidden, true); assert.equal(app.els.foot.inert, false);
   await run(app, () => p.saves.game.w.events.length > n, 900);
   assert.ok(p.saves.game.w.events.length > n);
+});
+
+/* ---------- what a game costs (decisions.md section 152) ---------- */
+const FLASH = { of: "DeepSeek", at: "2026-12-25", peak: false, CNY: { cached: 0.02, in: 1, out: 4 }, USD: { cached: 0.003, in: 0.15, out: 0.6 } };
+const HERE = { of: "", at: "", peak: false, CNY: { cached: 0, in: 0, out: 0 }, USD: { cached: 0, in: 0, out: 0 } };
+test("the start key says about how much money, by whose prices; free on one's own computer; tokens only where no price is known", async () => {
+  const say = async (opts) => {
+    const p = pad(opts), app = bootDom(FILE, { pad: p });
+    await run(app, () => false, 5);
+    /* the menu only: pick() would start the game */
+    const press = (b) => p.handlers.press.forEach((f) => f(b)), i = acts(app).indexOf("play");
+    for (let k = 0; k < 9; k++) press("left");
+    for (let k = 0; k < i; k++) press("right");
+    press("a");
+    click(setup(app, "n9"));
+    return text(setup(app, "start"));
+  };
+  assert.match(await say({ price: FLASH }), /9 人，AI 初级，约 21 万 token 按 DeepSeek 官方价约 2 毛钱$/);
+  const twice = (r) => ({ cached: r.cached * 2, in: r.in * 2, out: r.out * 2 });
+  assert.match(await say({ price: { ...FLASH, peak: true, CNY: twice(FLASH.CNY), USD: twice(FLASH.USD) } }), /按 DeepSeek 高峰价约 3 毛钱$/);
+  assert.match(await say({ price: HERE }), /自己电脑上的模型，不花钱$/);
+  assert.match(await say({ price: null }), /约 21 万 token$/);
+  assert.match(await say({}), /约 21 万 token$/, "an older runtime");
+  assert.match(await say({ price: FLASH, lang: "en" }), /~210k tokens about \$0\.03 at DeepSeek's prices$/);
+});
+
+test("the end says what came from the cache and what it came to", async () => {
+  const end = async (used, lang) => {
+    const p = pad({ used, lang }), app = bootDom(FILE, { pad: p });
+    await run(app, () => false, 5);
+    pick(app, "watch");
+    await run(app, () => p.saves.game && p.saves.game.w.winner);
+    await run(app, () => /token/.test(app.els.used.textContent), 20);
+    return app.els.used.textContent;
+  };
+  const u = { calls: 63, in: 200000, out: 8000, cached: 104000, est: 0, cost: { CNY: 0.13, USD: 0.0195, of: "DeepSeek" } };
+  assert.match(await end(u), /用了 63 次调用、20\.8 万 token，52% 命中缓存，按 DeepSeek 官方价约 1 毛钱。$/);
+  assert.match(await end(u, "en"), /63 calls and 208k tokens, 52% read from cache, about \$0\.02 at DeepSeek's prices\.$/);
+  assert.match(await end({ ...u, cached: 0, cost: { CNY: 0, USD: 0, of: "" } }), /20\.8 万 token，自己电脑上的模型，没花钱。$/);
+  assert.match(await end({ ...u, cost: undefined }), /20\.8 万 token，52% 命中缓存。$/, "no price known");
+  assert.match(await end({ calls: 63, in: 200000, out: 8000 }), /20\.8 万 token。$/, "an older runtime");
 });

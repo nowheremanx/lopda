@@ -65,6 +65,8 @@ for (const lang of ["zh", "en"]) test(`odd-word (${lang}): the vote is keys at t
     await new Promise((r) => setTimeout(r, 100));
   }
   assert.equal(await keys.count(), 5, "one key for each of the others");
+  /* the harness page itself may have scrolled while the talk was tapped; a click below would scroll it back */
+  await keys.nth(3).scrollIntoViewIfNeeded();
   const whole = await app.locator("#table").boundingBox(), cast = app.locator("#act .row button");
   for (let k = 0; k < 5; k++) { const r = await keys.nth(k).boundingBox(); assert.ok(r.width >= 44 && r.height >= 44, `key ${k}: ${r.width} x ${r.height}`); assert.ok(r.x >= whole.x && r.x + r.width <= whole.x + whole.width); }
   assert.equal(await keys.locator("span").evaluateAll((l) => l.every((e) => e.scrollWidth <= e.clientWidth + 1)), true, "the names fit");

@@ -898,7 +898,24 @@
     var go = btn("", "start", "primary go", startBoard), ai = aiState === "ready";
     go.appendChild(el("b", "", T.seatsGo));
     go.appendChild(el("span", "", ai ? fmt(T.goWith, { n: T["board" + boardSel], l: T.levels[LEVEL], t: T.costs[LEVEL][boardSel] }) : T.setupNote));
+    var c = ai ? costAhead(atTable(), T.costs[LEVEL][boardSel] * (LANG === "en" ? 1000 : 10000), 0.05) : "";
+    if (c) go.appendChild(el("span", "", c));
     box.appendChild(go);
+  }
+  /* what it costs, in money: before a game from the runtime's prices for the lines at the table and what a game takes
+     (tools/werewolf-cost.mjs; half of what is read counted as cached: real games had 47% and 52%), rounded up; after it from
+     the runtime's own count. Nothing is said where the price is not known (decisions.md section 152) */
+  function ofWhom(of) { return LANG === "en" ? " " + (of ? of + "'s " : "list ") : of ? " " + of + " " : ""; }
+  function costAhead(at, tokens, written) {
+    var out = tokens * written, c = LoAgents.estimate(at, { "in": tokens - out, cached: (tokens - out) / 2, out: out }), m = LoAgents.money(c, T.cash, true);
+    return !c ? "" : m ? fmt(c.peak ? T.byPeak : T.byPrice, { of: ofWhom(c.of), m: m }) : T.byFree;
+  }
+  function tokenWords(n) { return n < 10000 ? String(n) : LANG === "en" ? Math.round(n / 1000) + "k" : (n / 10000).toFixed(1).replace(".0", "") + " 万"; }
+  function usedWords(line, u) {
+    var m = LoAgents.money(u.cost, T.cash), all = u["in"] || 0;
+    return fmt(line, { calls: u.calls, tok: tokenWords(all + (u.out || 0)),
+      hit: u.cached > 0 && all ? fmt(T.usedHit, { p: Math.round(u.cached * 100 / all) }) : "",
+      cost: !u.cost || !u.calls ? "" : m ? fmt(T.usedPrice, { of: ofWhom(u.cost.of), m: m }) : T.usedFree });
   }
   function startBoard() {
     SEATS = boardSel;
@@ -939,7 +956,7 @@
   /* the foot of the table: the AI's level all game long, and what the game used once it is over */
   var usage = null;
   function footLine() {
-    $("used").textContent = !G || RP ? "" : (aiState === "ready" && !asking ? fmt(T.levelNow, { l: T.levels[G.level || 0] }) : "") + (usage && G.w.winner ? " " + fmt(T.used, { calls: usage.calls, tok: (usage["in"] || 0) + (usage.out || 0) }) : "");
+    $("used").textContent = !G || RP ? "" : (aiState === "ready" && !asking ? fmt(T.levelNow, { l: T.levels[G.level || 0] }) : "") + (usage && G.w.winner ? " " + usedWords(T.used, usage) : "");
   }
   function refresh() {
     LoAgents.status().then(function (s) {

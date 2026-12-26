@@ -367,6 +367,11 @@ function lopdaPadShim(opts) {
     return { w: p.w, h: p.h, px: Uint8Array.from(p.px) };
   };
   var aiSees = function (v) { return v === "yes" || v === "no" ? v : "maybe"; };
+  var aiPrice = function (p) {
+    if (!p || typeof p !== "object") return null;
+    var row = function (r) { return Object.freeze({ cached: +(r && r.cached) || 0, "in": +(r && r["in"]) || 0, out: +(r && r.out) || 0 }); };
+    return Object.freeze({ of: String(p.of || ""), at: String(p.at || ""), peak: p.peak === true, CNY: row(p.CNY), USD: row(p.USD) });
+  };
   var aiError = function (what, d) {
     var code = AI_CODES.indexOf(d.error) >= 0 ? d.error : "offline";
     var e = new Error("PAD.ai." + what + ": " + code); e.code = code;
@@ -387,13 +392,15 @@ function lopdaPadShim(opts) {
     /* -> Promise<{state: "ready"|"off"|"nokey"|"over"|"busy", left: {day, month}, pictures: "yes"|"no"|"maybe"}>: pictures,
        can the line the runtime picks read them? */
     status: function () { return aiAsk("status", {}); },
-    /* -> Promise<[{id, name, model, def, pictures}]>: the player's lines that are on (names and models, never a key), the one
-       PAD.ai uses by itself first (def: true). Pass an id as chat({line}) to send a call down that line. */
+    /* -> Promise<[{id, name, model, def, pictures, price}]>: the player's lines that are on (names and models, never a key), the one
+       PAD.ai uses by itself first (def: true). Pass an id as chat({line}) to send a call down that line. price (runtime
+       1.22.21, undefined before): null when the runtime does not know what the model costs, else {of, at, peak, CNY, USD},
+       CNY and USD each {cached, in, out} for a million tokens now; all 0 and of "" for a model on the player's own computer. */
     lines: function () {
       return aiAsk("lines", {}).then(function (v) {
         return (Array.isArray(v) ? v : []).filter(function (e) {
           return e && typeof e.id === "string" && typeof e.name === "string" && typeof e.model === "string";
-        }).map(function (e) { return Object.freeze({ id: e.id, name: e.name, model: e.model, def: e.def === true, pictures: aiSees(e.pictures) }); });
+        }).map(function (e) { return Object.freeze({ id: e.id, name: e.name, model: e.model, def: e.def === true, pictures: aiSees(e.pictures), price: aiPrice(e.price) }); });
       });
     },
     /* o: {messages: [{role, content, pictures?}], max, json, temperature, game, who, line, quick, onText(piece, all), onRetry({n, of, why})}
@@ -424,7 +431,9 @@ function lopdaPadShim(opts) {
       p.stop = function () { post({ op: "ai", kind: "stop", target: id }); };
       return p;
     },
-    /* -> Promise<{calls, in, out}>: one game's total, or today's without a game */
+    /* -> Promise<{calls, in, out, cached?, est?, cost?}>: one game's total, or today's without a game. Since runtime 1.22.21 a
+       game also has cached (the part of in that the provider read from its cache), est (how many calls the provider sent no
+       counts for) and, while the price of every call was known, cost: {CNY, USD, of} */
     usage: function (game) { return aiAsk("usage", { game: typeof game === "string" ? game : "" }); },
     /* the game is over: its total is closed in the player's usage page */
     endGame: function (game) { if (typeof game === "string") post({ op: "ai", kind: "end", game: game }); },
