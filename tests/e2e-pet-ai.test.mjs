@@ -239,6 +239,8 @@ test("pet menu & memory: four START rows by keys, teach a phrase, see it on 状�
   assert.equal(save.taught.length, 1);
   assert.equal(save.taught[0].text, "今天看见小猫在晒太阳");
   assert.ok(save.notes.some((n) => n.kind === "taught"));
+  await key(p, "b");    /* say -> START menu on say */
+  assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), "say");
   await key(p, "b");
   assert.ok(await p.isHidden("#pet-panel"));
 
@@ -252,9 +254,14 @@ test("pet menu & memory: four START rows by keys, teach a phrase, see it on 状�
   assert.match(await p.locator("#pet-panel").innerText(), /还没听你说悄悄话/);
   await fourTones(p);
 
+  await key(p, "b");   /* from look back to START menu, cursor still on 状态 */
+  assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), "look");
+
   for (const sub of ["book", "box", "say"]) {
-    await key(p, "b");
-    await key(p, "start");
+    if (await p.locator('#pet-panel .pet-menu[data-sub="' + sub + '"]').count() === 0) {
+      if (!(await p.locator("#pet-panel").isHidden())) await key(p, "b");
+      await key(p, "start");
+    }
     await p.locator(`#pet-panel .pet-menu[data-sub="${sub}"]`).click();
     await p.waitForTimeout(80);
     await p.setViewportSize({ width: 375, height: 587 });
@@ -262,7 +269,10 @@ test("pet menu & memory: four START rows by keys, teach a phrase, see it on 状�
     await noScroll(p, `${sub} at 331x359`);
     await p.setViewportSize({ width: 390, height: 844 });
   }
-  await key(p, "b");
+  await key(p, "b");   /* say -> START menu on say row */
+  assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), "say");
+  await key(p, "b");   /* START menu -> room */
+  assert.ok(await p.isHidden("#pet-panel"));
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
@@ -298,7 +308,9 @@ test("pet 小本本: entries open, a gift note jumps to its souvenir card and B 
   await key(p, "b");
   assert.equal(await p.locator(".pet-bookrow").count(), 2, "B again returns to the list");
   await key(p, "b");
-  assert.ok(await p.isHidden("#pet-panel"));
+  assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), "book", "B from notebook list returns to START menu on 小本本");
+  await key(p, "b");
+  assert.ok(await p.isHidden("#pet-panel"), "B from START menu returns to the room");
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
@@ -502,5 +514,39 @@ test("pet 主屏抱包裹图标: unseen gift shows parcel icon unless a need spe
   await goHome(p);
   await p.waitForTimeout(250);
   assert.deepEqual(await iconRows(), await expected("face"), "box opened clears the parcel icon");
+  assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
+});
+
+test("pet menu hierarchy: B from each START subpage returns to START with cursor on that row", { skip, timeout: 90000 }, async (t) => {
+  const { p, errors } = await openPage(t);
+  await boot(p, new Date(2026, 11, 25, 10, 0).getTime());
+  await openPet(p);
+  await p.evaluate(() => LOPDA_DEBUG.pet.hatch());
+  await p.waitForTimeout(200);
+
+  const rows = ["book", "look", "box", "say"];
+  for (let i = 0; i < rows.length; i++) {
+    await key(p, "start");
+    for (let d = 0; d < i; d++) await key(p, "down");
+    assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), rows[i]);
+    await key(p, "a");
+    if (rows[i] === "box") {
+      /* seed a gift is not needed for grid; grid B goes straight back to menu on 纪念品箱 */
+      assert.ok(await p.locator("#pet-panel .pet-souv-grid, #pet-panel .pet-pempty").count() >= 1);
+    }
+    if (rows[i] === "say") {
+      await p.locator("#pet-say-input").fill("测试一句话");
+    }
+    await key(p, "b");
+    assert.equal(await p.locator("#pet-panel .pet-menu").count(), 4, `${rows[i]} B lands on START menu`);
+    assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), rows[i], `cursor stays on ${rows[i]}`);
+    await key(p, "b");
+    assert.ok(await p.isHidden("#pet-panel"), `second B from menu returns to room for ${rows[i]}`);
+  }
+  /* food icon from room is a one-level panel: B still returns straight to the room */
+  await p.locator(".pet-ikey").nth(0).click();
+  await p.waitForSelector("#pet-panel:not([hidden])");
+  await key(p, "b");
+  assert.ok(await p.isHidden("#pet-panel"), "food panel from room icon closes directly to room");
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });

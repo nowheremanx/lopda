@@ -5259,7 +5259,12 @@ test("pet: hatch, meal, wash, look, the light at night, travel and the postcard;
   await key("a");                      /* arms the runtime confirmation */
   buttons = await confirmKeys();
   assert.ok(buttons.length >= 2 && buttons.every((h) => h >= 44), "confirm / cancel are 44 px: " + buttons);
-  await key("b");
+  await key("b");                        /* first B cancels the armed restart confirm and stays on 状态 */
+  assert.equal(await p.locator("#pet-confirm .btn").count(), 0, "restart confirm is cancelled, not executed");
+  assert.ok(await p.isVisible("#pet-panel .pet-pname"));
+  await key("b");                        /* second B returns to START menu */
+  assert.ok(await p.isVisible("#pet-panel .pet-menu"));
+  await key("b");                        /* third B closes the menu back to the room */
   assert.ok(await p.isHidden("#pet-panel"));
 
 
@@ -5472,6 +5477,8 @@ test("pet: the props - a date pick shows its flag and opens nothing, a word pick
   await key("a");
   assert.match(await p.locator("#pet-panel").innerText(), /年龄/, "A opens 状态, not a calendar");
   assert.ok(await p.isHidden("#v-cal"), "the date pick opens no calendar");
+  await key("b");
+  assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), "look");
   await key("b");
   assert.ok(await p.isHidden("#pet-panel"));
 
@@ -6114,6 +6121,8 @@ test("pet: START opens the four-row menu, B closes it, and d-pad reaches 状态 
   await key("down", "a");
   assert.match(await p.locator("#pet-panel").innerText(), /年龄/);
   await key("b");
+  assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), "look");
+  await key("b");
   assert.ok(await p.isHidden("#pet-panel"));
 
   /* two downs from 小本本 lands on 纪念品箱, A opens it */
@@ -6121,6 +6130,8 @@ test("pet: START opens the four-row menu, B closes it, and d-pad reaches 状态 
   await p.waitForSelector("#pet-panel:not([hidden])");
   await key("start", "down", "down", "a");
   assert.match(await p.locator("#pet-panel").innerText(), /纪念品/);
+  await key("b");
+  assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), "box");
   await key("b");
   assert.ok(await p.isHidden("#pet-panel"));
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
@@ -6167,6 +6178,8 @@ test("pet: travel - the START menu keeps four rows, nothing is sent away, and th
   assert.match(await p.locator("#pet-panel").innerText(), /年龄/);
   assert.ok(await p.isHidden("#v-cal") && await p.isHidden("#v-reader") && await p.isHidden("#v-dark"), "no program opens from the menu");
   await key("b");
+  assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), "look");
+  await key("b");
   assert.ok(await p.isHidden("#pet-panel"));
 
   /* 80 hours away: the room is empty, no pick is made, and the marks are not drawn */
@@ -6182,6 +6195,8 @@ test("pet: travel - the START menu keeps four rows, nothing is sent away, and th
   await key("down", "a");
   assert.equal(await p.evaluate(() => LOPDA_DEBUG.pet.save().travel), true, "no row brings it home");
   assert.match(await p.locator("#pet-panel").innerText(), /年龄/, "A opens 状态 instead");
+  await key("b");
+  assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), "look");
   await key("b");
   assert.ok(await p.isHidden("#pet-panel"));
 
@@ -6774,8 +6789,7 @@ test("pet: the egg hatches in ~8 s, the naming panel fixes the name, and 状态 
   assert.equal(await p.locator("#pet-panel .pet-pname").innerText(), "豆 豆");
   assert.equal(await p.locator("#pet-panel input, #pet-panel textarea").count(), 0, "the status page cannot rename");
   await key("b");
-  await p.locator("#pet-keys .sk-start").click();
-  await p.waitForSelector("#pet-panel:not([hidden])");
+  assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), "look", "B from 状态 returns to START on 状态");
   assert.deepEqual(await p.$$eval("#pet-panel .pet-menu", (l) => l.map((x) => x.innerText.trim())), ["小本本", "状态", "纪念品箱", "跟它说一句"]);
   await key("b");
 
@@ -7267,9 +7281,8 @@ test("pet: an old save's marks load, A puts a souvenir on a shelf at once, and a
   /* 重新开始 keeps souvenirs and shelf spots */
   await p.evaluate(() => LOPDA_DEBUG.pet.souvShelf("s1"));
   await p.waitForTimeout(150);
-  await key("b"); await key("b");
-  await p.locator("#pet-keys .sk-start").click();
-  await p.waitForSelector("#pet-panel:not([hidden])");
+  await key("b"); await key("b");          /* card -> grid -> START menu on 纪念品箱 */
+  assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), "box");
   await p.locator('#pet-panel .pet-menu[data-sub="look"]').click();
   assert.match(await p.locator("#pet-panel").innerText(), /年龄/);
   await p.evaluate(() => LOPDA_DEBUG.setButton("a", true));
@@ -7449,7 +7462,9 @@ test("pet: the keepsake box is a newest-first month grid with page turns, and fi
   await key("b");
   assert.equal(await p.locator(".pet-tile").count(), 5, "B goes back to the September page");
   await key("b");
-  assert.ok(await p.isHidden("#pet-panel"), "B from the grid closes the box");
+  assert.equal(await p.locator('#pet-panel .pet-menu.on').getAttribute("data-sub"), "box", "B from the grid returns to START on 纪念品箱");
+  await key("b");
+  assert.ok(await p.isHidden("#pet-panel"), "B from the menu closes the panel");
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 

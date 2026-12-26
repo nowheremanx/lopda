@@ -2170,8 +2170,21 @@ function back(){
     P.boxItem=null; P.boxAsk=null; P.shelfMsg=""; P.panelKey=""; beep("tap"); renderKeys(); render(); return;
   }
   if(P.sub==="book" && P.bookId){ P.bookId=null; P.panelKey=""; beep("tap"); renderKeys(); render(); return; }
+  if(P.sub==="look" && P.confirmStage){
+    P.confirmStage=0; P.panelKey=""; beep("tap"); renderKeys(); render(); return;
+  }
+  if(P.sub==="book" || P.sub==="look" || P.sub==="box" || P.sub==="say"){
+    /* pages of START's four-row menu are one level down: B returns to that menu with the cursor on its own row */
+    var backId=P.sub, menuIdx=0, mi=menuItems();
+    for(var m=0;m<mi.length;m++) if(mi[m].id===backId){ menuIdx=m; break; }
+    if(backId==="say"){ var inp=$("pet-say-input"); if(inp && inp.blur) inp.blur(); P.sayValue=""; P.sayMsg=""; }
+    P.menuSel=menuIdx;
+    P.sub="menu"; P.confirmStage=0; P.boxAsk=null; P.boxBack=null; P.boxFromRoom=false; P.bookId=null;
+    P.panelKey="";
+    beep("tap"); renderKeys(); render();
+    return;
+  }
   if(P.sub){
-    if(P.sub==="say"){ var inp=$("pet-say-input"); if(inp && inp.blur) inp.blur(); P.sayValue=""; P.sayMsg=""; }
     P.sub=null; P.confirmStage=0; P.boxAsk=null; P.boxBack=null; P.boxFromRoom=false; P.bookId=null;
     P.wordWord=""; P.wordMeaning=null; P.wordBusy=false;
     beep("tap"); renderKeys(); render();
