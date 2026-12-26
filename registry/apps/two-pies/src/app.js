@@ -1,4 +1,5 @@
-/* Two Pies: the screens. One #stage with a page at a time: setup (pick, split), home, week, list, edit, words, help.
+/* Two Pies: the screens. One #stage with a page at a time: setup (pick, split), home (one week, this one or an
+   older one), list (the same week day by day), edit, words, help.
    Every tap that changes something saves at once, so leaving loses nothing (quickExit), but for words half typed. */
 (function () {
   "use strict";
@@ -30,8 +31,8 @@
     PAD.save(KEY, S);
   }
   function now() { return M.today(); }
-  function md(d) { return d.slice(5).replace("-", "/").replace(/^0/, ""); }
-  function dayName(n) { var t = now(); return n === t ? W.today : n === t - 1 ? W.yday : n === t - 2 ? W.bday : W.days[M.dow(n)]; }
+  function md(d) { return d.slice(5).replace("-", "/").replace(/^0/, "").replace("/0", "/"); }
+  function dayName(n) { var t = now(); return n === t ? W.today : (n === t - 1 ? W.yday : n === t - 2 ? W.bday : "") || W.days[M.dow(n)]; }
 
   /* ---- pages ---- */
   /* show(name, parts, back): one page. back: where B and the runtime's back key go; none on the home and the first setup */
@@ -130,7 +131,7 @@
     }));
     show("split", [head(W.splitTitle, "2 / 2"), el("main", "", [cv, rows, T(W.splitHow, { tone: 1, max: dots() - 10, mid: true })]),
       foot([key(W.splitDone, function () {
-        M.setPlan(S, now(), draft); draft = null; save(); sfx("coin"); home();
+        M.setPlan(S, now(), draft); draft = null; save(); sfx("coin"); thisWeek();
       }, "big")])], first ? function () { pick(first); } : home, function () { pick(first); });
     draw();
   }
@@ -141,32 +142,58 @@
   function rowsOf(r, tap) {
     var pct = M.percents(r.real), top = Math.max(0.6, Math.max.apply(null, r.real.concat(r.want))), nm = 24;
     r.ids.forEach(function (id) { nm = Math.max(nm, Math.min(50, X.width(area(id)))); });
-    return el("div", "rows" + (tap ? "" : " still"), r.ids.map(function (id, i) {
-      var name = el("span", "nm", [T(area(id))]), kids = [X.swatch(i), name, X.bar(Math.max(30, dots() - nm - (tap ? 72 : 60)), r.real[i], r.want[i], top),
+    return el("div", "rows", r.ids.map(function (id, i) {
+      var name = el("span", "nm", [T(area(id))]), kids = [X.swatch(i), name, X.bar(Math.max(30, dots() - nm - 72), r.real[i], r.want[i], top),
         el("span", "pc", [T(r.n ? pct[i] + "%" : "-")])];
       name.style.width = nm * X.K + "px";
-      return tap ? key(kids, function () { sfx("tap"); tap(id); }, "row", area(id) + " " + pct[i] + "%") : el("div", "row", kids);
+      return key(kids, function () { sfx("tap"); tap(id); }, "row", area(id) + " " + pct[i] + "%");
     }));
   }
   function sayLine(r) {
     var s = M.say(r);
     return s.k === "none" ? W.none : s.k === "few" ? W.few(s.n) : s.k === "even" ? W.even : W.lean(area(s.over), area(s.under), s.much);
   }
-  function pies(r, l1, l2, small) {
+  /* the left pie is the wish, and a key to change it while its week is this one; the right one is what the week got */
+  function pies(r, l2, small, tap) {
     var a = el("canvas", "pie"), b = el("canvas", "pie"), n = X.K,
-      box = el("div", "pies", [el("div", "", [T(l1), a]), el("div", "", [T(l2), b])]);
+      left = tap ? key([el("span", "lab", [T(W.want), T(W.change, { tone: 1 })]), a], tap, "wish", W.want + ", " + W.change) : el("div", "", [T(W.want), a]),
+      box = el("div", "pies", [left, el("div", "", [T(l2), b])]);
     a.setAttribute("aria-hidden", "true"); b.setAttribute("aria-hidden", "true");
     box.fit = function (room) {
-      var rad = Math.max(18, Math.min(small || 60, Math.floor((dots() - 18) / 4) - 1, Math.floor((room / n - 17) / 2) - 1));
+      var rad = Math.max(16, Math.min(small || 60, Math.floor((dots() - 30) / 4) - 1, Math.floor((room / n - 24) / 2) - 1));
       box.r = rad;
       X.pie(a, r.want, rad); X.pie(b, r.real, rad);
     };
     box.draw = function (v) { X.pie(b, v, box.r); };
     return box;
   }
+  /* the one time in the app: a week, Monday to Sunday. at: the Monday of the week on the screen, null for this week */
+  var at = null;
+  function week0() { return M.monday(now()); }
+  function mon() { return at === null ? week0() : at; }
+  function go(m) { at = m >= week0() ? null : m; }
+  /* "12/21-27"; over the end of a month "12/28-1/3", or "12/28-3" where the title leaves no room for it */
+  function span(m, t) {
+    var a = md(M.str(m)), b = md(M.str(m + 6)), s = a + "-" + b.split("/")[1];
+    return parseInt(a, 10) !== parseInt(b, 10) && X.width(t + a + "-" + b) <= dots() - 62 ? a + "-" + b : s;
+  }
+  function weekHead(then) {
+    var m = mon(), ago = Math.round((week0() - m) / 7), first = m <= M.oldest(S, now()), t = ago > 1 ? "" : ago ? W.week1 : W.week0;
+    function by(d) { return function () { if (d < 0 ? first : !ago) { sfx("err"); return; } sfx("move"); go(m + d); then(); }; }
+    var h = el("header", "wk", [key([T("←")], by(-7), "sq" + (first ? " off" : ""), W.prev),
+      el("span", "wt", [t ? T(t) : null, T(span(m, t), { tone: ago < 2 ? 1 : 0 })]),
+      key([T("→")], by(7), "sq" + (ago ? "" : " off"), W.nxt)]);
+    return h;
+  }
+  function thisWeek() { at = null; home(); }
   function home() {
-    var r = M.recent(S, now()), box = pies(r, W.want, W.lately), rows = rowsOf(r, sheet), main = el("main", "", [box, el("div", "say", [T(sayLine(r), { max: dots() - 8, mid: true })]), rows]);
-    show("home", [main, foot([key(W.thisWeek, function () { sfx("tap"); weekPage(M.monday(now())); }), key(W.list, function () { sfx("tap"); list(); })])], null);
+    var m = mon(), old = at !== null, r = M.week(S, m), rows = rowsOf(r, sheet),
+      box = pies(r, old ? W.gotThen : W.got, old ? 26 : 0, old ? null : function () { sfx("tap"); wish(); });
+    var main = el("main", "", old ? [tipOf(m), box, rows] : [box, el("div", "say", [T(lineOf(r, m), { max: dots() - 8, mid: true })]), rows]);
+    show("home", [weekHead(home), main, foot([key(W.noteKey, function () { sfx("tap"); sheet(null); }), key(W.list, function () { sfx("tap"); list(); })])], old ? thisWeek : null);
+    stage.classList.toggle("old", old);
+    if (typeof PAD.menu === "function") PAD.menu([{ id: "plan", text: W.planKey }]);
+    if (old) { box.fit(400); shown = null; return; }
     /* the pies take what the rows leave */
     box.fit(1);
     var room = main.clientHeight - (kidsHeight(main) - box.offsetHeight) - 4;
@@ -175,7 +202,23 @@
     var h = Math.min(58, (stage.clientHeight < 520 ? 44 : 46) + 2 * Math.floor((room - box.offsetHeight - 24) / 2 / r.ids.length));
     for (var i = 0; i < rows.children.length; i++) rows.children[i].style.height = h + "px";
     ease(box, r.real);
-    if (typeof PAD.menu === "function") PAD.menu([{ id: "plan", text: W.planKey }]);
+  }
+  /* a new week starts with an empty pie: until its first note the line says who came up short in the last one */
+  function lineOf(r, m) {
+    var h = r.n ? null : M.hint(S, m - 7);
+    return h && (h.k === "out" || h.k === "short") && r.ids.indexOf(h.area) >= 0 ? W.carry(area(h.area)) : sayLine(r);
+  }
+  /* what is said of a week that is over */
+  function tipOf(m) {
+    var h = M.hint(S, m), tip, act = null, w = dots() - 24;
+    if (h.k === "few") tip = [W.fewWeek];
+    else if (h.k === "plan") { tip = [W.hPlan(area(h.area), h.over)]; act = key(W.hPlanKey, function () { sfx("tap"); wish(); }); }
+    else if (h.k === "out" || h.k === "short") {
+      tip = [h.k === "out" ? W.hOut(area(h.area), h.weeks) : W.hShort(area(h.area))];
+      /* what to do about it is only said while it can still be done */
+      if (m === week0() - 7) tip.push(h.day >= 0 ? W.hDay(area(h.area), W.days[h.day]) : W.hAny(area(h.area)));
+    } else tip = [h.k === "rising" ? W.hRise(area(h.area)) : W.hEven];
+    return el("div", "tip", tip.map(function (s) { return T(s, { max: w, inv: true }); }).concat([act]));
   }
   function kidsHeight(m) { var h = 0; for (var i = 0; i < m.children.length; i++) { var c = m.children[i], st = getComputedStyle(c); h += c.offsetHeight + parseFloat(st.marginTop) + parseFloat(st.marginBottom); } var s = getComputedStyle(m); return h + parseFloat(s.paddingTop) + parseFloat(s.paddingBottom); }
   function ease(box, to) {
@@ -184,7 +227,7 @@
     if (!from || from.join() === to.join() || document.hidden) return;
     box.draw(from);
     (function step(t) {
-      if (me !== anim || page !== "home") return;
+      if (me !== anim || page !== "home" || at !== null) return;
       if (!t0) t0 = t || 0;
       var k = Math.min(1, ((t || 0) - t0) / 450), e = 1 - Math.pow(1 - k, 3);
       box.draw(to.map(function (x, i) { return from[i] + (x - from[i]) * e; }));
@@ -192,7 +235,7 @@
     })(0);
   }
 
-  /* ---- noting: an area, then a size. The day is today unless one of the two days before is tapped ---- */
+  /* ---- noting: an area, then a size. The day is today, or the one tapped in the strip under the sizes ---- */
   function overlay(kids, close) {
     var o = el("div", "over", [el("div", "sheet", kids)]);
     o.addEventListener("click", function (e) { if (e.target === o) { sfx("tap"); close(); } });
@@ -201,20 +244,39 @@
     if (kb) keyFocus(true);
     return o;
   }
-  function sheet(id) {
-    hideToast();
-    var back = 0, o, days;
-    function close() { stage.removeChild(o); onB = null; listenBack(null); if (kb) keyFocus(true); }
-    days = [W.today, W.shortDays ? W.days[M.dow(now() - 1)] : W.yday, W.shortDays ? W.days[M.dow(now() - 2)] : W.bday].map(function (t, i) {
-      return key(t, function () { sfx("move"); back = i; days.forEach(function (b, j) { setOn(b, j === i); }); }, i ? "" : "on");
+  /* seven keys, one a day; fn(day) */
+  function strip(n, fn) {
+    var t = now(), ds = M.strip(n, t, at !== null), bs = ds.map(function (d) {
+      return key(W.dow[M.dow(d)], function () {
+        if (d > t) { sfx("err"); return; }
+        sfx("move"); bs.forEach(function (b, i) { setOn(b, ds[i] === d); }); fn(d);
+      }, d === n ? "on" : d > t ? "off" : "", dayName(d) + " " + md(M.str(d)));
     });
-    o = overlay([el("div", "shead", [T(W.ask(area(id)), { max: dots() - 40 }), key("×", function () { sfx("tap"); close(); }, "x", W.back)]),
+    return el("div", "seg week", bs);
+  }
+  function dayOf(d) { return dayName(d) + " " + md(M.str(d)); }
+  /* id: the area, null to ask for it first; day: a day of the list, else today, or the last day of an older week */
+  function sheet(id, day) {
+    hideToast();
+    var t = now(), d = day === undefined ? Math.min(t, mon() + 6) : day, o, after = page === "list" ? list : home, title = el("span", "", []);
+    function close() { stage.removeChild(o); onB = after === list ? home : at === null ? null : thisWeek; listenBack(onB); if (kb) keyFocus(true); }
+    function x() { return key("×", function () { sfx("tap"); close(); }, "x", W.back); }
+    function tell() { title.textContent = ""; title.appendChild(T(id ? W.ask(area(id), dayOf(d)) : day === undefined ? W.which : W.which + " " + dayOf(d))); }
+    tell();
+    if (!id) {
+      o = overlay([el("div", "shead", [title, x()]), el("div", "which", M.ids(M.planAt(S, d)).map(function (a, i) {
+        return key([X.swatch(i), T(area(a))], function () { sfx("tap"); stage.removeChild(o); sheet(a, day); }, "", area(a));
+      }))], close);
+      return;
+    }
+    o = overlay([el("div", "shead", [title, x()]),
       sizes(0, function (s) {
         if (JSON.stringify(S).length > ROOM) { sfx("err"); close(); say(W.full, []); return; }
-        var was = M.recent(S, now()), n = M.add(S, now() - back, id, s), is;
-        save(); sfx("ok"); is = M.recent(S, now());
-        home(); noted(n, !was.few && M.apart(is) < M.apart(was) - 0.005);
-      }), el("div", "seg", days)], close);
+        var m = M.monday(d), was = M.week(S, m), n = M.add(S, d, id, s), is = M.week(S, m);
+        save(); sfx("ok");
+        go(m);                                          /* a note for another week shows where it went */
+        after(); noted(n, !was.few && M.apart(is) < M.apart(was) - 0.005, after);
+      }), strip(d, function (k) { d = k; tell(); })], close);
   }
   function setOn(b, on) { b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); X.invert(b, on || b === cur); }
   function sizes(cur, fn) {
@@ -242,9 +304,9 @@
     if (kb) keyFocus(true);
   }
   function hideToast() { clearTimeout(toastT); var t = toast; toast = null; if (t) t.off(); }
-  function noted(n, closer) {
-    say(W.noted(area(n.a), W.size[n.s], closer), [key(W.write, function () { sfx("tap"); words(n, home); }),
-      key(W.undo, function () { M.drop(S, n.i); save(); sfx("miss"); home(); })]);
+  function noted(n, closer, then) {
+    say(W.noted(area(n.a), W.size[n.s], closer), [key(W.write, function () { sfx("tap"); words(n, then); }),
+      key(W.undo, function () { M.drop(S, n.i); save(); sfx("miss"); then(); })]);
   }
   function field(max, v) {
     var i = el("input");
@@ -266,52 +328,19 @@
     typeIn(input);
   }
 
-  /* ---- a week ---- */
-  function weekPage(mon) {
-    var t = now(), cur = M.monday(t), first = M.firstWeek(S), r = M.week(S, mon), ago = Math.round((cur - mon) / 7),
-      over = mon < cur || M.dow(t) === 6, box = null, parts = [], h, tip = [], act = null, w = dots() - 24;
-    if (first === null) first = cur;
-    if (r.n && (!r.few || !over)) {
-      box = pies(r, W.want, ago > 1 ? W.weekN(ago) : ago ? W.week1 : W.week0, stage.clientHeight < 560 ? 24 : 31);
-      parts.push(box, rowsOf(r, null), el("div", "tick", [T(W.tick, { tone: 1 }), T(W.notedN(r.n), { tone: 1 })]));
-    }
-    if (!over) tip = [r.n ? W.open : W.noted0];
-    else {
-      h = M.hint(S, mon);
-      if (h.k === "few") {
-        parts.push(el("div", "fewnote", [T(W.fewWeek, { max: w, mid: true })].concat(S.notes.filter(function (n) { var d = M.num(n.d); return d >= mon && d < mon + 7; })
-          .sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : a.i - b.i; })
-          .map(function (n) { return el("div", "fr", [T(W.days[M.dow(M.num(n.d))], { tone: 1 }), T(area(n.a)), el("span", "end", [T(W.size[n.s])])]); }))));
-        tip = [W.fewCalm];
-      } else if (h.k === "plan") { tip = [W.hPlan(area(h.area), h.over)]; act = key(W.hPlanKey, function () { sfx("tap"); wish(); }); }
-      else if (h.k === "out" || h.k === "short") {
-        tip = [h.k === "out" ? W.hOut(area(h.area), h.weeks) : W.hShort(area(h.area))];
-        /* what to do about it is only said while it can still be done */
-        if (ago < 2) tip.push(h.day >= 0 ? W.hDay(area(h.area), W.days[h.day]) : W.hAny(area(h.area)));
-      } else tip = [h.k === "rising" ? W.hRise(area(h.area)) : W.hEven];
-    }
-    /* the line is what the page is for: on a small screen it comes first, where it is seen without scrolling */
-    parts[stage.clientHeight < 560 && box ? "unshift" : "push"](el("div", "tip", tip.map(function (s) { return T(s, { max: w, inv: true }); }).concat([act])));
-    show("week", [head(ago === 0 ? W.week0 : ago === 1 ? W.week1 : W.weekN(ago), md(M.str(mon)) + "-" + md(M.str(mon + 6))), el("main", "", parts),
-      foot([key(W.prev, function () { if (mon <= first) { sfx("err"); return; } sfx("move"); weekPage(mon - 7); }, mon <= first ? "off" : ""),
-        mon < cur ? key(W.nxt, function () { sfx("move"); weekPage(mon + 7); }) : key(W.back, function () { sfx("tap"); home(); })])], home);
-    if (box) box.fit(400);
-  }
-
-  /* ---- the notes ---- */
-  function list(limit, keep) {
-    var all = M.listed(S), max = limit || 60, main = el("main", ""), last = "", n;
-    if (!all.length) main.appendChild(el("div", "say", [T(W.listNone, { tone: 1 })]));
-    all.slice(0, max).forEach(function (x) {
-      if (x.d !== last) { last = x.d; n = M.num(x.d); main.appendChild(el("div", "day", [T(dayName(n) + " " + md(x.d) + (x.d.slice(0, 4) !== M.str(now()).slice(0, 4) ? " " + x.d.slice(0, 4) : ""), { tone: 1 })])); }
-      var pips = el("span", "pips");
-      for (var k = 0; k < M.WEIGHT[x.s]; k++) pips.appendChild(el("i", "f"));
-      main.appendChild(key([el("span", "nm", [T(area(x.a))]), pips, el("span", "wd", [x.w ? fitText(x.w, dots() - 100) : null]), el("span", "end", [T("→", { tone: 1 })])],
-        function () { sfx("tap"); edit(x, max); }, "note", area(x.a) + ", " + W.size[x.s] + (x.w ? ", " + x.w : "")));
-    });
-    if (all.length > max) main.appendChild(key(W.older, function () { sfx("tap"); var y = main.scrollTop; list(max + 60, y); }, "wide"));
-    show("list", [head(W.list, all.length ? W.notedN(all.length) : ""), main, foot([key(W.planKey, function () { sfx("tap"); wish(); }), key(W.back, function () { sfx("tap"); home(); })])], home);
-    if (keep) main.scrollTop = keep;
+  /* ---- the same week day by day: every day has a plus, noted or not ---- */
+  function list() {
+    var m = mon(), t = now(), main = el("main", "");
+    for (var d = Math.min(t, m + 6); d >= m; d--) (function (d) {
+      main.appendChild(el("div", "day", [T(dayName(d)), T(md(M.str(d)), { tone: 1 }), key("+", function () { sfx("tap"); sheet(null, d); }, "sq", W.addOn(dayOf(d)))]));
+      M.on(S, d).forEach(function (x) {
+        var pips = el("span", "pips");
+        for (var k = 0; k < M.WEIGHT[x.s]; k++) pips.appendChild(el("i", "f"));
+        main.appendChild(key([el("span", "nm", [T(area(x.a))]), pips, el("span", "wd", [x.w ? fitText(x.w, dots() - 100) : null]), el("span", "end", [T("→", { tone: 1 })])],
+          function () { sfx("tap"); edit(x); }, "note", area(x.a) + ", " + W.size[x.s] + (x.w ? ", " + x.w : "")));
+      });
+    })(d);
+    show("list", [weekHead(list), main, foot([key(W.back, function () { sfx("tap"); home(); })])], home);
   }
   /* one line of the player's words, cut with a "…" */
   function fitText(s, max) {
@@ -319,31 +348,25 @@
     while (s && X.width(s + "…") > max) s = s.slice(0, -1);
     return T(s + "…");
   }
-  function edit(n, limit) {
-    var t = now(), chips, dayT = el("span", "dt"), later;
-    function back() { list(limit); }
-    function touch() { save(); }
-    function day(d) {
-      var k = M.num(n.d) + d;
-      if (k > t || k < t - 400) { sfx("err"); return; }
-      n.d = M.str(k); touch(); sfx("move"); drawDay();
-    }
-    function drawDay() { dayT.textContent = ""; dayT.appendChild(T(dayName(M.num(n.d)) + " " + md(n.d))); later.classList.toggle("off", M.num(n.d) >= t); }
-    var at = M.ids(M.planAt(S, t));
-    if (at.indexOf(n.a) < 0) at = at.concat(n.a);
-    chips = at.map(function (id) {
-      return key(area(id), function () { n.a = id; touch(); sfx("move"); chips.forEach(function (b, i) { setOn(b, at[i] === id); }); }, id === n.a ? "on" : "");
+  function edit(n) {
+    var chips, title = el("span", "", []);
+    /* the list opens at the week the note is in now */
+    function back() { go(M.monday(M.num(n.d))); list(); }
+    function tell() { title.textContent = ""; title.appendChild(T(dayOf(M.num(n.d)), { tone: 1 })); }
+    var ids = M.ids(M.planAt(S, M.num(n.d)));
+    if (ids.indexOf(n.a) < 0) ids = ids.concat(n.a);
+    chips = ids.map(function (id) {
+      return key(area(id), function () { n.a = id; save(); sfx("move"); chips.forEach(function (b, i) { setOn(b, ids[i] === id); }); }, id === n.a ? "on" : "");
     });
-    later = key("+", function () { day(1); }, "sq", W.editDay + " +");
-    show("edit", [head(W.editTitle), el("main", "", [el("div", "grid", chips),
-      sizes(n.s, function (s, bs) { n.s = s; touch(); sfx("move"); bs.forEach(function (b, i) { setOn(b, i + 1 === s); }); }),
-      el("div", "drow", [T(W.editDay), key("-", function () { day(-1); }, "sq", W.editDay + " -"), dayT, later]),
-      key([n.w ? fitText(n.w, dots() - 20) : T(W.wordNone, { tone: 1 })], function () { sfx("tap"); words(n, function () { edit(n, limit); }); }, "wide", n.w || W.wordNone)]),
+    tell();
+    show("edit", [el("header", "", [T(W.editTitle), title]), el("main", "", [el("div", "grid", chips),
+      sizes(n.s, function (s, bs) { n.s = s; save(); sfx("move"); bs.forEach(function (b, i) { setOn(b, i + 1 === s); }); }),
+      strip(M.num(n.d), function (d) { n.d = M.str(d); save(); tell(); }),
+      key([n.w ? fitText(n.w, dots() - 20) : T(W.wordNone, { tone: 1 })], function () { sfx("tap"); words(n, function () { edit(n); }); }, "wide", n.w || W.wordNone)]),
       foot([key(W.del, function () {
-        M.drop(S, n.i); save(); sfx("miss"); list(limit);
-        say(W.dropped(area(n.a), W.size[n.s]), [key(W.undo, function () { S.notes.push(n); save(); sfx("ok"); list(limit); })]);
+        M.drop(S, n.i); save(); sfx("miss"); back();
+        say(W.dropped(area(n.a), W.size[n.s]), [key(W.undo, function () { S.notes.push(n); save(); sfx("ok"); back(); })]);
       }), key(W.done, function () { sfx("tap"); back(); }, "on")])], home, back);
-    drawDay();
   }
 
   function help() {
@@ -370,9 +393,9 @@
     if (!kb) return;
     var a = live(), w = null;
     if (!a.length) return;
-    a.forEach(function (b) { if (!w && b.classList.contains("on") && b.parentNode.className !== "seg") w = b; });
+    a.forEach(function (b) { if (!w && b.classList.contains("on") && b.parentNode.className.indexOf("seg") < 0) w = b; });
     if (toast && on) w = toast.keys[0] || w;
-    w = stage.querySelector(".over .size") || w;
+    w = stage.querySelector(".over .size") || stage.querySelector(".over .which .key") || w || stage.querySelector("main .key.row");
     point(w && page !== "pick" ? w : a[0]);
   }
   function walk(d) {
@@ -422,8 +445,7 @@
     if (typeof PAD.setSchema === "function") PAD.setSchema(1);
     if (!S.plans.length) { draft = M.PRESETS.slice(0, 5).map(function (id, i) { return [id, i ? 2 : 3]; }); pick(true); return; }
     var due = M.due(S, now());
-    if (due === null) { home(); return; }
-    S.seen = M.str(due); save();
-    weekPage(due);
+    if (due !== null) { S.seen = M.str(due); save(); at = due; }
+    home();
   }, function () { stop(W.loadBad); });
 })();

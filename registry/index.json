@@ -1637,11 +1637,11 @@
       ],
       "version": "0.1.0-beta",
       "released": "2026-12-26",
-      "description": "生活分成几块：一张饼是想要的，一张是最近的。点两下记一笔，每周看看谁没排上。",
+      "description": "生活分成几块：一张饼是想要的，一张是这一周的。点两下记一笔，每周看看谁没排上。",
       "i18n": {
         "zh": {
           "name": "两张饼",
-          "description": "生活分成几块：一张饼是想要的，一张是最近的。点两下记一笔，每周看看谁没排上。"
+          "description": "生活分成几块：一张饼是想要的，一张是这一周的。点两下记一笔，每周看看谁没排上。"
         },
         "en": {
           "name": "Two Pies",
@@ -1651,8 +1651,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/two-pies/index.html",
-      "sha256": "723054106fa00bf10edcee727a43ff23c33470db8cb51d2dc800daa2eabf9b1c",
-      "bytes": 163121
+      "sha256": "11dcca1aebb8694aa8ecee5a1e9afdd9a260a79af6f48aff9805a9a3c60ddb13",
+      "bytes": 164036
     },
     {
       "spec": "lopda/1",

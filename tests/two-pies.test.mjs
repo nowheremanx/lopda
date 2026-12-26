@@ -39,16 +39,23 @@ test("two-pies: a pie counts effort, not notes", () => {
   assert.equal(r.n, 5);
 });
 
-test("two-pies: lately, a note is worth half as much every seven days; a week does not fade", () => {
+test("two-pies: a week holds its own seven days and nothing else", () => {
   const s = book();
-  M.add(s, MON, "work", 2); M.add(s, MON + 7, "body", 2);
-  const r = M.recent(s, MON + 7);
-  assert.ok(Math.abs(r.sum[0] - 1) < 1e-9 && Math.abs(r.sum[1] - 2) < 1e-9);
-  /* the shares stay as they are while nothing is noted: time alone does not tip a pie */
-  const later = M.recent(s, MON + 20);
-  assert.ok(Math.abs(later.real[0] - r.real[0]) < 1e-9);
-  assert.equal(M.week(s, MON).sum[0], 2);
-  assert.equal(M.recent(s, MON + 7 + 57).n, 0, "after eight weeks it is gone");
+  M.add(s, MON - 1, "work", 3); M.add(s, MON, "body", 2); M.add(s, MON + 6, "body", 1); M.add(s, MON + 7, "family", 3);
+  assert.deepEqual(plain(M.week(s, MON).sum), [0, 3, 0, 0, 0]);
+  assert.deepEqual(plain(M.on(s, MON + 6).map((n) => n.a)), ["body"]);
+});
+
+test("two-pies: the days a note can be put on: the last seven, so Monday still has yesterday; an older week, that week", () => {
+  const now = MON + 7;                                                      /* a Monday */
+  assert.deepEqual(plain(M.strip(now, now)), [1, 2, 3, 4, 5, 6, 7].map((d) => MON + d));
+  assert.deepEqual(plain(M.strip(now - 6, now)), plain(M.strip(now, now)));
+  assert.deepEqual(plain(M.strip(now - 1, now, true)), [0, 1, 2, 3, 4, 5, 6].map((d) => MON + d), "seen from last week's page");
+  assert.deepEqual(plain(M.strip(now - 7, now)), [0, 1, 2, 3, 4, 5, 6].map((d) => MON + d));
+  const s = book();
+  assert.equal(M.oldest(s, now), now - 28, "four weeks back can be filled in, noted or not");
+  M.add(s, MON - 70 + 3, "work", 1);
+  assert.equal(M.oldest(s, now), MON - 70);
 });
 
 test("two-pies: percents are whole and add up to 100", () => {
@@ -59,13 +66,13 @@ test("two-pies: percents are whole and add up to 100", () => {
 
 test("two-pies: the sentence: nothing, too few, close, leaning", () => {
   const s = book();
-  assert.equal(M.say(M.recent(s, MON)).k, "none");
+  assert.equal(M.say(M.week(s, MON)).k, "none");
   M.add(s, MON, "work", 3);
-  assert.deepEqual(plain(M.say(M.recent(s, MON))), { k: "few", n: 1 });
+  assert.deepEqual(plain(M.say(M.week(s, MON))), { k: "few", n: 1 });
   put(s, MON, { work: [[2, 0]], body: [[3, 0]], family: [[3, 0]], friends: [[2, 0]], hobby: [[3, 0]] });
-  assert.equal(M.say(M.recent(s, MON)).k, "even");
+  assert.equal(M.say(M.week(s, MON)).k, "even");
   put(s, MON, { work: [[3, 0], [3, 0], [3, 0], [3, 0], [3, 0]] });
-  const l = M.say(M.recent(s, MON));
+  const l = M.say(M.week(s, MON));
   assert.equal(l.k, "lean"); assert.equal(l.over, "work"); assert.equal(l.much, true); assert.notEqual(l.under, "work");
 });
 
@@ -131,10 +138,10 @@ test("two-pies: last week's review comes once, and not for a week nobody used", 
   assert.equal(M.due(s, now + 7), null, "the week after was empty");
 });
 
-test("two-pies: notes: add, undo, and the order of the list", () => {
+test("two-pies: notes: add, undo, and the notes of a day", () => {
   const s = book();
   const a = M.add(s, MON, "work", 1), b = M.add(s, MON + 1, "body", 2), c = M.add(s, MON, "family", 3, "dinner");
-  assert.deepEqual(plain(M.listed(s).map((n) => n.i)), [b.i, c.i, a.i]);
+  assert.deepEqual(plain(M.on(s, MON).map((n) => n.i)), [a.i, c.i]);
   M.drop(s, b.i);
   assert.equal(M.find(s, b.i), null);
   assert.equal(s.notes.length, 2);
@@ -169,7 +176,7 @@ test("two-pies: src/font.js is what tools/lopix12-pack.mjs makes, with its licen
 test("two-pies: both languages have every line, in letters the packed font holds, and the short ones fit the smallest phone", () => {
   const ctx = load("font.js", "words.js", "px.js"), { TPWords: W, TPx: X } = ctx;
   assert.deepEqual(Object.keys(W.zh).filter((k) => !(k in W.en)), []);
-  assert.deepEqual(Object.keys(W.en).filter((k) => !(k in W.zh) && k !== "shortDays"), []);
+  assert.deepEqual(Object.keys(W.en).filter((k) => !(k in W.zh)), []);
   for (const lang of ["zh", "en"]) {
     const w = W[lang], areas = M.PRESETS.map((id) => w.area[id]), long = areas.reduce((a, b) => (X.width(b) > X.width(a) ? b : a));
     const own = lang === "zh" ? "一二三四" : long;
@@ -177,9 +184,12 @@ test("two-pies: both languages have every line, in letters the packed font holds
     assert.equal(areas.filter(Boolean).length, M.PRESETS.length);
     for (const a of areas) check(a, 50, "area");
     check(w.noted(own, w.size[3], false), 151, "noted");
-    check(w.ask(long), 125, "ask"); check(w.even, 157, "even"); check(w.none, 157, "none"); check(w.few(3), 157, "few");
+    for (const d of [w.today, w.yday, w.bday, ...w.days].filter(Boolean)) { check(w.ask(long, d + " 12/26"), 133, "ask"); check(w.which + " " + d + " 12/26", 133, "which"); }
+    for (const d of w.dow) check(d, 17, "dow");
+    check(w.want + w.change, 64, "the left pie's key"); check(w.week0 + "12/28-3", 103, "the head"); check(w.week1 + "12/28-3", 103, "the head");
+    check(w.carry(long), 157, "carry"); check(w.even, 157, "even"); check(w.none, 157, "none"); check(w.few(3), 157, "few");
     if (lang === "zh") check(w.lean("工作", "身体", true), 157, "lean"); else check(w.lean("Work", "Family", true), 157, "lean");
-    for (const k of ["thisWeek", "list", "back", "done", "write", "undo", "prev", "nxt", "planKey", "del", "cancel", "add"]) check(w[k], 70, k);
+    for (const k of ["noteKey", "list", "back", "done", "write", "undo", "del", "cancel", "add", "got", "gotThen"]) check(w[k], 70, k);
     for (const k of ["next", "splitDone", "own", "hPlanKey"]) check(w[k], 140, k);
     for (const s of [1, 2, 3]) check(w.size[s] + w.sizeHint[s], 165 - 8 - 12 - 27 - 14, "size " + s);
     const flat = (v) => (typeof v === "string" ? [v] : typeof v === "function" ? [v(own, w.days[5], true), v(own, 3, false)] : v && typeof v === "object" ? Object.values(v).flatMap(flat) : []);

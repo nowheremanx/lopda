@@ -49,14 +49,14 @@ function seed(over = {}) {
   return { v: 1, plans: [{ from: day(30), a: PLAN }], names: {}, notes, next: notes.length + 1, seen: day(9), ...over };
 }
 
-async function open(t, { lang = "zh", w = 346, h = 650, save = null } = {}) {
+async function open(t, { lang = "zh", w = 346, h = 650, save = null, now = NOW } = {}) {
   const context = await browser.newContext({ viewport: { width: 900, height: 900 }, hasTouch: true });
   t.after(() => context.close());
   await context.addInitScript(({ now, save }) => {
     const Real = Date;
     window.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(now); } static now() { return now; } };
     if (save && window.top === window) localStorage.setItem("lopda-dev:two-pies", JSON.stringify({ save }));
-  }, { now: NOW, save });
+  }, { now, save });
   const p = await context.newPage(), errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
@@ -131,7 +131,7 @@ test("two-pies: set up, then a note in two taps, words, undo", { skip, timeout: 
   assert.equal(await a.page(), "home");
   assert.equal((await a.save()).notes[0].w, "骑车 去河边");
   /* yesterday, then taken back */
-  await a.tap("工作"); await a.tap("昨天"); await a.tap("一大块");
+  await a.tap("工作"); assert.match(await a.text(), /工作，今天 12\/23/); await a.tap("昨天"); assert.match(await a.text(), /工作，昨天 12\/22/); await a.tap("一大块");
   assert.deepEqual((await a.save()).notes[1], { i: 2, d: "2026-12-22", a: "work", s: 3 });
   await a.tap("撤销");
   assert.equal((await a.save()).notes.length, 1);
@@ -155,29 +155,61 @@ test("two-pies: a name of one's own, and going back a step", { skip, timeout: 60
   await a.shot("own-name");
 });
 
-test("two-pies: last week's review opens once by itself, then the home", { skip, timeout: 60000 }, async (t) => {
+test("two-pies: last week opens once by itself; the head walks from week to week; the wish is the left pie", { skip, timeout: 60000 }, async (t) => {
   const a = await open(t, { save: seed({ seen: day(16) }) });
-  assert.equal(await a.page(), "week");
+  assert.equal(await a.page(), "home old");
   assert.match(await a.text(), /上一周/);
-  assert.match(await a.text(), /身体这周没排上。连着 2 周了，不急。/);
+  assert.match(await a.text(), /身体没排上。连着 2 周了，不急。/);
   assert.match(await a.text(), /身体多半记在周六/);
   await a.shot("review");
   assert.equal((await a.save()).seen, "2026-12-14");
   await a.p.click("#back"); await sleep(80);
-  assert.equal(await a.page(), "home", "the handheld's back key goes home");
-  await a.tap("这一周"); assert.match(await a.text(), /这周还没过完/);
-  await a.tap("← 前一周"); assert.match(await a.text(), /12\/14-12\/20/);
-  await a.tap("后一周"); assert.match(await a.text(), /12\/21-12\/27/);
-  /* open again: the home at once */
+  assert.equal(await a.page(), "home", "the handheld's back key goes to this week");
+  assert.match(await a.text(), /这一周 \| 12\/21-27/);
+  await a.tap("后一周"); assert.match(await a.text(), /这一周/, "there is no week after this one");
+  await a.tap("前一周"); assert.match(await a.text(), /12\/14-20/);
+  await a.tap("前一周"); assert.match(await a.text(), /12\/7-13/);
+  await a.tap("后一周"); await a.tap("后一周"); assert.equal(await a.page(), "home");
+  await a.tap("想要"); assert.equal(await a.page(), "pick", "the left pie is the key to the wish");
+  /* open again: this week at once */
   const again = await open(t, { save: await a.save() });
   assert.equal(await again.page(), "home");
 });
 
+test("two-pies: any day can be noted: from the week, from By day, in an older week; moving all to yesterday leaves today open", { skip, timeout: 60000 }, async (t) => {
+  const a = await open(t, { save: seed({ notes: [{ i: 1, d: day(0), a: "work", s: 2 }], next: 2 }) });
+  await a.tap("按天看"); assert.equal(await a.page(), "list");
+  await a.tap("工作, 一块"); await a.tap("昨天 12/22"); await a.tap("好了");
+  assert.deepEqual((await a.save()).notes, [{ i: 1, d: "2026-12-22", a: "work", s: 2 }]);
+  /* today is still there, empty, with its plus */
+  await a.tap("记一笔，今天 12/23"); assert.match(await a.text(), /记哪一块？ 今天 12\/23/);
+  await a.shot("which");
+  await a.tap("身体"); await a.tap("一小块");
+  assert.equal(await a.page(), "list");
+  assert.deepEqual((await a.save()).notes[1], { i: 2, d: "2026-12-23", a: "body", s: 1 });
+  await a.shot("by-day");
+  await a.tap("写一句"); await a.f.fill("input", "拉伸"); await a.p.keyboard.press("Enter"); await sleep(80);
+  assert.equal(await a.page(), "list"); assert.equal((await a.save()).notes[1].w, "拉伸");
+  /* the key for noting on the home asks which part first */
+  await a.tap("返回"); await a.tap("+ 记一笔"); await a.tap("家人"); await a.tap("一大块");
+  assert.equal((await a.save()).notes[2].d, "2026-12-23");
+  /* an older week: its own seven days */
+  await a.tap("前一周"); await a.tap("朋友"); await a.tap("周三 12/16"); await a.tap("一块");
+  assert.equal((await a.save()).notes[3].d, "2026-12-16");
+  assert.equal(await a.page(), "home old", "and it stays there");
+  await a.tap("后一周");
+  /* a day of last week from this one: the page follows the note */
+  await a.tap("朋友"); await a.tap("周六 12/19"); await a.tap("周日 12/20"); await a.tap("一块");
+  assert.equal(await a.page(), "home old"); assert.match(await a.text(), /记下了：朋友 一块/);
+  /* a day that has not come yet is not in the strip; in an older week every day is */
+  assert.equal((await a.save()).notes.length, 5);
+});
+
 test("two-pies: a note can be moved, resized, deleted and brought back; a new wish leaves old weeks alone", { skip, timeout: 60000 }, async (t) => {
   const a = await open(t, { save: seed() }), n = seed().notes.length;
-  await a.tap("记录");
+  await a.tap("按天看");
   await a.tap("家人, 一小块"); assert.equal(await a.page(), "edit");
-  await a.tap("爱好"); await a.tap("一大块"); await a.tap("哪天 -"); await a.tap("好了");
+  await a.tap("爱好"); await a.tap("一大块"); await a.tap("昨天 12/22"); await a.tap("好了");
   let last = (await a.save()).notes.at(-1);
   assert.deepEqual(last, { i: n, d: "2026-12-22", a: "hobby", s: 3 });
   await a.tap("爱好, 一大块"); await a.tap("删掉");
@@ -185,12 +217,29 @@ test("two-pies: a note can be moved, resized, deleted and brought back; a new wi
   assert.equal((await a.save()).notes.length, n - 1);
   await a.tap("撤销");
   assert.equal((await a.save()).notes.length, n);
-  await a.tap("想要的份"); await a.tap("爱好"); await a.tap("接着切"); await a.tap("切好了");
+  await a.tap("返回"); await a.tap("想要"); await a.tap("爱好"); await a.tap("接着切"); await a.tap("切好了");
   const s = await a.save();
   assert.equal(s.plans.length, 2);
   assert.equal(s.plans[1].a.length, 4);
-  await a.tap("这一周"); await a.tap("← 前一周");
+  assert.doesNotMatch(await a.text(), /爱好/);
+  await a.tap("前一周");
   assert.match(await a.text(), /爱好/, "last week still has the five areas of its time");
+});
+
+test("two-pies: a new week starts empty and says who came up short in the last", { skip, timeout: 60000 }, async (t) => {
+  const s = seed(); s.notes = s.notes.filter((n) => n.d < day(2)); s.seen = "2026-12-14";
+  const a = await open(t, { save: s });
+  assert.match(await a.text(), /新的一周。上周身体最少/);
+  await a.shot("new-week");
+});
+
+test("two-pies: a week over the end of a month has its days in the head, on the smallest screen too", { skip, timeout: 60000 }, async (t) => {
+  for (const [lang, want] of [["zh", /这一周 \| 12\/28-1\/3/], ["en", /This week \| 12\/28-3/]]) {
+    const a = await open(t, { lang, w: 331, h: 473, save: seed({ seen: "2026-12-21" }), now: NOW + 7 * DAY });
+    assert.match(await a.text(), want);
+    assert.equal(await a.f.evaluate(() => { const e = document.querySelector(".wt"); return e.scrollWidth <= e.clientWidth; }), true, "nothing cut");
+    await a.fits(lang);
+  }
 });
 
 test("two-pies: every step by keys alone, and B goes back", { skip, timeout: 60000 }, async (t) => {
@@ -199,17 +248,26 @@ test("two-pies: every step by keys alone, and B goes back", { skip, timeout: 600
   await a.key("ArrowDown"); assert.match(await a.focus(), /^工作/);
   await a.key("ArrowDown"); assert.match(await a.focus(), /^身体/);
   await a.key("x"); assert.match(await a.focus(), /^一小块/, "the sheet takes the keys");
-  await a.key("ArrowDown"); await a.key("ArrowDown"); await a.key("ArrowDown"); assert.equal(await a.focus(), "昨天", "the middle one of three, right under");
-  await a.key("ArrowLeft"); assert.equal(await a.focus(), "今天");
+  await a.key("ArrowDown"); await a.key("ArrowDown"); await a.key("ArrowDown"); assert.equal(await a.focus(), "周日 12/20", "the middle one of seven, right under");
+  await a.key("ArrowRight"); assert.equal(await a.focus(), "前天 12/21");
   await a.key("ArrowUp"); assert.match(await a.focus(), /^一大块/);
   await a.key("z"); assert.equal(await a.f.evaluate(() => !!document.querySelector(".over")), false, "B closes it");
   assert.equal((await a.save()).notes.length, n);
-  for (let i = 0; i < 8 && !/^这一周/.test(await a.focus()); i++) await a.key("ArrowDown");
-  assert.equal(await a.focus(), "这一周");
-  await a.key("ArrowRight"); assert.equal(await a.focus(), "记录");
+  for (let i = 0; i < 8 && !/记一笔/.test(await a.focus()); i++) await a.key("ArrowDown");
+  assert.equal(await a.focus(), "+ 记一笔");
+  await a.key("x"); assert.equal(await a.focus(), "工作", "which part: the first one");
+  await a.key("z");
+  for (let i = 0; i < 8 && !/记一笔/.test(await a.focus()); i++) await a.key("ArrowDown");
+  await a.key("ArrowRight"); assert.equal(await a.focus(), "按天看");
   await a.key("x"); assert.equal(await a.page(), "list");
   await a.shot("keys-list");
   await a.key("z"); assert.equal(await a.page(), "home");
+  /* up from the rows: the left pie, then the week's own keys */
+  for (let i = 0; i < 6 && await a.focus() !== "想要, 改"; i++) await a.key("ArrowUp");
+  assert.equal(await a.focus(), "想要, 改");
+  await a.key("ArrowUp"); assert.equal(await a.focus(), "前一周");
+  await a.key("x"); assert.equal(await a.page(), "home old");
+  await a.key("z"); assert.equal(await a.page(), "home", "B in an older week is back to this one");
   /* the cursor is the app's own: a controller's press is no reason for a browser to allow focus() */
   assert.equal(await a.f.evaluate(() => document.activeElement === document.body), true);
   /* the key under the cursor is ink with paper letters, all of it */
@@ -229,8 +287,8 @@ test("two-pies: a save that cannot be read or is newer is left alone", { skip, t
 });
 
 const L = {
-  zh: { next: "接着切", split: "切好了", week: "这一周", prev: "← 前一周", list: "记录", note: "家人, 一小块", body: "身体", size: "一块", back: "返回" },
-  en: { next: "Now cut", split: "Done", week: "This week", prev: "← Before", list: "Notes", note: "Family, sliver", body: "Body", size: "slice", back: "Back" }
+  zh: { next: "接着切", split: "切好了", prev: "前一周", now: "后一周", add: "+ 记一笔", list: "按天看", note: "家人, 一小块", body: "身体", size: "一块", undo: "撤销" },
+  en: { next: "Now cut", split: "Done", prev: "The week before", now: "The week after", add: "+ Note", list: "By day", note: "Family, sliver", body: "Body", size: "slice", undo: "Undo" }
 };
 for (const lang of ["zh", "en"]) for (const [w, h] of [[331, 359], [331, 473], [346, 650], [386, 738]])
   test(`two-pies (${lang} ${w}x${h}): every page fits`, { skip, timeout: 60000 }, async (t) => {
@@ -245,9 +303,9 @@ for (const lang of ["zh", "en"]) for (const [w, h] of [[331, 359], [331, 473], [
     if (h > 400) assert.equal(await a.f.evaluate(() => { const m = document.querySelector("main"); return m.scrollHeight - m.clientHeight <= 1; }), true, "the home fits without scrolling");
     await a.tap(k.body); await a.fits("sheet"); await a.shot(tag + "4sheet");
     await a.tap(k.size); await a.fits("noted"); await a.shot(tag + "5noted");
-    await a.tap(lang === "zh" ? "撤销" : "Undo");
-    await a.tap(k.week); await a.fits("this week"); await a.tap(k.prev); await a.fits("last week"); await a.shot(tag + "6week");
-    await a.p.click("#back"); await sleep(60);
+    await a.tap(k.undo);
+    await a.tap(k.add); await a.fits("which part"); await a.shot(tag + "9which"); await a.key("z");
+    await a.tap(k.prev); await a.fits("last week"); await a.shot(tag + "6week"); await a.tap(k.now);
     await a.tap(k.list); await a.fits("list"); await a.shot(tag + "7list");
     await a.tap(k.note); await a.fits("edit"); await a.shot(tag + "8edit");
     await a.p.click("#help"); await sleep(60); await a.fits("help"); assert.equal(await a.page(), "help");
