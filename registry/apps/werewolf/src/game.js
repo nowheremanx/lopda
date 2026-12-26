@@ -24,7 +24,7 @@
     sound();
     if (id !== "menu" && cover) { cover.destroy(); cover = null; }
     if (id === "menu") drawCover();
-    hold();
+    hold(); menuRows();
   }
   /* HOME wants a hold while a game is on the table, and after it until it is exported, for a finished game is not kept
      (the owner, 2026-12-24); the menu, its pages and a replay lose nothing */
@@ -485,8 +485,23 @@
       box.appendChild(s);
     });
   }
+  /* what is not pressed every round lies in the runtime's ⋯ menu (PAD.menu, runtime 1.22.20; the owner, 2026-12-26), and the
+     sound is its speaker key: the bar keeps the day and 暂停. An older runtime has no PAD.menu, and the bar its four keys. */
+  var MENU = typeof PAD.menu === "function", rowsNow = "";
+  function menuRows() {
+    if (!MENU) return;
+    var rows = [{ id: "sound", on: WWS.on() }];
+    if (G && !$("table").hidden) {
+      if (reveal()) rows.push({ id: "think", text: T.think, on: showThink });
+      rows.push({ id: "home", text: T.home });
+    }
+    var s = JSON.stringify(rows);
+    if (s !== rowsNow) { rowsNow = s; PAD.menu(rows); }
+  }
+  function setSound(on) { WWS.set(on); try { PAD.save("sound", { on: WWS.on() }); } catch (e) {} menuRows(); drawBar(); }
+  function setThink(on) { showThink = on; drawBar(); drawLog(); }
   function drawBar() {
-    hold();
+    hold(); menuRows();
     if (!G) return;
     var w = G.w;
     $("tag").textContent = w.winner ? T.win[w.winner] : fmt(w.phase === "night" ? T.night : T.day, { d: w.day });
@@ -497,7 +512,7 @@
     $("pickOk").hidden = $("pickNo").hidden = !picking;
     $("act").hidden = $("result").hidden = !!picking; /* the talk gets their room */
     $("thinkBtn").textContent = T.think + T.gap + (showThink ? T.on : T.off);
-    $("thinkBtn").hidden = !reveal();
+    $("thinkBtn").hidden = MENU || !reveal();
     $("soundBtn").textContent = T.sound + T.gap + (WWS.on() ? T.on : T.off);
     sound();
     drawHint();
@@ -967,11 +982,12 @@
     if (G && G.w.winner) { start(newGame(G.mode || "watch")); return; }
     if (running) pause(); else run();
   });
-  $("thinkBtn").addEventListener("click", function () { showThink = !showThink; drawBar(); drawLog(); });
-  $("soundBtn").addEventListener("click", function () { WWS.set(!WWS.on()); try { PAD.save("sound", { on: WWS.on() }); } catch (e) {} drawBar(); });
+  $("thinkBtn").addEventListener("click", function () { setThink(!showThink); });
+  $("soundBtn").addEventListener("click", function () { setSound(!WWS.on()); });
+  $("soundBtn").hidden = $("menuBtn").hidden = MENU;
   PAD.load("seats").then(function (v) { if (v && BOARDS.indexOf(v.n) >= 0) SEATS = v.n; if (v && T.levels[v.level]) LEVEL = v.level; }, function () {});
   PAD.load("lines").then(function (v) { if (v && Array.isArray(v.on)) { seated = v.on.filter(function (x) { return typeof x === "string"; }); drawLines(); } }, function () {});
-  PAD.load("sound").then(function (v) { if (v && v.on === false) { WWS.set(false); drawBar(); } }, function () {});
+  PAD.load("sound").then(function (v) { if (v && v.on === false) { WWS.set(false); menuRows(); drawBar(); } }, function () {});
   $("menuBtn").addEventListener("click", toMenu);
   $("log").addEventListener("click", readOn);
   $("hint").addEventListener("click", readOn);
@@ -994,6 +1010,11 @@
     if (replaying() && RP && !RP.paused) { RP.paused = true; clearTimeout(RP.timer); drawBar(); replayButtons(); }
   });
   PAD.on("help", openHelp);
+  PAD.on("menu", function (m) {
+    if (m.id === "sound") setSound(m.on);
+    else if (m.id === "think") setThink(m.on);
+    else if (m.id === "home" && !$("table").hidden) { closeHelp(); PAD.sfx("tap"); toMenu(); }
+  });
   PAD.on("press", function (b) {
     if (helpOpen) { if (b === "b") closeHelp(); else if (b === "up" || b === "down") $("rulesBox").scrollTop += (b === "up" ? -1 : 1) * 120; }
     else if (cover && !$("menu").hidden) cover.press(b);

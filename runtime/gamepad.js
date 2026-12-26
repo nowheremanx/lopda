@@ -22,6 +22,9 @@
   var $=LP.$, HAS=!!navigator.getGamepads;
   function tr(k,v){ return LP.tr ? LP.tr(k,v) : k; }
   var KEYS=["up","down","left","right","a","b","start","select"];
+  /* the ninth: the running app's ⋯ menu (LP.menuKey, decisions.md section 149). It is no Lo-PDA key and never reaches an app;
+     like the rest it can be bound on the page, to a controller's key or a keyboard's */
+  var ROWS=KEYS.concat("menu");
   var DOC="data/users/local/gamepad";
   var store={maps:{}, keys:{}, labels:{}}, ref=null;
   var held={}, running=false, frame=0, slowTimer=0, activeId=null, touched={};
@@ -30,10 +33,12 @@
   /* ---------- default bindings ----------
      standard: by the spec's numbering. 0 and 1 are A and B in that order: the iPhone gives a Nintendo pad's A as 0, and an
      Xbox or PlayStation pad's bottom key (A, cross) is 0 too. Shoulders double as SELECT (left) and START (right), so a
-     single Joy-Con held sideways has them on SL / SR. Home (16) stays the system's. */
+     single Joy-Con held sideways has them on SL / SR. Home (16) stays the system's. The ⋯ menu is on the right stick's press and
+     a PlayStation pad's touch plate, which nothing else uses (the left stick is the D-pad: a hard push must not open a menu);
+     a single Joy-Con has only the one stick. */
   function std(){
     return { up:["b12","a1-"], down:["b13","a1+"], left:["b14","a0-"], right:["b15","a0+"],
-      a:["b0","b3"], b:["b1","b2"], start:["b9","b5","b7"], select:["b8","b4","b6"] };
+      a:["b0","b3"], b:["b1","b2"], start:["b9","b5","b7"], select:["b8","b4","b6"], menu:["b11","b17"] };
   }
   function defaults(gp){
     var ck=gp.mapping+"|"+((gp.axes&&gp.axes.length)||0)+"|"+gp.id;
@@ -48,12 +53,17 @@
       if(/Joy-?Con \((L|R)\)/i.test(gp.id)){
         /* a single Joy-Con held sideways: the iPhone reports its four face keys as 0-3 with an empty mapping
            (owner's test, 2026-11-27: with 1 and 3 as A, A and B came out swapped) */
-        m.a=["b0","b2"]; m.b=["b1","b3"];
+        m.a=["b0","b2"]; m.b=["b1","b3"]; m.menu=["b10"];
       }
     }
     defCache[ck]=m; return m;
   }
-  function mapFor(gp){ return store.maps[gp.id] || defaults(gp); }
+  /* a map stored before the menu key was there gets its default, but for a source the player has given to another key */
+  function mapFor(gp){
+    var m=store.maps[gp.id];
+    if(m && !m.menu) m.menu=defaults(gp).menu.filter(function(s){ return !KEYS.some(function(k){ return m[k].indexOf(s)>=0; }); });
+    return m || defaults(gp);
+  }
 
   /* ---------- reading a source ---------- */
   function pressed(b){ return !!b && (b.pressed || b.value>0.5); }
@@ -77,7 +87,7 @@
   }
   function wants(gp,out){
     var map=mapFor(gp);
-    KEYS.forEach(function(k){ (map[k]||[]).forEach(function(s){ if(active(gp,s)) out[k]=true; }); });
+    ROWS.forEach(function(k){ (map[k]||[]).forEach(function(s){ if(active(gp,s)) out[k]=true; }); });
   }
   function hatAxis(gp,n){ return !!gp && gp.mapping!=="standard" && (gp.axes||[]).length>=6 && n>=gp.axes.length-2; }
   function hatDir(n,sign,gp){
@@ -100,7 +110,10 @@
 
   /* ---------- the loop ---------- */
   /* the chin pad shows, or a running app takes keys without it (core.js keysOn, manifest "keys") */
-  function padVisible(){ var g=$("gamepad"); return (!!g && !g.hidden) || !!(LP.padOn && LP.padOn()); }
+  function keysGo(){ var g=$("gamepad"); return (!!g && !g.hidden) || !!(LP.padOn && LP.padOn()) || !!(LP.menuOpen && LP.menuOpen()); }
+  /* any running app has the ⋯ menu, one that takes no keys too: there only the menu key goes, and the rest once it is open */
+  function padVisible(){ return keysGo() || !!(LP.runOpen && LP.runOpen()); }
+  function send(k,on,src){ if(k!=="menu") LP.setButton(k,on,src); else if(on && LP.menuKey) LP.menuKey(); }
   function padShown(){
     if(!padVisible()) return false;
     /* Only the soft keyboard closes the controller, not a focused field: the notes search, the calendar's add sheet
@@ -126,9 +139,10 @@
       else if(!t) touched[gp.index]=false;
       if(route) wants(gp,now); }
     if(!shown) forgetAxes();
-    KEYS.forEach(function(k){
+    if(!keysGo()) KEYS.forEach(function(k){ now[k]=false; });
+    ROWS.forEach(function(k){
       var on=!!now[k];
-      if(on!==!!held[k]){ held[k]=on; LP.setButton(k,on,"pad"); }
+      if(on!==!!held[k]){ held[k]=on; send(k,on,"pad"); }
     });
     if(cap) capture(list);
     if(pageOpen()) livePage(list);
@@ -161,10 +175,10 @@
     Object.keys(axisOn).forEach(function(k){ if(index==null ? true : k.indexOf(index+":")===0) delete axisOn[k]; });
   }
   function releaseKeys(){
-    Object.keys(keyHeld).forEach(function(x){ if(keyHeld[x]){ var b=keyHeld[x]; keyHeld[x]=false; LP.setButton(b,false,"bind"); } });
+    Object.keys(keyHeld).forEach(function(x){ if(keyHeld[x]){ var b=keyHeld[x]; keyHeld[x]=false; send(b,false,"bind"); } });
   }
   function letGo(){
-    KEYS.forEach(function(k){ if(held[k]){ held[k]=false; LP.setButton(k,false,"pad"); } });
+    ROWS.forEach(function(k){ if(held[k]){ held[k]=false; send(k,false,"pad"); } });
     releaseKeys();
     forgetAxes(); touched={};
   }
@@ -235,15 +249,15 @@
       return;
     }
     var hit=boundKey(e);
-    if(!hit || e.metaKey || e.ctrlKey || e.altKey || !padShown()) return;
+    if(!hit || e.metaKey || e.ctrlKey || e.altKey || !padShown() || (hit.b!=="menu" && !keysGo())) return;
     e.preventDefault(); e.stopPropagation();
-    if(!keyHeld[hit.id]){ keyHeld[hit.id]=hit.b; LP.setButton(hit.b,true,"bind"); }
+    if(!keyHeld[hit.id]){ keyHeld[hit.id]=hit.b; send(hit.b,true,"bind"); }
   },true);
   document.addEventListener("keyup",function(e){
     var hit=heldKey(e);
     if(!hit) return;
     keyHeld[hit.id]=false; e.stopPropagation();
-    LP.setButton(hit.b,false,"bind");
+    send(hit.b,false,"bind");
   },true);
 
   /* ---------- stored bindings ---------- */
@@ -253,9 +267,10 @@
     if(d && d.maps && typeof d.maps==="object") Object.keys(d.maps).forEach(function(id){
       var m=d.maps[id], c={}; if(!m || typeof m!=="object") return;
       KEYS.forEach(function(k){ c[k]=Array.isArray(m[k]) ? m[k].filter(function(s){ return typeof s==="string"; }) : []; });
+      if(Array.isArray(m.menu)) c.menu=m.menu.filter(function(s){ return typeof s==="string"; });
       out.maps[id]=c;
     });
-    if(d && d.keys && typeof d.keys==="object") Object.keys(d.keys).forEach(function(x){ if(KEYS.indexOf(d.keys[x])>=0 && !NOT_A_KEY.test(x)) out.keys[x]=d.keys[x]; });
+    if(d && d.keys && typeof d.keys==="object") Object.keys(d.keys).forEach(function(x){ if(ROWS.indexOf(d.keys[x])>=0 && !NOT_A_KEY.test(x)) out.keys[x]=d.keys[x]; });
     if(d && d.labels && typeof d.labels==="object") Object.keys(d.labels).forEach(function(x){
       if(out.keys[x] && typeof d.labels[x]==="string") out.labels[x]=d.labels[x].slice(0,32);
     });
@@ -311,11 +326,11 @@
   function bindPad(gp,src){
     var key=cap.key; stopCap();
     var m=mapFor(gp), copy={};
-    KEYS.forEach(function(k){ copy[k]=(m[k]||[]).filter(function(s){ return s!==src; }); });
+    ROWS.forEach(function(k){ copy[k]=(m[k]||[]).filter(function(s){ return s!==src; }); });
     copy[key]=[src];   /* the press replaces what the key had, so a key is never two things by accident */
     /* a stick bound to a direction brings its opposite along, so up/down or left/right stay one stick */
     var am=/^a(\d+)([+-])$/.exec(src), opp={up:"down",down:"up",left:"right",right:"left"}[key];
-    if(am && opp){ var o="a"+am[1]+(am[2]==="+"?"-":"+"); KEYS.forEach(function(k){ copy[k]=copy[k].filter(function(s){ return s!==o; }); }); copy[opp]=[o]; }
+    if(am && opp){ var o="a"+am[1]+(am[2]==="+"?"-":"+"); ROWS.forEach(function(k){ copy[k]=copy[k].filter(function(s){ return s!==o; }); }); copy[opp]=[o]; }
     store.maps[gp.id]=copy; save(); forgetAxes(gp.index);
     LP.sfx("ok"); renderPage(tr("pad.bound",{key:keyName(key), src:srcText(src,gp)}),key);
   }
@@ -333,7 +348,7 @@
     var gp=currentPad();
     $("set-pad-who").textContent=gp ? gp.id : tr(HAS ? "pad.none" : "pad.unsupported");
     list.textContent="";
-    KEYS.forEach(function(k){
+    ROWS.forEach(function(k){
       var btn=document.createElement("button"); btn.type="button"; btn.className="set-open set-pad-row"; btn.setAttribute("data-k",k);
       var name=document.createElement("span"); name.className="set-label"; name.textContent=keyName(k);
       var state=document.createElement("span"); state.className="set-state";
@@ -380,7 +395,7 @@
     padLayout:function(){
       if(!padVisible()){
         /* core's showPad(false) already released every source; forget our copy without sending a second release */
-        KEYS.forEach(function(k){ held[k]=false; });
+        ROWS.forEach(function(k){ held[k]=false; });
         forgetAxes(); touched={};
         if(!pageOpen()){ stop(); stopSlow(); }
         return;

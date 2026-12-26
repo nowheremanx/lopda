@@ -134,6 +134,47 @@ test("help: the runtime hears of the first listener and the last one, and the ev
   assert.deepEqual(log, ["-a", "help1", "help2"]);
 });
 
+test("menu: the app's rows go out as plain data, a pick comes back as {id, on} and releases held keys", () => {
+  const a = app(), log = [];
+  a.PAD.menu([{ id: "sound", on: true, fn() {} }, { id: "think", text: "想法", on: false }, { id: "home", text: "回主菜单", on: 1 }, null, 7]);
+  a.PAD.menu();
+  assert.deepEqual(a.posted(), [
+    { pad: 1, op: "menu", items: [{ id: "sound", text: "", on: true }, { id: "think", text: "想法", on: false }, { id: "home", text: "回主菜单" }, { id: "", text: "" }, { id: "", text: "" }] },
+    { pad: 1, op: "menu", items: [] },
+  ]);
+  a.PAD.on("release", (b) => log.push("-" + b));
+  a.PAD.on("menu", (m) => log.push(JSON.parse(JSON.stringify(m))));
+  a.fromRuntime({ pad: 1, op: "button", b: "a", down: true });
+  a.fromRuntime({ pad: 1, op: "menu", id: "think", on: true });
+  a.fromRuntime({ pad: 1, op: "menu", id: "home" });
+  a.fromRuntime({ pad: 1, op: "menu", id: "home" }, {});       /* not from the runtime: ignored */
+  a.fromRuntime({ pad: 1, op: "menu", id: 5 });
+  assert.deepEqual(log, ["-a", { id: "think", on: true }, { id: "home" }]);
+});
+
+test("menu: what the runtime takes from an app: four rows, short plain words, ids once, sound apart", () => {
+  const { ctx } = app();
+  const take = (l) => JSON.parse(JSON.stringify(ctx.lopdaMenuItems(l)));
+  assert.deepEqual(take(null), { sound: null, items: [] });
+  assert.deepEqual(take([{ id: "sound", text: "x", on: false }, { id: "settings" }, { id: "a", text: " one\n two\u202e " }, { id: "a", text: "again" },
+    { id: "b", text: "一二三四五六七八九十一二三四五六七八", on: true }, { id: "no text" }, { id: "c", text: "\u200b" }, { id: "<b>", text: "x" }, "x", null,
+    { id: "d", text: "<b>d</b>" }, { id: "e", text: "fifth" }]), {
+    sound: false,
+    items: [{ id: "settings", text: "", on: null }, { id: "a", text: "one  two", on: null }, { id: "b", text: "一二三四五六七八九十一二三四五六", on: true }, { id: "d", text: "<b>d</b>", on: null }],
+  });
+  assert.equal(take([{ id: "sound" }]).sound, null, "sound without a state is no switch");
+  assert.equal(take([{ id: "__proto__", text: "p" }]).items.length, 1, "a name like any other");
+});
+
+test("Escape asks for the runtime's ⋯ menu, but not when the app took it, in a text field or on a repeat", async () => {
+  const a = app(), menus = () => a.posted().filter((m) => m.op === "menukey").length, soon = () => new Promise((r) => setTimeout(r, 5));
+  a.key("keydown", "Escape"); await soon();
+  assert.equal(menus(), 1);
+  a.key("keydown", "Escape", { repeat: true }); a.key("keydown", "Escape", { target: { nodeName: "INPUT" } }); a.key("keydown", "Escape", { isComposing: true });
+  a.key("keydown", "Escape", { defaultPrevented: true }); await soon();
+  assert.equal(menus(), 1);
+});
+
 test("back: the runtime's ◂ is the app's own back key while it listens; the event releases held keys", () => {
   const a = app(), log = [];
   const f = () => log.push("back");
