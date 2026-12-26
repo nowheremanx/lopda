@@ -279,3 +279,39 @@ test("gamepad: a six-axis raw pad shows its hat source as the D-pad", () => {
   const state = t.row("up").children[1].textContent;
   assert.match(state, /pad\.src\.hat/, JSON.stringify(state));
 });
+
+test("gamepad: the right stick's press opens the running app's ⋯ menu, in an app that takes no keys too, and the keys then go to the menu", () => {
+  const t = boot(); let menus = 0, open = false;
+  t.els.gamepad.hidden = true;
+  t.LP.menuKey = () => { menus++; open = !open; }; t.LP.menuOpen = () => open; t.LP.padOn = () => false;
+  t.tap(11);
+  assert.equal(menus, 0, "no app is running");
+  t.LP.runOpen = () => true; t.page.padLayout(); t.step();
+  t.tap(0);
+  assert.deepEqual(t.calls, [], "the app takes no keys");
+  t.tap(11); assert.equal(menus, 1, "once a press");
+  t.tap(13, 0);
+  assert.deepEqual(t.calls, ["down+", "down-", "a+", "a-"]);
+  t.press(0, true); open = false; t.step();
+  assert.deepEqual(t.calls.slice(-2), ["a+", "a-"], "a key held while the menu closes lets go");
+});
+
+test("gamepad: the ⋯ key can be bound, to a keyboard's key as well; bindings stored before it keep theirs", async () => {
+  const old = { v: 1, maps: { "Xbox Wireless Controller": { up: ["b12"], down: ["b13"], left: ["b14"], right: ["b15"], a: ["b11"], b: ["b1"], start: ["b9"], select: ["b8"] } }, keys: {}, labels: {} };
+  const t = boot({ stored: old, buttons: 18 }); let menus = 0;
+  t.LP.menuKey = () => { menus++; }; t.LP.runOpen = () => true;
+  t.ready(); await new Promise((r) => setTimeout(r, 0));
+  t.tap(11);
+  assert.deepEqual([menus, t.calls], [0, ["a+", "a-"]], "the player's own A stays A");
+  t.tap(17); assert.equal(menus, 1);
+  t.openPage();
+  const row = () => t.els["set-pad-list"].children[8];
+  assert.equal(row().attrs["data-k"], "menu");
+  row().onclick(); t.key("keydown", "m", { code: "KeyM" });
+  assert.equal(t.writes.at(-1).keys.KeyM, "menu");
+  row().onclick(); t.press(6, true); t.press(6, false);
+  assert.deepEqual(t.writes.at(-1).maps["Xbox Wireless Controller"].menu, ["b6"]);
+  t.closePage(); menus = 0;
+  t.key("keydown", "m", { code: "KeyM" }); t.key("keyup", "m", { code: "KeyM" }); t.tap(6);
+  assert.equal(menus, 2);
+});

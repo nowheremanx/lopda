@@ -1884,3 +1884,35 @@ test("from the cover the rules show every board and close back to it, and a paus
   assert.equal(p.saves.game.w.events.length, n);
   assert.equal(app.els.run.textContent, "继续");
 });
+
+test("with the runtime's ⋯ menu the bar keeps the day and 暂停: sound is the shared switch, 想法 and 回主菜单 are rows", async () => {
+  const p = pad(), rows = []; p.menu = (l) => rows.push(JSON.parse(JSON.stringify(l)));
+  const app = bootDom(FILE, { pad: p }), last = () => rows[rows.length - 1], chose = (m) => p.handlers.menu.forEach((f) => f(m));
+  await run(app, () => false, 5);
+  assert.deepEqual(last(), [{ id: "sound", on: true }], "on the cover only the sound");
+  pick(app, "watch");
+  await run(app, () => p.saves.game && p.saves.game.w.events.some((e) => e.k === "dawn"));
+  assert.ok(["thinkBtn", "soundBtn", "menuBtn"].every((k) => app.els[k].hidden), "their keys are off the bar");
+  assert.equal(app.els.run.hidden, false);
+  assert.deepEqual(last(), [{ id: "sound", on: true }, { id: "think", text: "想法", on: true }, { id: "export", text: "导出这局" }, { id: "home", text: "回主菜单" }]);
+  assert.equal(app.els.exportBtn.hidden, true, "its key is not at the foot while the game is on");
+  const n = rows.length;
+  await run(app, () => false, 100);
+  assert.equal(rows.length, n, "sent only when they change");
+  chose({ id: "sound", on: false });
+  assert.equal(app.get("WWS").on(), false); assert.deepEqual(p.saves.sound, { on: false });
+  chose({ id: "think", on: false });
+  assert.deepEqual(last(), [{ id: "sound", on: false }, { id: "think", text: "想法", on: false }, { id: "export", text: "导出这局" }, { id: "home", text: "回主菜单" }]);
+  chose({ id: "export" }); await flush(); assert.equal(p.exports.length, 1);
+  chose({ id: "home" }); await run(app, () => false, 5);
+  assert.equal(app.els.menu.hidden, false);
+  assert.deepEqual(last(), [{ id: "sound", on: false }]);
+});
+test("a player still in the game is offered no 想法 row, and it comes once the cards are open", async () => {
+  const p = pad(); let now = []; p.menu = (l) => { now = l.map((x) => x.id); };
+  const app = bootDom(FILE, { pad: p });
+  await run(app, () => false, 5);
+  pick(app, "play");
+  await run(app, () => !!p.saves.game, 50);
+  assert.deepEqual(now, ["sound", "home"]);
+});
