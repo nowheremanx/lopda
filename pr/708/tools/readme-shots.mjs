@@ -21,13 +21,9 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import vm from "node:vm";
 import { y4m } from "./readme-scene.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-/* Werewolf's staging (WW_FILM, WW_NEXT) lives in gallery/gallery.js, a browser script: read it from there */
-const GAL = { window: {} };
-vm.runInNewContext(await readFile(join(ROOT, "gallery/gallery.js"), "utf8"), GAL);
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json",
   ".png": "image/png", ".wasm": "application/wasm", ".webmanifest": "application/manifest+json", ".txt": "text/plain; charset=utf-8" };
 
@@ -75,12 +71,12 @@ const OUT = resolve(args.find((a) => !a.startsWith("--")) || join(ROOT, "docs", 
 const T = {
   zh: { boot: "启动中…", open: "打开", camera: "点阵相机", darkroom: "冲洗店", notes: "记事本", calendar: "万年历", dict: "词典",
         reader: "阅读器", book: "論語", store: "应用商店", pet: "宠物", studio: "四轨机", library: "磁带库", radio: "电波台", tuner: "收音机",
-        radioIn: "在湖边吗？", radioOut: "船刚划过去。", puzzle: "拍照拼图", yu: "滥竽充数", rain: "雨站", deck: "失联站", wolf: "狼人杀",
+        radioIn: "在湖边吗？", radioOut: "船刚划过去。", puzzle: "拍照拼图", yu: "滥竽充数", rain: "雨站", deck: "失联站", pagoda: "镇妖塔",
         today: "去湖边拍完了一卷胶卷。船从左边划到右边，正好八张。", earlier: "秋天第一次穿外套。",
         quote: "《論語》\n學而時習之，不亦說乎。#摘抄", todo: "买胶卷\n周六去冲洗店。#待办" },
   en: { boot: "BOOT…", open: "Open", camera: "Camera", darkroom: "Darkroom", notes: "Notes", calendar: "Calendar", dict: "Dict",
         reader: "Reader", book: "Alice", store: "Store", pet: "Pet", studio: "Tape4", library: "Tape library", radio: "Radio", tuner: "Tuner",
-        radioIn: "At the lake?", radioOut: "The boat just went by.", puzzle: "SnapTile", yu: "Fake Yu", rain: "Rain Stn", deck: "LostDeck", wolf: "Werewolf",
+        radioIn: "At the lake?", radioOut: "The boat just went by.", puzzle: "SnapTile", yu: "Fake Yu", rain: "Rain Stn", deck: "LostDeck", pagoda: "Pagoda",
         today: "Shot a whole roll by the lake. The boat crossed from left to right, eight frames exactly.",
         earlier: "First cold morning. Wore a coat.",
         quote: "Alice\u2019s Adventures in Wonderland\n\u201cCuriouser and curiouser!\u201d cried Alice. #quotes",
@@ -288,18 +284,11 @@ const play = async (label, steps) => {
 /* "name" takes a screenshot called name; a number waits; a function gets the app's frame; anything else is a key */
 const GAMES = [
   [T.puzzle, ["x", 800, "x", 1500, "x", 1500, "x", 2500, "puzzle"]],          /* allow the camera, shoot the lake, use it */
-  /* Werewolf: the twelve-seat game that comes with it, at the false seer's claim on day 3, staged as in gallery/gallery.js
-     (WW_FILM puts the English one's lines into English); the menu is turned to the replays by the places it lists */
-  [T.wolf, [1500, async (f, page) => {
+  /* the pagoda: past the opening, then a fight with two demons through the game's own hook ZT.fight (as gallery/gallery.js) */
+  [T.pagoda, [700, "x", 950, "x", 950, "x", 1250, "x", 250, "x", 250, "x", 250, "x", 250, "x", 250, "x", 250, "x", 250, "x", 250, async (f, page) => {
     const app = page.frames().find((x) => x.parentFrame() === page.mainFrame() && x !== page.mainFrame());
-    await app.evaluate((c) => { (0, eval)(c); }, GAL.WW_FILM);
-    const box = await page.locator("#run-frame").boundingBox(), at = (await f.locator("#cover").getAttribute("data-acts")).split(" ").indexOf("show");
-    const press = async (x) => { await page.mouse.click(box.x + box.width * x, box.y + box.height * 0.713); await page.waitForTimeout(500); };
-    for (let k = 0; k < at; k++) await press(0.83);
-    await press(0.5); await f.locator('[data-v="show1"]').click(); await page.waitForTimeout(400);
-    await f.locator('[data-v="rp-pause"]').click();
-    await app.evaluate((c) => { (0, eval)(c); }, GAL.WW_NEXT(45)); await page.waitForTimeout(600);
-  }, "werewolf"]],
+    await app.evaluate(() => { ZT.fight(1, 2); }); await page.waitForTimeout(2600);
+  }, "x", 400, "pagoda"]],
   [T.yu, ["ArrowDown", "x", 800, "x", 8000, "fake-yu"]],                  /* 选曲, the first song, mid-song */
   [T.rain, ["x", 800, "x", 3000, "rain-station"]],
   /* Lost Deck: deck 9, facing its guard down a lit corridor, through the game's own test hooks LD.dbgStart and LD.dbg
@@ -379,7 +368,7 @@ if (want("tuner")) {
 const ROWS = {
   "screens.png": ["home", "camera", "darkroom", "puzzle"],
   "builtins.png": ["notes", "calendar", "dict", "reader"],
-  "apps.png": ["lost-deck", "fake-yu", "werewolf", "store"],
+  "apps.png": ["lost-deck", "fake-yu", "pagoda", "store"],
   "more.png": ["pet", "studio", "tuner", "radio"],
 };
 for (const [file, names] of Object.entries(ROWS)) {
@@ -400,10 +389,11 @@ for (const [file, names] of Object.entries(ROWS)) {
    readme-apps.png: four store apps mid-play, frames taken from the gallery's films with ffmpeg (skipped without it).
    All on the landing page's paper, each picture in an ink bezel. ---- */
 const PAPER = "#e9ebdf", INK = "#1f2a14";
-const HERO_COVERS = ["werewolf", "lost-deck", "fake-yu", "kana-cards", "luck-compass", "clockwork", "string-tuner", "zhenyao-tower"];
+const HERO_COVERS = ["lost-deck", "fake-yu", "kana-cards", "luck-compass", "clockwork", "string-tuner", "werewolf", "zhenyao-tower"];
 const BUILTINS = ["notes", "calendar", "dict", "reader", "pet", "studio"];
-/* [app, second of its gallery film]: a werewolf claims to be the seer, a fight, kana matched by finger, the needle on a string */
-const PLAYING = [["werewolf", 15], ["lost-deck", 1.2], ["kana-cards", 1.8], ["string-tuner", 1.8]];
+/* [app, second of its gallery film]: a fight, one big kana and its sound, two demons in
+   the pagoda, the needle on a string. Pictures and big letters, no screens full of words (owner, 2026-12-26) */
+const PLAYING = [["lost-deck", 1.2], ["kana-cards", 7], ["zhenyao-tower", 1.3], ["string-tuner", 1.8]];
 const galleryPng = (id, lang) => join(ROOT, "gallery/media", id, lang + "-1.png");
 /* draw: [{png (base64), sx, sy, sw, sh (source; null for all), x, y, w, h (where), bezel}] on a w x h paper */
 const compose = (w, h, draw) => p.evaluate(async ([w, h, draw, PAPER, INK]) => {

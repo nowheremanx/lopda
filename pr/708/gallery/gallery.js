@@ -17,6 +17,7 @@
  *   clip   steps while the short loop is filmed (about four seconds; keep it moving)
  *   ai     true: a stand-in AI line is in Settings, so an AI app's menu looks as it does for a player who has one; nothing
  *          is ever sent on it (the films reach no site, and its key is no key)
+ *   lead   ms: the film opens on the cover for this long (an app whose play is all words shows its picture first)
  *   after  steps after filming (optional: more stills for the detail page)
  *   steps: ["wait", ms]  ["key", name, holdMs] (x = A, z = B, Enter = START, Shift = SELECT, Arrow*)
  *          ["tap", fx, fy] (a point of the app's screen, 0-1)   ["tapIn", selector, fx, fy] (a point of an element in the app)
@@ -166,7 +167,7 @@ window.LOPDA_GALLERY = [
     uses: ["ai", "files", "save"],
     scene: {
       /* the cover menu as a player with an AI line sees it (scene.ai), 看一局, the twelve-seat game up to the third night */
-      ai: true,
+      ai: true, lead: 2000,
       setup: [["wait", 2400], ["cover"], ["eval", WW_FILM], ["tap", 0.83, 0.713], ["wait", 500], ["tap", 0.83, 0.713], ["wait", 500], ["tap", 0.5, 0.713], ["wait", 700],
         ["tapIn", "[data-v=\"show1\"]", 0.5, 0.5], ["wait", 500], ["eval", "document.querySelector('[data-v=\"rp-pause\"]').click()"], ["wait", 200], ["eval", WW_NEXT(35)], ["wait", 1200]],
       /* the night with every thought shown; the morning's talk without; then the claim, and a moment later what its speaker

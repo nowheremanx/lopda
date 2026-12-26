@@ -155,6 +155,7 @@ for (const lang of LANGS) {
     done = true; await loop; const t1 = Date.now() / 1000;
     if (!frames.length) throw new Error(e.id + ": no frames");
     let list = "ffconcat version 1.0\n";
+    if (e.scene.lead && cover) { const f = join(dir, "lead.png"); await writeFile(f, cover); list += `file '${f}'\nduration ${(e.scene.lead / 1000).toFixed(4)}\n`; }
     frames.forEach((fr, i) => { const end = i + 1 < frames.length ? frames[i + 1].t : Math.max(fr.t + 0.05, t1);
       list += `file '${fr.f}'\nduration ${Math.max(0.001, end - fr.t).toFixed(4)}\n`; });
     list += `file '${frames.at(-1).f}'\n`;
