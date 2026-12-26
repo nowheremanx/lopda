@@ -711,6 +711,8 @@ for (const lang of ["zh", "en"]) {
     await p.waitForSelector("#pet-panel .pet-souvcv");
     const card = await panelFit(p);
     t.diagnostic(`${lang} gift card: content ${card.content} of ${card.panel} px, over by ${card.over}: ${JSON.stringify(card.kids)}`);
+    const noteCut = await p.locator("#pet-panel .pet-souvnote").evaluate((e) => e.scrollHeight - e.clientHeight);
+    assert.ok(noteCut <= 1, "its whole note shows, " + noteCut + " px cut");
     assert.ok(cut <= 1, "the whole diary shows, " + cut + " px cut");
     assert.ok(diary.over <= 0.5, "the diary page ends inside the panel: " + JSON.stringify(diary.kids));
     assert.ok(card.over <= 0.5, "the gift card ends inside the panel: " + JSON.stringify(card.kids));
