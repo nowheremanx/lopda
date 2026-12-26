@@ -1548,7 +1548,7 @@ html.kb .radio-write-actions{margin-top:0}
 /* the keys a controller or a keyboard walks over (LP.menuKey) wear the ring whatever opened the menu */
 .run-menu.keys .btn:focus,#run-sound.keys:focus{outline:3px dashed var(--ink);outline-offset:-6px}
 /* the shared sound switch (PAD.menu's "sound"): a speaker beside the ⋯, the same 36 px square */
-#run-sound{width:36px;min-width:36px;padding:0;flex:none;align-items:center;justify-content:center;display:inline-flex}
+#run-sound{width:36px;min-width:36px;padding:0;flex:none;align-self:stretch;align-items:center;justify-content:center;display:inline-flex}
 #run-sound[hidden]{display:none}
 #run-sound svg{width:24px;height:24px;fill:currentColor;shape-rendering:crispEdges;pointer-events:none}
 #run-sound[aria-pressed="true"] .off,#run-sound[aria-pressed="false"] .on{display:none}
