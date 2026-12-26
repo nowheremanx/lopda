@@ -333,6 +333,9 @@ function limiter(){
    ledger() and budget() return the live objects (changed() is called after the ledger changes, so the caller can save);
    ask(q) sends q = {messages, max, temperature, line?, quick?, pictures?, onText, onUsage} down the store apps' line (or the player's line
    q.line, which ask checks) and is the only way out.
+   near(line) -> is that line ("" for the runtime's own pick) a model on the player's own computer? Those take turns by
+   model: a vote of twelve seats over three models that do not fit in memory together loaded a model twelve times, and
+   three times this way (decisions.md section 144). Lines elsewhere are never held up by it.
    For a call with pictures, env also has sees(r) -> null or the code that refuses it before anything is opened ("blind":
    the line cannot read pictures) and pictures(list) -> Promise<[{url, w, h}]> (pictures.js ready). consent(ready) ->
    Promise<boolean> is the caller's question to the player, asked with the very pictures that would go out; without one the
@@ -341,11 +344,19 @@ function limiter(){
    e.code and e.tries (how many times it went out). onRetry({n, of, why}) is called before try n of `of` goes out, after
    try n-1 failed with why: the text streamed so far is void, the next try starts it again. */
 function gate(env){
-  var live=[], queue=[], waits=[], prep=[], opening=Promise.resolve(), cool={}, lastGo={}, held={app:{}, game:{}, all:0}, rate=limiter();
+  var live=[], queue=[], waits=[], prep=[], opening=Promise.resolve(), cool={}, lastGo={}, lastNear=null, held={app:{}, game:{}, all:0}, rate=limiter();
   function liveOf(app){ var n=0; live.forEach(function(c){ if(c.app===app) n++; }); return n; }
   /* the line a call goes down ("" for the runtime's own pick), for the provider's rate limit */
   function lane(c){ return c.r.line || ""; }
   function laneLive(l){ var n=0; live.forEach(function(c){ if(lane(c)===l) n++; }); return n; }
+  function isNear(l){ return !!(env.near && env.near(l)); }
+  /* another model of the player's own computer is at work */
+  function crossed(c){ return isNear(lane(c)) && live.some(function(x){ return lane(x)!==lane(c) && isNear(lane(x)); }); }
+  /* the queue in the order it is served: calls for the model that is in memory first, the rest as they came */
+  function inTurn(){
+    if(lastNear===null) return queue.slice();
+    return queue.filter(function(c){ return lane(c)===lastNear; }).concat(queue.filter(function(c){ return lane(c)!==lastNear; }));
+  }
   function hold(c,sign){
     held.app[c.app]=(held.app[c.app] || 0)+sign*c.need;
     if(c.r.game) held.game[c.app+"/"+c.r.game]=(held.game[c.app+"/"+c.r.game] || 0)+sign*c.need;
@@ -361,9 +372,11 @@ function gate(env){
     timer=later(function(){ timer=null; pump(); },ms);
   }
   function pump(){
-    for(var i=0;i<queue.length && live.length<LIMITS.allLive;i++){
-      var c=queue[i];
-      if(liveOf(c.app)>=LIMITS.perAppLive) continue;
+    var list=inTurn();
+    for(var i=0;i<list.length && live.length<LIMITS.allLive;i++){
+      var c=list[i];
+      if(queue.indexOf(c)<0) continue;
+      if(liveOf(c.app)>=LIMITS.perAppLive || crossed(c)) continue;
       var cl=cool[lane(c)];
       if(cl && cl>env.now()){
         if(laneLive(lane(c))>=1) continue;
@@ -374,7 +387,8 @@ function gate(env){
       if(w>0){ wake(w); continue; }
       rate(c.app,env.now());
       lastGo[lane(c)]=env.now();
-      queue.splice(i,1); i--;
+      queue.splice(queue.indexOf(c),1);
+      if(isNear(lane(c))) lastNear=lane(c);
       start(c);
     }
   }

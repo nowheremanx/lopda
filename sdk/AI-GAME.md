@@ -38,7 +38,8 @@ Ollama lets pages from `localhost` in by itself, so there is nothing to configur
 A link can carry both: `...dev.html?app=sdk/template-ai&ai=localhost:11434&model=qwen3`.
 
 **On the handheld itself** (every store app that uses AI, not only yours): open `http://localhost:8086/runtime/`, then Settings → AI line →
-Add line → Custom. Type `localhost:11434`, leave the key empty, press Save, choose the model, press Save.
+Add line → **Ollama**, tick the models, press Connect: one line per model. To seat several at one table: Werewolf → Lines, and tick who plays.
+LM Studio goes through Custom: type `localhost:1234`, leave the key empty, press Save, choose the model, press Save.
 
 ### Which browser can reach it
 
@@ -51,11 +52,11 @@ Tested on 2026-12-23 with Chrome 159, Chromium 161 and Safari 27 on a Mac; Safar
 [WebKit bug 171934](https://bugs.webkit.org/show_bug.cgi?id=171934). Every browser on an iPhone is WebKit, so the same goes there.
 When it cannot connect, the screen says which of these it is.
 
-To let the published site in, Ollama has to know it. Set this and restart Ollama:
+To let the published site in, Ollama has to know it. The Ollama page shows one line to copy for your system; by hand it is this, then restart Ollama:
 
 ```sh
 # macOS (the app)
-launchctl setenv OLLAMA_ORIGINS "https://nowheremanx.github.io"
+launchctl setenv OLLAMA_ORIGINS "https://nowheremanx.github.io"    # again after each restart of the computer
 # Linux (systemd): systemctl edit ollama.service, then under [Service]
 Environment="OLLAMA_ORIGINS=https://nowheremanx.github.io"
 # Windows: add OLLAMA_ORIGINS to your account's environment variables
@@ -99,7 +100,8 @@ character who remembers the whole game, are in that document too.
 - **Be generous when reading, strict when scoring.** The template takes `"1"` for `1` and cuts `9` down to `1`.
 - **Say it in English**, and name the language to answer in. Small models follow English instructions best.
 - **Mind the context length.** Ollama gives 4k tokens on a computer with less than 24 GB of video memory and drops the oldest part of a longer
-  prompt without a word. This game stays well under that; for long games raise it (`OLLAMA_CONTEXT_LENGTH=16384 ollama serve`, or the slider in its settings).
+  prompt without a word. This game stays well under that; lines made on the handheld's Ollama page (runtime 1.22.18) ask for the
+  room they need. The app harness and Custom lines do not: for long games raise it (`OLLAMA_CONTEXT_LENGTH=16384 ollama serve`, or the slider in its settings).
 - **The first answer is slow**: the model is loaded from the disk. The handheld waits up to five minutes for it.
 - On an address near you the handheld itself asks for JSON and for no long thinking; your app has nothing to do.
 

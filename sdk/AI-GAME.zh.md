@@ -36,8 +36,8 @@ Ollama 本来就放行从 `localhost` 打开的网页，什么都不用设。
 
 也可以写在链接里：`...dev.html?app=sdk/template-ai&ai=localhost:11434&model=qwen3`。
 
-**在掌机里用**（商店里所有用 AI 的 app 都能用，不只是你的）：打开 `http://localhost:8086/runtime/`，设置 → AI 线路 → 添加线路 → 自定义。
-地址填 `localhost:11434`，key 空着，按保存，选模型，再按保存。
+**在掌机里用**（商店里所有用 AI 的 app 都能用，不只是你的）：打开 `http://localhost:8086/runtime/`，设置 → AI 线路 → 添加线路 → **Ollama**，
+勾上要用的模型，按「接上」，一个模型一条线路。几个模型想同桌：《狼人杀》→ 线路，勾上要上桌的。LM Studio 走「自定义」：地址填 `localhost:1234`，key 空着，按保存，选模型，再按保存。
 
 ### 哪个浏览器连得上
 
@@ -50,11 +50,11 @@ Ollama 本来就放行从 `localhost` 打开的网页，什么都不用设。
 [WebKit bug 171934](https://bugs.webkit.org/show_bug.cgi?id=171934)。iPhone 上所有浏览器都是 WebKit，所以也一样。
 连不上的时候，屏幕会说是哪一种。
 
-要让线上的网页也能连，得告诉 Ollama 放行它。设好以后重开 Ollama：
+要让线上的网页也能连，得告诉 Ollama 放行它。Ollama 那一页会按你的系统给出一行能复制的命令；手动设的话是这样，设好以后重开 Ollama：
 
 ```sh
 # macOS（桌面版）
-launchctl setenv OLLAMA_ORIGINS "https://nowheremanx.github.io"
+launchctl setenv OLLAMA_ORIGINS "https://nowheremanx.github.io"    # 电脑重启以后要再来一次
 # Linux（systemd）：systemctl edit ollama.service，在 [Service] 下面加
 Environment="OLLAMA_ORIGINS=https://nowheremanx.github.io"
 # Windows：在自己账户的环境变量里加 OLLAMA_ORIGINS
@@ -94,8 +94,8 @@ cp -r sdk/template-ai registry/apps/my-ai-game      # 文件夹名就是 manifes
 - **要得少。** 一句话加两个小字段。层层嵌套的格式最先出错。
 - **读的时候宽，算分的时候严。** 模板把 `"1"` 当成 `1`，把 `9` 压回 `1`。
 - **规则用英文写**，再说明用哪种语言回答。小模型听英文指令最准。
-- **注意上下文长度。** 显存不到 24 GB 的电脑，Ollama 默认只给 4k token，超出的旧内容会悄悄丢掉。这个游戏远远用不到；做长局的游戏要调大
-  （`OLLAMA_CONTEXT_LENGTH=16384 ollama serve`，或者拖它设置里的滑块）。
+- **注意上下文长度。** 显存不到 24 GB 的电脑，Ollama 默认只给 4k token，超出的旧内容会悄悄丢掉。这个游戏远远用不到；掌机里 Ollama 那一行
+  接上的线路（1.22.18 起）会自己要够长度；开发台和「自定义」线路不会，做长局的游戏要自己调大（`OLLAMA_CONTEXT_LENGTH=16384 ollama serve`，或者拖它设置里的滑块）。
 - **第一句会慢**：模型要先从硬盘载入。掌机最多等五分钟。
 - 地址在本机或家里网络时，掌机会自己要求对方回 JSON、别想太久，app 里什么都不用写。
 

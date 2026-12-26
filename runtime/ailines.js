@@ -5,12 +5,14 @@
  * `data/users/local/ai` and hands it here; tests/ailines.test.mjs runs them in Node.
  *
  * The document, v:2:
- *   {v:2, next, lines:[{id, provider, n, key, url?, model, visionModel, on, added, last?, eyes?}], def,
+ *   {v:2, next, lines:[{id, provider, n, key, url?, via?, model, visionModel, on, added, last?, eyes?}], def,
  *    use:{scripts|studio|score|pet|notes|apps: {line, model}}, key, model, scoreModel}
  * - model is what the line writes with, visionModel what it reads pictures with (Tape4's score reading, a store app's pictures); "" means the
  *   provider's default (on OpenRouter the score-model default, Sol).
  * - url is there on a "custom" line only (decisions.md section 122): the address its key belongs to, as ai.js cleanBase() made
  *   it. An address near the player (this computer, the home network) may have key "" (section 124). An older runtime does not know the provider "custom": it keeps the line with its url and key, and cannot use it.
+ * - via "ollama" is there on a "custom" line made on the Ollama page (section 144): one line per installed model, called by
+ *   the model's name, spoken to in Ollama's own API. An older runtime ignores it and uses the same address the other way.
  * - eyes {model, ok} is what the line test found out about pictures: that model read the letter, or it did not (section 127).
  * - use entries only pick a line. use.score.model is kept only while no OpenRouter line exists to take an old score model.
  * - id is "l" + next, never reused after a delete, so a use entry cannot end up on a new line by accident.
@@ -135,22 +137,31 @@ function eyes(line,model,providers){
   return !p.custom && (!line.visionModel || line.visionModel===p.visionModel) ? "yes" : "maybe";
 }
 function setEyes(st,id,model,ok){ var l=find(st,id); if(!l) return null; l.eyes={model:str(model), ok:!!ok}; return l; }
-/* what a line is called: the provider's name, then 2, 3... for the second and third key of the same provider */
+/* what a line is called: the provider's name, then 2, 3... for the second and third key of the same provider; an Ollama
+   line is called by its model, which is all that tells it from the next one */
 function name(line,providers,lang){
+  if(line.via==="ollama") return line.model || "Ollama";
   var p=prov(providers,line.provider), base=p ? (p.name[lang] || p.name.en) : line.provider;
   return line.n>1 ? base+" "+line.n : base;
 }
 
 /* ---- changes; each returns the line touched (or true) and edits st in place ---- */
-function add(st,provider,key,model,now,visionModel,url){
+function add(st,provider,key,model,now,visionModel,url,via){
   var n=0;
-  st.lines.forEach(function(l){ if(l.provider===provider) n=Math.max(n,l.n); });
+  st.lines.forEach(function(l){ if(l.provider===provider && (l.via||"")===(via||"")) n=Math.max(n,l.n); });
   var l={id:"l"+st.next, provider:provider, n:n+1, key:str(key), model:str(model), visionModel:str(visionModel), on:true, added:now||0};
   if(url) l.url=str(url);
+  if(via) l.via=via;
   st.next++; st.lines.push(l);
   adoptScoreModel(st);
   fixDef(st);
   return l;
+}
+/* the line that already goes to this model at this address, however it was made, or null */
+function lineTo(st,url,model){
+  function tag(m){ return String(m).replace(/:latest$/,""); }
+  for(var i=0;i<st.lines.length;i++) if(st.lines[i].url===url && tag(st.lines[i].model)===tag(model)) return st.lines[i];
+  return null;
 }
 /* an empty key keeps the old one, null drops it (a line that moves to a model near by); visionModel undefined leaves it as it is, and so does an empty url */
 function edit(st,id,key,model,visionModel,url){
@@ -158,7 +169,7 @@ function edit(st,id,key,model,visionModel,url){
   if(key) l.key=key; else if(key===null) l.key="";
   l.model=str(model);
   if(visionModel!==undefined) l.visionModel=str(visionModel);
-  if(url){ if(l.url!==url) delete l.eyes; l.url=str(url); }   /* the same model name at another service is another model */
+  if(url){ if(l.url!==url){ delete l.eyes; delete l.via; } l.url=str(url); }   /* the same model name at another service is another model */
   return l;
 }
 /* turning a line off keeps its key */
@@ -211,7 +222,28 @@ function checkAnswer(kind,text,expect){
   return false;
 }
 
-window.LopdaAiLines={USES:USES, load:load, toDoc:toDoc, pick:pick, modelFor:modelFor, name:name, usable:usable, ready:ready, find:find,
-  add:add, edit:edit, setOn:setOn, remove:remove, setDef:setDef, choose:choose, setLast:setLast, onLines:onLines,
+/* ---- the Ollama page (section 144) ----
+   What this browser can do for the row in 添加线路. env: {ua, touch: navigator.maxTouchPoints, https, webkit} -> "": no row (a
+   phone or a tablet: localhost is the phone itself), "no": a row that says to use Chrome (a WebKit browser keeps an https
+   page from http addresses; the same browser on a page served over http is fine), "yes". */
+function ollamaRow(env){
+  var ua=String(env.ua||"");
+  if(/iPhone|iPad|iPod|Android|Mobile/.test(ua) || (/Macintosh/.test(ua) && env.touch>1)) return "";
+  return env.https && env.webkit ? "no" : "yes";
+}
+function ollamaOs(ua){ ua=String(ua||""); return /Windows/.test(ua) ? "win" : /Macintosh|Mac OS X/.test(ua) ? "mac" : "linux"; }
+/* The one line that lets this page in, from Ollama's own FAQ (docs/faq.mdx of 0.40.26): launchctl for the Mac app, which
+   forgets it at the next restart of the computer; a user variable on Windows; a drop-in for the systemd service on Linux,
+   which is what "systemctl edit" writes. */
+function ollamaLetIn(os,origin){
+  if(!/^https?:\/\/[A-Za-z0-9.:\[\]-]+$/.test(origin)) return "";
+  if(os==="mac") return 'launchctl setenv OLLAMA_ORIGINS "'+origin+'"';
+  if(os==="win") return 'setx OLLAMA_ORIGINS "'+origin+'"';
+  return "sudo mkdir -p /etc/systemd/system/ollama.service.d && printf '[Service]\\nEnvironment=\"OLLAMA_ORIGINS="+origin+
+    "\"\\n' | sudo tee /etc/systemd/system/ollama.service.d/lopda.conf && sudo systemctl daemon-reload && sudo systemctl restart ollama";
+}
+
+window.LopdaAiLines={ollamaRow:ollamaRow, ollamaOs:ollamaOs, ollamaLetIn:ollamaLetIn, USES:USES, load:load, toDoc:toDoc, pick:pick, modelFor:modelFor, name:name, usable:usable, ready:ready, find:find,
+  add:add, lineTo:lineTo, edit:edit, setOn:setOn, remove:remove, setDef:setDef, choose:choose, setLast:setLast, onLines:onLines,
   checkAnswer:checkAnswer, eyes:eyes, setEyes:setEyes};
 })();

@@ -799,3 +799,8 @@ could know it, she had no turn left to explain, and seven good votes put her out
 - For both: once a player has died in a later night, that they were attacked is no secret any more; that they had been saved before still is.
 
 Run over the 167 speeches of the witches and werewolves in fifteen real games, it sends back two of the witches', this one and 「阿树首夜被救，不该是狼」, both real slips, and nine of the werewolves'. The prompt is unchanged, so a game costs no more, but for the odd second answer.
+
+## Who sits at the table (0.10.8)
+
+The lines page has a tick for every AI line instead of one list (one line for all, or every line in turn): the ticked ones take the seats in turn, kept in `lines` {on: [ids]}. Until the player ticks
+one, the default line alone plays, since another may cost money. At a table of several models each line of talk names its model where the cards are open anyway (watching, after the game, a replay). decisions.md section 144.
