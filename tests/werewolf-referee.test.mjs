@@ -53,11 +53,24 @@ test("what a seat cannot know never reaches its view, its look-ups or its screen
         for (let k = 0; k < seats; k++) if (t.card(k)) assert.ok(u.card(k) && x.roles[k] === w.roles[k], "a card shown is one the seat knows");
         assert.equal(t.dark, u.dark);
         w.events.forEach((e, k) => assert.equal(t.hears(e), u.hears(x.events[k])));
+        /* one player's page: the same places in the record, none of them somebody else's night */
+        for (let k = 0; k < seats; k++) { const r = t.record(k); assert.deepEqual(same(r), same(u.record(k)), `seat ${k + 1}'s page, seen by seat ${i + 1}`); assert.ok(r.every((at) => t.hears(w.events[at]))); }
       }
       views++;
     }
   });
   assert.ok(views > 5000 && changed > views * 0.9, "the other worlds really differ");
+});
+test("one player's page holds what they said, their votes and the votes for them, checks and claims about them, and how they went", () => {
+  const ctx = loadAI(), { G } = dayTwo(ctx), w = G.w, kinds = (me, i) => same(ctx.WWRef.table(w, me).record(i).map((k) => w.events[k].k + (w.events[k].d || "")));
+  /* seat 3, seen by seat 4: spoke, was cleared by seat 11, voted; the seer's real check of them is not seat 4's to know */
+  assert.deepEqual(kinds(3, 2), ["speak1", "speak1", "votes1"]);
+  assert.deepEqual(kinds(null, 2), ["check1", "speak1", "speak1", "votes1"], "with every card open the check shows");
+  assert.deepEqual(kinds(3, 10), ["speak1", "votes1", "dawn2"], "the seer's nights stay the seer's");
+  assert.deepEqual(kinds(null, 10), ["check1", "speak1", "votes1", "knife2", "check2", "dawn2"]);
+  assert.deepEqual(kinds(3, 4), ["speak1", "votes1", "out1", "last1"], "a werewolf's page says nothing of the attack");
+  assert.deepEqual(kinds(7, 4), ["knife1", "speak1", "votes1", "out1", "last1"], "a teammate knows the attack they made together, and not the next one");
+  assert.deepEqual(kinds(6, 5), ["victim1", "witch1", "speak1", "votes1"], "the witch sees whom she saved");
 });
 test("the prompts are written from the referee's view alone: no card, potion or night plan is read where words are put together", () => {
   const src = readFileSync("registry/apps/werewolf/src/agents.js", "utf8");
