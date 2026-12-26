@@ -281,8 +281,8 @@ window.LOPDA_GALLERY = [
     id: "kana-cards",
     title: { en: "Japanese kana, a lesson a day", zh: "每天一课学假名" },
     note: {
-      en: "Hiragana and katakana on a path of short lessons: meet a few kana, hear them, pick their sounds, match pairs and spell real words. The kana you miss come back for review when they are due.",
-      zh: "平假名和片假名排成一条课程小路，一课几分钟：认新字、听发音、选读音、配对、用假名拼真词。答错的假名到期会回来复习。"
+      en: "Hiragana and katakana on a path of short lessons: meet a few kana, hear them, pick their sounds, match pairs, trace them stroke by stroke and spell real words. The kana you miss come back for review when they are due.",
+      zh: "平假名和片假名排成一条课程小路，一课几分钟：认新字、听发音、选读音、配对、描红，用假名拼真词。答错的假名到期会回来复习。"
     },
     uses: ["save", "touch"],
     scene: {
@@ -317,8 +317,8 @@ window.LOPDA_GALLERY = [
     id: "odd-word",
     title: { en: "Who's the undercover, at a table of AI", zh: "和一桌 AI 玩谁是卧底" },
     note: {
-      en: "Six seats, one or two undercovers with a word next to everyone else's. Each round a clue, a talk, a vote. The AI players run on your own AI line: each keeps a private note of who it suspects, thinks the round over, and after the game says what fooled it. Play a seat, or watch six AI play with every word and thought open; export a game and load it back to replay it line by line. A recorded game plays with no AI at all.",
-      zh: "六个座位，一两个卧底拿到和别人挨着的另一个词。每轮一句描述、一轮讨论、一次投票。AI 玩家走你自己的 AI 线路：各自记着怀疑谁，每轮深度想一次，打完还会说说自己被什么骗了。你可以坐一个位子，也可以看六个 AI 打，词和心里话全亮着；一局能导出，再载入一句句复盘。录像局不用 AI 也能看。"
+      en: "Six seats, one or two undercovers with a word next to everyone else's. Each round a clue, a talk, a vote. The AI players run on your own AI line, at one of three levels: they weigh each clue against their own word, keep a private note of who they suspect, and after the game say what fooled them. Play a seat, or watch six AI play with every word and thought open; export a game and load it back to replay it line by line. A recorded game plays with no AI at all.",
+      zh: "六个座位，一两个卧底拿到和别人挨着的另一个词。每轮一句描述、一轮讨论、一次投票。AI 玩家走你自己的 AI 线路，分初级、中级、高级：拿每条线索和自己的词比一比，各自记着怀疑谁，打完还会说说自己被什么骗了。你可以坐一个位子，也可以看六个 AI 打，词和心里话全亮着；一局能导出，再载入一句句复盘。录像局不用 AI 也能看。"
     },
     uses: ["ai", "files", "save"],
     scene: {
@@ -417,8 +417,8 @@ window.LOPDA_GALLERY = [
     id: "clockwork",
     title: { en: "Tower defense in a clocktower", zh: "钟楼里的塔防" },
     note: {
-      en: "Place gears, steam cannons, pendulums and crossbows in brass slots around a moving clock face. Hold fifteen waves and three bosses back from the clock.",
-      zh: "在会走时的钟面周围，把齿轮、蒸汽炮、钟摆和弩箭摆进黄铜槽。守住十五波和三个 Boss。"
+      en: "Place gears, steam cannons, pendulums and crossbows in brass slots around a moving clock face. Three floors to climb, from the mainspring to the escapement, with fifteen waves on each, to get the clock going again.",
+      zh: "在会走时的钟面周围，把齿轮、蒸汽炮、钟摆和弩箭摆进黄铜槽。从主发条、齿轮传动到擒纵轮，一层一层往上守，每层十五波，把停了的钟修好。"
     },
     uses: ["lo-game", "music", "save", "buttons"],
     scene: {
@@ -711,8 +711,8 @@ window.LOPDA_GALLERY_BUILTINS = [
     id: "studio", name: { en: "Tape4", zh: "四轨机" }, src: "runtime/apps/studio.js",
     title: { en: "A four-track tape machine", zh: "一台四轨录音机" },
     note: {
-      en: "Drums, bass, chords and melody on four tracks, 64 patterns chained into a song, swing and tape colour, a mixer, real-time recording and WAV export. With your own AI key it can also edit a tape with you.",
-      zh: "鼓、贝斯、和弦、旋律四条轨，64 段串成一首歌，有摇摆和磁带音色、调音台、实时录音，能导出 WAV。填上自己的 AI key，还能和你一起改一盘磁带。"
+      en: "Drums, bass, chords and melody on four tracks, 64 patterns chained into a song, swing and tape colour, triplets, a mixer, real-time recording and WAV export. On your own AI line it writes a song with you or changes the one you have, and you hear it before you keep it.",
+      zh: "鼓、贝斯、和弦、旋律四条轨，64 段串成一首歌，有三连音、摇摆和磁带音色、调音台、实时录音，能导出 WAV。接上自己的 AI 线路，它能和你一起写歌、改歌，先听过再决定要不要。"
     },
     clip: "studio", from: 0, len: 3, cover: 1.5
   },

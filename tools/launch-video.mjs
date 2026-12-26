@@ -1,6 +1,6 @@
 // The launch video's clips: drives the runtime in Chromium at a phone's size and records each scene as frames.
 // Needs Playwright (as tools/readme-shots.mjs) and ffmpeg on the PATH. Its work files stay out of the repo. This was the
-// first 34 s launch film; the landing page now shows the two promo films in docs/video/ (intro-<lang>, first-app-<lang>).
+// first 34 s launch film; the two promo films after it are in docs/video/ (intro-<lang>, first-app-<lang>), shown on no page now.
 //
 //   node tools/launch-video.mjs record <outDir> [--lang=en|zh] [--only=boot,camera,...]
 //   node tools/launch-video.mjs edit <outDir> [--lang=en|zh] [--maze=<phone clip>]
