@@ -20,6 +20,9 @@
  *   (receiver()) and which edition of the words they read (TOLD); {line:"", off:true, told} is "no AI here"; seen: the
  *   sheet opened by itself once and was left without an answer. Without all of that pick() gives them no line. An entry
  *   from before has no told, and an older runtime that writes the document drops it: both are asked.
+ * - "app:<id>" is a store app that says in its manifest ("aiSends") that it sends personal things: the same kind of entry,
+ *   plus said, the app's own words as the player read them. Other words later are asked about again. The other store apps
+ *   share the use "apps" and have no entry here.
  * - id is "l" + next, never reused after a delete, so a use entry cannot end up on a new line by accident.
  * - n numbers the lines of one provider ("DeepSeek", "DeepSeek 2"), fixed when the line is added.
  * - key / model / scoreModel at the top mirror the first OpenRouter line that is on: a phone still running an older cached
@@ -79,11 +82,11 @@ function load(doc){
 function useEntry(use,u){
   var e={line:str(u.line), model:str(u.model)};
   if(!own(use)) return e;
-  if(+u.told>0){ e.told=+u.told; if(u.off===true) e.off=true; else e.to=str(u.to); }
+  if(+u.told>0){ e.told=+u.told; if(u.off===true) e.off=true; else e.to=str(u.to); if(typeof u.said==="string") e.said=u.said; }
   if(+u.seen>0) e.seen=+u.seen;
   return e;
 }
-function own(use){ return OWN[use]===true; }
+function own(use){ return OWN[use]===true || /^app:/.test(use); }
 
 /* An old score model (v:1 scoreModel, or an earlier v:2 use.score.model) belongs to an OpenRouter line's visionModel:
    the line the score use names, else the first OpenRouter line. Without one it waits in use.score.model. */
@@ -133,21 +136,27 @@ function receiver(l){
 }
 /* Where a program that sends the player's own words stands -> {state, line}:
    "none": no line could carry it; "ask": the player has not been told and has not picked; "lost": they picked, and that
-   line is gone, off, or goes to someone else now; "off": they said no AI here; "ready": line is the one they picked. */
-function choice(st,use,providers){
+   line is gone, off, or goes to someone else now; "off": they said no AI here; "ready": line is the one they picked.
+   said: a store app's words as they stand now (words() of aigate.js sends()); nothing for the built-in ones. */
+function choice(st,use,providers,said){
   var u=st.use[use], l=u && u.line ? find(st,u.line) : null, any=false, i;
-  if(u && u.told===TOLD && u.off) return {state:"off", line:null};
-  if(u && u.told===TOLD && usable(l,providers,false) && receiver(l)===u.to) return {state:"ready", line:l};
+  var told=!!(u && u.told===TOLD && str(u.said)===str(said));
+  /* no AI stays no AI, whatever the app says it sends now */
+  if(u && u.off && (told || str(u.said))) return {state:"off", line:null};
+  if(told && usable(l,providers,false) && receiver(l)===u.to) return {state:"ready", line:l};
   for(i=0;i<st.lines.length && !any;i++) any=usable(st.lines[i],providers,false);
-  return {state:!any ? "none" : u && u.told===TOLD ? "lost" : "ask", line:null};
+  return {state:!any ? "none" : told ? "lost" : "ask", line:null};
 }
 /* the player's answer on the sheet: a line, or "" for no AI here */
-function allow(st,use,id){
-  var l=id ? find(st,id) : null;
+function allow(st,use,id,said){
+  var l=id ? find(st,id) : null, u;
   if(!own(use) || (id && !l)) return null;
-  st.use[use]=l ? {line:id, model:"", to:receiver(l), told:TOLD} : {line:"", model:"", off:true, told:TOLD};
-  return st.use[use];
+  u=st.use[use]=l ? {line:id, model:"", to:receiver(l), told:TOLD} : {line:"", model:"", off:true, told:TOLD};
+  if(said) u.said=str(said);
+  return u;
 }
+/* the app is gone from this handheld, and so is what the player picked for it */
+function forget(st,use){ if(!st.use[use]) return false; delete st.use[use]; return true; }
 /* the sheet opened by itself and was left without an answer: it stays shut from now on, the program's own rows open it */
 function setSeen(st,use){
   if(!own(use)) return null;
@@ -160,8 +169,8 @@ function seen(st,use){ return !!(st.use[use] && st.use[use].seen===TOLD); }
 /* the line a program's requests go down: its own choice if usable, else the default, else the first usable line.
    "score" (Tape4 reading a photo of a score) needs a line that can see. A program that sends the player's own words has
    the line they picked for it or none, whoever asks. */
-function pick(st,use,providers){
-  if(own(use)) return choice(st,use,providers).line;
+function pick(st,use,providers,said){
+  if(own(use)) return choice(st,use,providers,said).line;
   var vision=use==="score", u=st.use[use], l, i;
   if(u && u.line && usable(l=find(st,u.line),providers,vision)) return l;
   if(usable(l=find(st,st.def),providers,vision)) return l;
@@ -303,5 +312,5 @@ function ollamaLetIn(os,origin){
 
 window.LopdaAiLines={ollamaRow:ollamaRow, ollamaOs:ollamaOs, ollamaLetIn:ollamaLetIn, USES:USES, load:load, toDoc:toDoc, pick:pick, modelFor:modelFor, name:name, usable:usable, ready:ready, find:find,
   add:add, lineTo:lineTo, edit:edit, setOn:setOn, remove:remove, setDef:setDef, choose:choose, setLast:setLast, onLines:onLines,
-  checkAnswer:checkAnswer, eyes:eyes, setEyes:setEyes, TOLD:TOLD, own:own, receiver:receiver, choice:choice, allow:allow, setSeen:setSeen, seen:seen};
+  checkAnswer:checkAnswer, eyes:eyes, setEyes:setEyes, TOLD:TOLD, own:own, receiver:receiver, choice:choice, allow:allow, forget:forget, setSeen:setSeen, seen:seen};
 })();

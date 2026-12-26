@@ -546,24 +546,34 @@ function renderAiMain(){
     var ulu=$("set-ai-use-links"); ulu.textContent="";
     AL.USES.forEach(function(u){
       if(on.length<2 && !AL.own(u)) return;
-      var li=document.createElement("li"); li.className="set-ai-use";
-      li.setAttribute("role","button"); li.setAttribute("tabindex","0"); li.setAttribute("data-use",u);
-      var label=document.createElement("span"); label.className="set-ai-name"; label.textContent=tr("ai.use."+u);
       var chosen=AI.st.use[u] && AL.find(AI.st,AI.st.use[u].line);
-      var value=document.createElement("span"); value.className="set-ai-value";
-      value.textContent=(AL.own(u) ? ownWord(u) : chosen && chosen.on ? lineName(chosen) : tr("ai.use.default"))+" ›";
-      li.appendChild(label); li.appendChild(value);
-      li.onclick=AL.own(u) ? function(){ LP.aiPick.open(u); } : function(){ openAiUse(u); };
+      var li=useRow(u,tr("ai.use."+u),AL.own(u) ? ownWord(u) : chosen && chosen.on ? lineName(chosen) : tr("ai.use.default"),
+        AL.own(u) ? function(){ LP.aiPick.open(u); } : function(){ openAiUse(u); });
       ulu.appendChild(li); focus.push(li);
+    });
+    /* the store apps that say they send personal things: each has a line of its own */
+    S.apps.forEach(function(a){
+      if(!a.aiSends) return;
+      var use="app:"+a.id, row=useRow(use,LP.appName(a),ownWord(use),function(){ LP.aiPick.open(use); });
+      ulu.appendChild(row); focus.push(row);
     });
   } else $("set-ai-use-links").textContent="";
   focus.push($("set-ai-usage-open"));
   return focus;
 }
 
+function useRow(use,name,word,go){
+  var li=document.createElement("li"); li.className="set-ai-use";
+  li.setAttribute("role","button"); li.setAttribute("tabindex","0"); li.setAttribute("data-use",use);
+  var label=document.createElement("span"); label.className="set-ai-name"; label.textContent=name;
+  var value=document.createElement("span"); value.className="set-ai-value"; value.textContent=word+" ›";
+  li.appendChild(label); li.appendChild(value); li.onclick=go;
+  return li;
+}
 /* where a program that sends the player's own words stands, in a word or two: its line, 不用 AI, or 还没选 */
 function ownWord(u){
-  var c=AL.choice(AI.st,u,PROV);
+  if(appOff(u)) return tr("aipick.w.off");
+  var c=choiceOf(u);
   return c.line ? lineName(c.line) : tr("aipick.w."+c.state);
 }
 function renderAiAdd(){
@@ -847,8 +857,7 @@ function fmtTok(n){
 }
 function whoName(who){
   if(who.indexOf("app:")===0){
-    var id=who.slice(4), a=null, i;
-    for(i=0;i<S.apps.length;i++) if(S.apps[i].id===id) a=S.apps[i];
+    var id=who.slice(4), a=appBy(id);
     return a ? LP.appName(a) : id;
   }
   if(who==="test") return tr("ai.usage.test");
@@ -892,7 +901,7 @@ function renderAiUsage(){
   if(!ids.length) ua.appendChild(plainRow(tr("ai.usage.noapps"),"",null));
   ids.forEach(function(id){
     var L=AG.limitsFor(MET.budget,id), l=AG.left(MET.led,MET.budget,id,"",null,now);
-    var second=L.off ? tr("ai.app.isoff") : tr("ai.app.left",{day:fmtTok(l.day), month:fmtTok(l.month)});
+    var second=L.off || appNo(id) ? tr("ai.app.isoff") : tr("ai.app.left",{day:fmtTok(l.day), month:fmtTok(l.month)});
     var li=plainRow(whoName("app:"+id),second,function(){ openAiApp(id); });
     ua.appendChild(li); focus.push(li);
   });
@@ -902,6 +911,10 @@ function renderAiUsage(){
   focus.push(all, $("set-ai-budget-all-save"));
   return focus;
 }
+/* did the player answer 不用 AI on this app's sheet? */
+function appNo(id){ return !!saidBy(id) && choiceOf("app:"+id).state==="off"; }
+/* is this use a store app whose AI is switched off on its own page? */
+function appOff(use){ return use.indexOf("app:")===0 && AG.limitsFor(MET.budget,use.slice(4)).off; }
 function openAiApp(id){ AIAPP=id; AIAPPMSG=""; aiPage("app"); renderAi(); sfx("tap"); }
 var APP_FIELDS=[["game","set-ai-app-game"],["day","set-ai-app-day"],["month","set-ai-app-month"]];
 function renderAiApp(){
@@ -910,8 +923,9 @@ function renderAiApp(){
   var L=AG.limitsFor(MET.budget,id), mine=MET.budget.apps[id] || {}, now=Date.now();
   var today=AG.spentBy(MET.led,"app:"+id,AG.dayKey(now)), month=AG.spentBy(MET.led,"app:"+id,AG.monthKey(now));
   $("set-ai-app-title").textContent=whoName("app:"+id);
-  $("set-ai-app-on").setAttribute("aria-checked",L.off ? "false" : "true");
-  $("set-ai-app-on-value").textContent=tr(L.off ? "ai.app.offv" : "ai.app.onv");
+  var no=L.off || appNo(id);
+  $("set-ai-app-on").setAttribute("aria-checked",no ? "false" : "true");
+  $("set-ai-app-on-value").textContent=tr(no ? "ai.app.offv" : "ai.app.onv");
   $("set-ai-app-used").textContent=tr("ai.app.used",{today:fmtTok(today), month:fmtTok(month)});
   APP_FIELDS.forEach(function(f){
     var el=$(f[1]);
@@ -938,6 +952,8 @@ $("set-ai-budget-all-save").onclick=function(){
 };
 $("set-ai-app-on").onclick=function(){
   if(!MET.loaded || !AIAPP){ sfx("err"); return; }
+  /* 不用 AI was the player's answer on the sheet: on again means picking a line there */
+  if(appNo(AIAPP)){ LP.aiPick.open("app:"+AIAPP); return; }
   var a=MET.budget.apps[AIAPP] || (MET.budget.apps[AIAPP]={});
   if(a.off){ delete a.off; } else { a.off=true; GATE.stopApp(AIAPP); }
   saveBudget(); renderAi(); sfx("ok");
@@ -1257,7 +1273,11 @@ var GATE=AG.gate({
   changed:meterChanged,
   ask:function(q){
     /* an app may name one of the player's lines (PAD.ai.lines); it has to be usable now, or the call fails as "noline" */
-    var l=q.line ? AL.find(AI.st,q.line) : AL.pick(AI.st,"apps",PROV);
+    var said=saidBy(q.app), mine=said ? AL.pick(AI.st,"app:"+q.app,PROV,said) : null;
+    /* an app that sends personal things (aiSends): the player's own pick for it or nothing, checked again here, where every
+       try of every call goes out, since a yes may have been taken back while it waited */
+    if(said && (!mine || (q.line && q.line!==mine.id))) return gateFail(mine ? "noline" : "denied");
+    var l=mine || (q.line ? AL.find(AI.st,q.line) : AL.pick(AI.st,"apps",PROV));
     if(q.line && !AL.usable(l,PROV,false)) return gateFail("noline");
     if(!l) return AIH.ask({key:"", messages:[]});
     if(q.pictures) return appWords(blindWords(l,visionModelOf(l),function(m){ return askLine(l,q,m); }));
@@ -1273,6 +1293,18 @@ var GATE=AG.gate({
   near:function(id){ return !!lineNear(appLine(id)); },
   price:function(r){ return linePrice(appLine(r.line),r.pictures); }
 });
+/* What a store app says it sends, as one string (aigate.js words()), or "" for the ones that follow the shared line. The
+   app in front counts before an installed one of the same name (an example is not installed). */
+function appBy(id){
+  if(S.running && S.running.id===id) return S.running;
+  for(var i=0;i<S.apps.length;i++) if(S.apps[i].id===id) return S.apps[i];
+  return null;
+}
+function saidBy(id){ var a=appBy(id); return a ? AG.words(a.aiSends) : ""; }
+function useSaid(use){ return use.indexOf("app:")===0 ? saidBy(use.slice(4)) : ""; }
+function choiceOf(use){ return AL.choice(AI.st,use,PROV,useSaid(use)); }
+/* the line an app's calls go down, "" for its own word: the one the player picked for it, else the shared one */
+function lineForApp(id){ var said=saidBy(id); return said ? AL.pick(AI.st,"app:"+id,PROV,said) : appLine(""); }
 /* the price of the model this line would answer an app with, or read its pictures with (ai.js PRICES) */
 function linePrice(l,pictures){
   var p=l && window.LopdaAI.provider(l.provider);
@@ -1301,11 +1333,11 @@ function appWords(p){
   q.stop=p.stop;
   return q;
 }
-/* the lines an app may pick from: names and models only, never a key or a custom line's address; the one the "apps" use would take comes first */
-function appLines(){
-  var d=AL.pick(AI.st,"apps",PROV), out=[];
+/* the lines an app may pick from: names and models only, never a key or a custom line's address; the one the "apps" use would take comes first. An app with aiSends hears of the one line picked for it, or of none */
+function appLines(id){
+  var d=lineForApp(id), own=!!saidBy(id), out=[];
   AI.st.lines.forEach(function(l){
-    if(!AL.usable(l,PROV,false)) return;
+    if(own ? l!==d : !AL.usable(l,PROV,false)) return;
     var p=window.LopdaAI.provider(l.provider);
     var e={id:l.id, name:AL.name(l,PROV,I18N.lang), model:l.model || (p && p.model) || "", def:!!(d && d.id===l.id), pictures:lineSees(l), price:linePrice(l)};
     if(e.def) out.unshift(e); else out.push(e);
@@ -1340,12 +1372,12 @@ LP.ai={
   },
   /* the store apps' gateway, for store.js only: an app id is the runtime's own (the running app), never the app's word */
   apps:{
-    /* {state: "ready" | "off" | "nokey" | "over" | "busy", left:{day, month}, pictures: "yes" | "no" | "maybe"} */
+    /* {state: "ready" | "off" | "nokey" | "over" | "busy", and "ask" for an app with aiSends the player has not picked a line for, left:{day, month}, pictures: "yes" | "no" | "maybe"} */
     status:function(id){
-      var sees=lineSees(appLine(""));
+      var line=lineForApp(id), own=saidBy(id) ? AL.choice(AI.st,"app:"+id,PROV,saidBy(id)).state : "", sees=lineSees(line);
       if(!MET.loaded) return {state:"busy", left:{day:0, month:0}, pictures:sees};
       var lim=AG.limitsFor(MET.budget,id), l=AG.left(MET.led,MET.budget,id,"",GATE.held(),Date.now());
-      var st=lim.off ? "off" : !AL.pick(AI.st,"apps",PROV) ? "nokey" : (l.day<=0 || l.month<=0) ? "over" : "ready";
+      var st=lim.off || own==="off" ? "off" : own==="ask" || own==="lost" ? "ask" : !line ? "nokey" : (l.day<=0 || l.month<=0) ? "over" : "ready";
       return {state:st, left:{day:l.day, month:l.month}, pictures:sees};
     },
     /* consent(ready, to): store.js asks the player before an app's first picture; to is the line it would go down, by the
@@ -1353,14 +1385,26 @@ LP.ai={
     chat:function(id,req,onText,onRetry,consent){
       if(!MET.loaded) return gateFail("busy");
       if(AG.limitsFor(MET.budget,id).off) return gateFail("off");
-      if(!AL.pick(AI.st,"apps",PROV)) return gateFail("nokey");
+      var own=saidBy(id), line=lineForApp(id);
+      if(own && !line){
+        var st=AL.choice(AI.st,"app:"+id,PROV,own).state;
+        return gateFail(st==="none" ? "nokey" : st==="off" ? "off" : "denied");
+      }
+      if(!line) return gateFail("nokey");
+      /* its calls name the picked line, so the queue, the price and the pictures go by that one; another line is refused */
+      if(own && req && typeof req==="object"){
+        if(req.line!=null && req.line!==line.id) return gateFail("noline");
+        var r={}, k; for(k in req) if(Object.prototype.hasOwnProperty.call(req,k)) r[k]=req[k];
+        r.line=line.id; req=r;
+      }
       return GATE.chat(id,req,onText,onRetry,consent ? function(ready){
         var l=appLine(req && req.line);
         return consent(ready,l ? lineName(l)+(l.provider==="custom" && lineSite(l) ? " · "+lineSite(l) : "") : "AI");
       } : null);
     },
     stop:function(id){ GATE.stopApp(id); },
-    lines:function(){ return appLines(); },
+    forget:function(id){ if(aiWritable() && AL.forget(AI.st,"app:"+id)){ saveAiDoc(); aiChanged(); } },
+    lines:appLines,
     /* one game's total, or the app's today */
     usage:function(id,game){
       var e;
@@ -1373,7 +1417,7 @@ LP.ai={
   },
   /* ---- the programs that send the player's own words ("notes", "pet"; AL.choice) ----
      "none" | "ask" | "lost" | "off" | "ready" */
-  state:function(use){ return AI.loaded ? AL.choice(AI.st,use,PROV).state : "none"; },
+  state:function(use){ return !AI.loaded ? "none" : appOff(use) ? "off" : choiceOf(use).state; },
   word:ownWord,
   /* may the sheet open by itself? Once for each time the program is without an answer */
   unseen:function(use){ var s=this.state(use); return (s==="ask" || s==="lost") && aiWritable() && !AL.seen(AI.st,use); },
@@ -1381,13 +1425,20 @@ LP.ai={
   /* everything apps/aipick.js shows: the lines that can carry it, each with who gets the text; now: the one in use, before:
      the one picked for this program before it had to be asked; ran: it has sent something down a line by itself */
   sheet:function(use){
-    var c=AL.choice(AI.st,use,PROV), u=AI.st.use[use];
-    return {state:c.state, now:c.line ? c.line.id : "", before:u && !u.told ? u.line : "", ran:AG.used(MET.led,use),
+    var c=choiceOf(use), u=AI.st.use[use], off=appOff(use), id=use.indexOf("app:")===0 ? use.slice(4) : "";
+    return {state:off ? "off" : c.state, now:c.line && !off ? c.line.id : "", before:u && !u.told ? u.line : "", ran:AG.used(MET.led,use),
+      app:id ? {name:whoName(use), says:(appBy(id).aiSends || {})[aiLang()] || {}, changed:!!(u && u.said && u.said!==useSaid(use))} : null,
       lines:AI.st.lines.filter(function(l){ return AL.usable(l,PROV,false); }).map(function(l){ return {id:l.id, name:lineName(l), to:lineTo(l)}; })};
   },
   /* the player's answer: a line's id, or "" for no AI here. false: nothing could be written, so nothing changed */
   allow:function(use,id){
-    if(!aiWritable() || !AL.allow(AI.st,use,id)) return false;
+    if(!aiWritable() || !AL.allow(AI.st,use,id,useSaid(use))) return false;
+    if(use.indexOf("app:")===0){
+      var a=use.slice(4);
+      GATE.stopApp(a);   /* what is on its way down the line it had stops here */
+      /* a line picked for it turns its AI back on, if the switch on its page had it off */
+      if(id && appOff(use)){ delete MET.budget.apps[a].off; saveBudget(); }
+    }
     saveAiDoc(); aiChanged(); return true;
   },
   whyNot:function(){ return tr(AI.st.newer ? "ai.newer" : "ai.readfail"); },

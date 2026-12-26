@@ -32,7 +32,7 @@
  *                           {pad:1, op:"link", i, action:"send", data}    (data: a string or a Uint8Array)
  *                           {pad:1, op:"link", action:"close"}
  *                           {pad:1, op:"ai", i, kind:"status"}  or  {pad:1, op:"ai", i, kind:"usage", game}   (needs "ai")
- *                           {pad:1, op:"ai", i, kind:"lines"}
+ *                           {pad:1, op:"ai", i, kind:"lines"}  or  {pad:1, op:"ai", i, kind:"choose"}   (choose: runtime 1.22.24)
  *                           {pad:1, op:"ai", kind:"settings"}   (PAD.ai.openSettings, runtime 1.22.1)
  *                           {pad:1, op:"ai", i, kind:"chat", req:{messages, max, json, temperature, game, who, line, quick}}
  *                             a message is {role, content, pictures?: [a data: URL | {w, h, px}]}
@@ -403,6 +403,11 @@ function lopdaPadShim(opts) {
         }).map(function (e) { return Object.freeze({ id: e.id, name: e.name, model: e.model, def: e.def === true, pictures: aiSees(e.pictures), price: aiPrice(e.price) }); });
       });
     },
+    /* runtime 1.22.24, for an app whose manifest has "aiSends" (it sends personal things): the runtime shows what the app says
+       it sends and the player picks its line, or none. -> the new status(); state "ask" means nothing is picked yet. chat()
+       opens the same sheet by itself when it has to. Undefined on older runtimes, which know nothing of aiSends and would
+       send down the default line: such an app must not use AI there. */
+    choose: function () { return aiAsk("choose", {}); },
     /* o: {messages: [{role, content, pictures?}], max, json, temperature, game, who, line, quick, onText(piece, all), onRetry({n, of, why})}
        -> a Promise of {text, json?, usage: {in, out, cached, est}} with .stop(). The runtime sends a call that failed on the
        way (timeout, offline, server, rate, empty) again by itself, up to three tries: onRetry hears of each new try (the

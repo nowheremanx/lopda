@@ -5768,7 +5768,7 @@ test("pet: one AI souvenir a day, valid or silently built-in, never a note, date
   await goHome(p);
   await p.locator("#home .app", { hasText: "设置" }).click();
   await p.locator("#v-settings:not([hidden])").waitFor();
-  assert.match(await p.locator('#v-set-ai p[data-i18n="ai.own"]').textContent(), /问问和宠物会发出你自己写的内容/);
+  assert.match(await p.locator('#v-set-ai p[data-i18n="ai.own"]').textContent(), /问问、宠物，和写明了会发私人内容的 app，都不跟默认线路走/);
 
   /* leaving during a hung ask keeps it for the day: its own 30 s cap ends it, not the HOME key */
   await p.clock.setSystemTime(new Date(2026, 9, 13, 9, 0));

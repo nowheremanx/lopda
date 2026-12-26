@@ -336,3 +336,16 @@ test("PAD.BUTTONS counts as using the buttons, a comment naming it does not", (t
   assert.notEqual(r.code, 0, r.out);
   assert.match(r.out, /BUTTONS\/sfx\/music\/ambience\/say\/dict need spec "lopda\/1"/);
 });
+
+test("aiSends: both languages, only with ai, and never without a look at PAD.ai.choose", (t) => {
+  const dir = copyApp(t, "sdk/examples/ai-diary", "ai-diary"), m = join(dir, "manifest.json"), h = join(dir, "index.html");
+  const was = readFileSync(m, "utf8"), html = readFileSync(h, "utf8");
+  const errs = (f) => { const x = JSON.parse(was); f(x); writeFileSync(m, JSON.stringify(x)); return check(dir).out; };
+  assert.match(errs(() => {}), /^PASS/);
+  assert.match(errs((x) => delete x.aiSends.en), /both languages/);
+  assert.match(errs((x) => (x.permissions = [])), /aiSends needs "permissions": \["ai"\]/);
+  assert.match(errs((x) => (x.aiSends.zh.out = "好".repeat(401))), /too long/);
+  assert.match(errs((x) => (x.aiSends.zh.out = "\u{1F600}")), /emoji/);
+  writeFileSync(h, html.replace(/typeof PAD\.ai\.choose === 'function' \? PAD\.ai : null/, "PAD.ai").replace(/AI\.choose\(\)/, "Promise.resolve({})"));
+  assert.match(errs(() => {}), /must check typeof PAD\.ai\.choose/);
+});

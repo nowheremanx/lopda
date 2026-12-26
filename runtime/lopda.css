@@ -495,6 +495,7 @@ textarea::placeholder{color:var(--ink-2)}
 .ai-pick-body > *{flex:none}
 .ai-pick-body p{margin:0;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
 .ai-pick-part b{font-weight:400;background:var(--ink);color:var(--lcd);padding:0 4px;margin-right:4px}
+.ai-pick-body .ai-pick-by{font-size:13px;color:var(--ink-2)}
 .ai-pick-note{border:2px solid var(--ink);padding:3px 6px}
 .ai-pick-body .ai-pick-head{margin-top:3px;padding-bottom:2px;font-size:15px;border-bottom:2px solid var(--ink)}
 .ai-pick-list{list-style:none;margin:0;padding:0}
