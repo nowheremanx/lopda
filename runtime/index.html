@@ -283,7 +283,7 @@
           </button>
           <!-- the explanations go under the lines, like the small print under a phone's SIM list -->
           <p class="hint" data-i18n="ai.note">接上以后，脚本里的「生成」直接请 AI 写程序。key 只存在这台手机上，不进备份；请用设了额度上限的 key。</p>
-          <p class="hint" data-i18n="ai.pet"></p>
+          <p class="hint" data-i18n="ai.own"></p>
         </div>
       </div>
       <div id="set-ai-add" hidden>
@@ -1124,6 +1124,8 @@
       </div>
     </section>
 
+    <!-- LP.aiPick: what a program that sends the player's own words sends, and the line they pick for it (apps/aipick.js) -->
+    <div class="ai-pick" id="ai-pick" hidden role="dialog" aria-modal="true" data-i18n-label="ai.label" aria-label="AI 线路"></div>
     <!-- LP.link: the pairing screen over whatever is in front (link.js); one screen, four tones -->
     <div class="link-view" id="link" hidden role="dialog" aria-modal="true" data-i18n-label="link.plain" aria-label="连线">
       <div class="link-head"><span data-i18n="link.plain">连线</span><span id="link-ch"></span><span id="link-attempt"></span></div>
@@ -1257,6 +1259,7 @@
 <script src="terminal/term-commands-basic.js"></script>
 <script src="apps/terminal.js"></script>
 <script src="link.js"></script>
+<script src="apps/aipick.js"></script>
 <script src="apps/notes.js"></script>
 <script src="apps/notesask.js"></script>
 <script src="apps/calendar.js"></script>

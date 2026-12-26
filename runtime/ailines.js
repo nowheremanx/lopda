@@ -1,6 +1,6 @@
 /*
  * Lo-PDA runtime: the AI lines (decisions.md section 61), like a phone's SIM cards. Several keys, each for one provider in
- * ai.js's fixed table, each on or off; one default line, and four programs that may each be sent down a line of their own.
+ * ai.js's fixed table, each on or off; one default line, and programs that may each be sent down a line of their own.
  * Pure functions over a plain state object, no DOM, no LP and no storage: settings.js reads and writes the document
  * `data/users/local/ai` and hands it here; tests/ailines.test.mjs runs them in Node.
  *
@@ -15,6 +15,11 @@
  *   the model's name, spoken to in Ollama's own API. An older runtime ignores it and uses the same address the other way.
  * - eyes {model, ok} is what the line test found out about pictures: that model read the letter, or it did not (section 127).
  * - use entries only pick a line. use.score.model is kept only while no OpenRouter line exists to take an old score model.
+ * - notes (问问) and pet (跟它说一句) send what the player wrote themselves, so they never follow the default (section 155):
+ *   their entry is {line, model, to, told}: the line the player picked after reading what is sent, who runs it
+ *   (receiver()) and which edition of the words they read (TOLD); {line:"", off:true, told} is "no AI here"; seen: the
+ *   sheet opened by itself once and was left without an answer. Without all of that pick() gives them no line. An entry
+ *   from before has no told, and an older runtime that writes the document drops it: both are asked.
  * - id is "l" + next, never reused after a delete, so a use entry cannot end up on a new line by accident.
  * - n numbers the lines of one provider ("DeepSeek", "DeepSeek 2"), fixed when the line is added.
  * - key / model / scoreModel at the top mirror the first OpenRouter line that is on: a phone still running an older cached
@@ -26,6 +31,9 @@
 (function(){
 "use strict";
 var USES=["scripts","studio","score","pet","notes","apps"];   /* notes: 问问 (decisions.md section 120); apps: every store app that uses PAD.ai (section 118) */
+/* the uses the player has to be told about and picks the line of; TOLD goes up when what they send, or the words about it
+   (strings.js aipick.*), change enough that an old yes is not a yes to that: everyone is then asked again */
+var OWN={notes:true, pet:true}, TOLD=1;
 
 function str(x){ return typeof x==="string" ? x : ""; }
 function copy(o){ var r={}, k; for(k in o) if(Object.prototype.hasOwnProperty.call(o,k)) r[k]=o[k]; return r; }
@@ -53,7 +61,7 @@ function load(doc){
     st.def=str(doc.def);
     var u=doc.use && typeof doc.use==="object" ? doc.use : {};
     for(var k in u) if(Object.prototype.hasOwnProperty.call(u,k) && u[k] && typeof u[k]==="object")
-      st.use[k]={line:str(u[k].line), model:str(u[k].model)};
+      st.use[k]=useEntry(k,u[k]);
     adoptScoreModel(st);
     fixDef(st);
     return st;
@@ -66,6 +74,16 @@ function load(doc){
   } else if(score) st.use.score={line:"", model:score};
   return st;
 }
+
+/* a use entry with only the fields it may have */
+function useEntry(use,u){
+  var e={line:str(u.line), model:str(u.model)};
+  if(!own(use)) return e;
+  if(+u.told>0){ e.told=+u.told; if(u.off===true) e.off=true; else e.to=str(u.to); }
+  if(+u.seen>0) e.seen=+u.seen;
+  return e;
+}
+function own(use){ return OWN[use]===true; }
 
 /* An old score model (v:1 scoreModel, or an earlier v:2 use.score.model) belongs to an OpenRouter line's visionModel:
    the line the score use names, else the first OpenRouter line. Without one it waits in use.score.model. */
@@ -85,7 +103,7 @@ function toDoc(st){
   var mirror=null;
   st.lines.forEach(function(l){ if(!mirror && l.on && l.provider==="openrouter" && l.key) mirror=l; });
   var use={}, k;
-  for(k in st.use) use[k]={line:st.use[k].line, model:st.use[k].model};
+  for(k in st.use) use[k]=useEntry(k,st.use[k]);
   return {v:2, next:st.next, lines:st.lines.map(copy), def:st.def, use:use,
     key:mirror ? mirror.key : "", model:mirror ? mirror.model : "",
     scoreModel:mirror ? mirror.visionModel || "" : ""};
@@ -107,9 +125,43 @@ function fixDef(st){
   for(var i=0;i<st.lines.length;i++) if(st.lines[i].on){ st.def=st.lines[i].id; return; }
 }
 
+/* who a line's requests go to: a provider, or the host of an address the player typed */
+function receiver(l){
+  if(l.provider!=="custom") return l.provider;
+  var m=/^[a-z]+:\/\/([^\/]+)/i.exec(str(l.url));
+  return "custom:"+(m ? m[1].toLowerCase() : "");
+}
+/* Where a program that sends the player's own words stands -> {state, line}:
+   "none": no line could carry it; "ask": the player has not been told and has not picked; "lost": they picked, and that
+   line is gone, off, or goes to someone else now; "off": they said no AI here; "ready": line is the one they picked. */
+function choice(st,use,providers){
+  var u=st.use[use], l=u && u.line ? find(st,u.line) : null, any=false, i;
+  if(u && u.told===TOLD && u.off) return {state:"off", line:null};
+  if(u && u.told===TOLD && usable(l,providers,false) && receiver(l)===u.to) return {state:"ready", line:l};
+  for(i=0;i<st.lines.length && !any;i++) any=usable(st.lines[i],providers,false);
+  return {state:!any ? "none" : u && u.told===TOLD ? "lost" : "ask", line:null};
+}
+/* the player's answer on the sheet: a line, or "" for no AI here */
+function allow(st,use,id){
+  var l=id ? find(st,id) : null;
+  if(!own(use) || (id && !l)) return null;
+  st.use[use]=l ? {line:id, model:"", to:receiver(l), told:TOLD} : {line:"", model:"", off:true, told:TOLD};
+  return st.use[use];
+}
+/* the sheet opened by itself and was left without an answer: it stays shut from now on, the program's own rows open it */
+function setSeen(st,use){
+  if(!own(use)) return null;
+  var u=st.use[use] || (st.use[use]={line:"", model:""});
+  u.seen=TOLD;
+  return u;
+}
+function seen(st,use){ return !!(st.use[use] && st.use[use].seen===TOLD); }
+
 /* the line a program's requests go down: its own choice if usable, else the default, else the first usable line.
-   "score" (Tape4 reading a photo of a score) needs a line that can see. */
+   "score" (Tape4 reading a photo of a score) needs a line that can see. A program that sends the player's own words has
+   the line they picked for it or none, whoever asks. */
 function pick(st,use,providers){
+  if(own(use)) return choice(st,use,providers).line;
   var vision=use==="score", u=st.use[use], l, i;
   if(u && u.line && usable(l=find(st,u.line),providers,vision)) return l;
   if(usable(l=find(st,st.def),providers,vision)) return l;
@@ -176,23 +228,29 @@ function edit(st,id,key,model,visionModel,url){
 function setOn(st,id,on){
   var l=find(st,id); if(!l) return null;
   l.on=!!on;
+  if(!on) unsee(st,id);
   if(on && !find(st,st.def)) st.def=id;
   fixDef(st);
   return l;
 }
-/* deleting a line drops its key, its models and every use entry that named it */
+/* a program lost its line: its sheet may open by itself once more */
+function unsee(st,id){ for(var k in st.use) if(own(k) && st.use[k].line===id) delete st.use[k].seen; }
+/* deleting a line drops its key, its models and every use entry that named it (a program that sends the player's own words
+   keeps the entry: a line id is never used again, and "lost" is what its sheet then says) */
 function remove(st,id){
   var i, k;
   for(i=0;i<st.lines.length;i++) if(st.lines[i].id===id){ st.lines.splice(i,1); break; }
-  for(k in st.use) if(st.use[k].line===id){
+  unsee(st,id);
+  for(k in st.use) if(st.use[k].line===id && !(own(k) && st.use[k].told)){
     if(st.use[k].model) st.use[k].line=""; else delete st.use[k];
   }
   fixDef(st);
   return true;
 }
 function setDef(st,id){ var l=find(st,id); if(!l || !l.on) return null; st.def=id; return l; }
-/* line "" means "follow the default" */
+/* line "" means "follow the default"; the uses in OWN have allow() instead */
 function choose(st,use,id){
+  if(own(use)) return null;
   var u=st.use[use], model=u ? u.model : "";
   if(id) st.use[use]={line:id, model:model};
   else if(model) st.use[use]={line:"", model:model};
@@ -245,5 +303,5 @@ function ollamaLetIn(os,origin){
 
 window.LopdaAiLines={ollamaRow:ollamaRow, ollamaOs:ollamaOs, ollamaLetIn:ollamaLetIn, USES:USES, load:load, toDoc:toDoc, pick:pick, modelFor:modelFor, name:name, usable:usable, ready:ready, find:find,
   add:add, lineTo:lineTo, edit:edit, setOn:setOn, remove:remove, setDef:setDef, choose:choose, setLast:setLast, onLines:onLines,
-  checkAnswer:checkAnswer, eyes:eyes, setEyes:setEyes};
+  checkAnswer:checkAnswer, eyes:eyes, setEyes:setEyes, TOLD:TOLD, own:own, receiver:receiver, choice:choice, allow:allow, setSeen:setSeen, seen:seen};
 })();

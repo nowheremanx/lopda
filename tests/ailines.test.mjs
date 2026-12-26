@@ -143,11 +143,11 @@ test("pick: a program's own line, else the default; score needs a line that can 
   L.choose(st, "score", k.id);
   assert.equal(L.pick(st, "score", P).id, k.id);
   assert.equal(L.modelFor(st, "score", k, P, "dflt"), "kimi-k3.1-pro");
-  L.choose(st, "pet", o.id);
-  assert.equal(L.pick(st, "pet", P).id, o.id);
+  L.choose(st, "studio", o.id);
+  assert.equal(L.pick(st, "studio", P).id, o.id);
   /* the chosen line turned off: back to the default */
   L.setOn(st, o.id, false);
-  assert.equal(L.pick(st, "pet", P).id, d.id);
+  assert.equal(L.pick(st, "studio", P).id, d.id);
   /* score chosen on a line that cannot see: not used */
   L.choose(st, "score", d.id);
   assert.equal(L.pick(st, "score", P).id, k.id);
@@ -167,7 +167,7 @@ test("DeepSeek reads a score with its own model", () => {
 test("deleting a line drops its key, its models and every use entry that named it", () => {
   const st = L.load({ v: 1, key: "sk-or", scoreModel: "x/v" });
   const d = L.add(st, "deepseek", "kd");
-  L.choose(st, "scripts", d.id); L.choose(st, "pet", "l1");
+  L.choose(st, "scripts", d.id); L.choose(st, "studio", "l1");
   L.remove(st, "l1");
   assert.deepEqual(plain(st.use), { scripts: { line: d.id, model: "" } });
   assert.ok(!JSON.stringify(L.toDoc(st)).includes("sk-or"));
@@ -319,4 +319,71 @@ test("the line that lets the page in, per system, and never with anything but an
   assert.match(L.ollamaLetIn("linux", at), /Environment="OLLAMA_ORIGINS=https:\/\/nowheremanx\.github\.io"\\n' \| sudo tee .*lopda\.conf/);
   for (const bad of ['https://x.example" & del', "https://x.example/$(id)", "null", ""]) assert.equal(L.ollamaLetIn("mac", bad), "", bad);
   assert.deepEqual(["Windows NT 10.0", "(Macintosh; Intel Mac OS X 10_15_7)", "(X11; Linux x86_64)"].map(L.ollamaOs), ["win", "mac", "linux"]);
+});
+
+/* ---- 问问 and the pet send the player's own words (decisions.md section 155) ---- */
+const own = () => { const st = L.load(null); return { st, a: L.add(st, "deepseek", "ka"), b: L.add(st, "kimi", "kb") }; };
+
+test("own words: no line until the player has been told and picked one; the default never stands in", () => {
+  const { st, a, b } = own();
+  for (const u of ["notes", "pet"]) {
+    assert.ok(L.own(u));
+    assert.equal(L.choice(st, u, P).state, "ask");
+    assert.equal(L.pick(st, u, P), null);
+    assert.equal(L.choose(st, u, a.id), null, "the plain way of choosing is not a yes");
+    assert.equal(L.pick(st, u, P), null);
+  }
+  for (const u of L.USES.filter((x) => !L.own(x))) assert.equal(L.pick(st, u, P).id, a.id, u + " follows the default as before");
+  L.allow(st, "pet", b.id);
+  assert.deepEqual([L.choice(st, "pet", P).state, L.pick(st, "pet", P).id], ["ready", b.id]);
+  assert.equal(L.pick(st, "notes", P), null, "a yes to one is not a yes to the other");
+  L.setDef(st, b.id); L.setDef(st, a.id);
+  assert.equal(L.pick(st, "pet", P).id, b.id);
+  assert.equal(L.allow(st, "pet", "l99"), null);
+  assert.equal(L.allow(st, "scripts", a.id), null);
+  assert.equal(L.choice(L.load(null), "pet", P).state, "none");
+});
+
+test("own words: a line picked before the player was told is asked about, and so is an old yes to other words", () => {
+  const { st, a } = own(), doc = plain(L.toDoc(st));
+  doc.use = { pet: { line: a.id, model: "" }, notes: { line: a.id, model: "", to: "deepseek", told: L.TOLD + 1 } };
+  const back = L.load(doc);
+  for (const u of ["pet", "notes"]) assert.deepEqual([L.choice(back, u, P).state, L.pick(back, u, P)], ["ask", null], u);
+});
+
+test("own words: turned off, deleted or pointed at another host, the program has no line and takes no other", () => {
+  const { st, a, b } = own();
+  L.allow(st, "pet", a.id); L.setSeen(st, "pet");
+  L.setOn(st, a.id, false);
+  assert.deepEqual([L.choice(st, "pet", P).state, L.pick(st, "pet", P)], ["lost", null]);
+  assert.equal(L.seen(st, "pet"), false, "its sheet may open by itself once more");
+  L.setOn(st, a.id, true);
+  assert.equal(L.pick(st, "pet", P).id, a.id, "the same line back on is the line they said yes to");
+  L.remove(st, a.id);
+  const back = L.load(plain(L.toDoc(st)));
+  assert.deepEqual([L.choice(back, "pet", P).state, L.pick(back, "pet", P)], ["lost", null]);
+  L.remove(back, b.id);
+  assert.equal(L.choice(back, "pet", P).state, "none");
+
+  const s2 = L.load(null), c = L.add(s2, "custom", "k", "m", 1, undefined, "https://one.example/v1");
+  L.allow(s2, "notes", c.id);
+  assert.equal(L.pick(s2, "notes", PC).id, c.id);
+  L.edit(s2, c.id, "", "m2", undefined, "https://one.example/v2");
+  assert.equal(L.pick(s2, "notes", PC).id, c.id, "another model or path at the same host is the same receiver");
+  L.edit(s2, c.id, "k2", "m2", undefined, "https://two.example/v1");
+  assert.deepEqual([L.choice(s2, "notes", PC).state, L.pick(s2, "notes", PC)], ["lost", null]);
+});
+
+test("own words: no AI is an answer too; it is stored, and an older runtime's document only ever asks again", () => {
+  const { st, a } = own();
+  L.allow(st, "notes", ""); L.allow(st, "pet", a.id);
+  const back = L.load(plain(L.toDoc(st)));
+  assert.equal(L.choice(back, "notes", P).state, "off");
+  assert.equal(L.pick(back, "pet", P).id, a.id);
+  /* a runtime from before keeps line and model only */
+  const old = plain(L.toDoc(st));
+  for (const k in old.use) old.use[k] = { line: old.use[k].line, model: old.use[k].model };
+  const again = L.load(old);
+  assert.deepEqual(["notes", "pet"].map((u) => L.choice(again, u, P).state), ["ask", "ask"]);
+  assert.equal(L.seen(again, "pet"), false);
 });

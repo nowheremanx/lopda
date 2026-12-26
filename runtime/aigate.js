@@ -297,6 +297,9 @@ function rows(led,now){
   });
 }
 
+/* has this one ever sent anything, as far back as the ledger goes? */
+function used(led,who){ for(var d in led.days) if(own(led.days,d) && own(led.days[d],who)) return true; return false; }
+
 /* ---- the budgets ---- */
 function cap(x){ return typeof x==="number" && isFinite(x) && x>=0 ? Math.floor(x) : null; }
 function loadBudget(doc){
@@ -546,7 +549,7 @@ function gate(env){
 window.LopdaAiGate={LIMITS:LIMITS, DEFAULTS:DEFAULTS, BUILTIN:BUILTIN, KEEP_DAYS:KEEP_DAYS, KEEP_GAMES:KEEP_GAMES,
   PICTURES:PICTURES, pictureTokens:pictureTokens, estimateMessages:estimateMessages, fit:fit, enlarge:enlarge, hasPictures:hasPictures, withPictures:withPictures,
   dayKey:dayKey, monthKey:monthKey, estimate:estimate, messagesText:messagesText, clean:clean, extractJson:extractJson,
-  emptyLedger:emptyLedger, loadLedger:loadLedger, toDoc:toDoc, record:record, endGame:endGame, spentBy:spentBy,
+  emptyLedger:emptyLedger, loadLedger:loadLedger, toDoc:toDoc, record:record, used:used, endGame:endGame, spentBy:spentBy,
   appsMonth:appsMonth, gameSpent:gameSpent, gameUse:gameUse, costOf:costOf, rows:rows, loadBudget:loadBudget, budgetDoc:budgetDoc, limitsFor:limitsFor,
   left:left, allow:allow, limiter:limiter, gate:gate, RETRY:RETRY, RETRY_WAIT:RETRY_WAIT, RATE_WAIT:RATE_WAIT, RATE_COOL:RATE_COOL, RATE_GAP:RATE_GAP};
 })();
