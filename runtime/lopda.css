@@ -392,6 +392,8 @@ textarea::placeholder{color:var(--ink-2)}
 .set-ai-add{width:100%;min-height:44px;padding:0 8px;box-sizing:border-box;background:none;border:0;border-top:1px dashed var(--ink-2);color:inherit;font:inherit;text-align:left;cursor:pointer}
 .set-ai-add:active{background:var(--lcd-2)}
 .set-ai-add.focus{outline:3px solid var(--ink);outline-offset:2px}
+.set-ai-cmd{margin:0;padding:8px;border:2px solid var(--ink);font-family:var(--f-pix);font-size:16px;line-height:1.25;white-space:pre-wrap;word-break:break-all;-webkit-user-select:text;user-select:text}
+#set-ai-oll-say,#set-ai-oll-note{white-space:pre-line}
 .set-ai-uses{display:flex;flex-direction:column;gap:2px;border-top:1px dashed var(--ink-2);margin-top:4px;padding-top:4px}
 .set-ai-row{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 8px;box-sizing:border-box;background:none;border:0;border-bottom:1px dashed var(--ink-2);color:inherit;font:inherit;text-align:left;cursor:pointer}
 .set-ai-row:active{background:var(--lcd-2)}

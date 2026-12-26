@@ -13,7 +13,7 @@
   var TONES = [[0x1f, 0x2a, 0x14], [0x4a, 0x5a, 0x32], [0x7d, 0x8a, 0x58], [0xa3, 0xad, 0x7e]];
   var NAMES = { zh: ["阿青", "老周", "小满", "大川", "米粒", "石头", "阿树", "小雪", "老马", "七七", "大鹏", "豆豆", "春生", "木兰", "铁柱", "冬瓜", "可乐", "花卷", "团子", "阿福"],
     en: ["Ash", "Bo", "Cleo", "Dov", "Eli", "Fen", "Gus", "Hana", "Ivo", "Jun", "Kit", "Lux", "Moe", "Nia", "Otto"] };
-  var SEATS = 6, LEVEL = 0, G = null, saved = null, running = false, live = null, lines = [], pick = "", showThink = true, thinking = {}, aiState = "none";
+  var SEATS = 6, LEVEL = 0, G = null, saved = null, running = false, live = null, lines = [], seated = [], showThink = true, thinking = {}, aiState = "none";
   var asking = null, lastKind = "", posting = null, dropped = null, draftTimer = null; /* the player's open question: {i, kind, ctx, resolve, reject} */
   var $ = function (id) { return document.getElementById(id); };
   var fmt = function (s, v) { return String(s).replace(/\{(\w+)\}/g, function (m, k) { return v[k] != null ? v[k] : ""; }); };
@@ -49,11 +49,23 @@
       var n = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
       if (LANG === "en" || !names.some(function (m) { return m.split("").some(function (c) { return n.indexOf(c) >= 0; }); })) names.push(n);
     }
-    var ids = lines.map(function (l) { return l.id; });
+    var ids = atTable().map(function (l) { return l.id; });
     return { v: 1, lang: LANG, level: LEVEL, mode: mode, me: mode === "play" ? Math.floor(Math.random() * N) : -1,
       game: "ww" + Date.now().toString(36), w: WW.newGame({ seed: seed, seats: N }), names: names,
       faces: names.map(function () { return (Math.random() * 1e9) | 0; }), mem: {}, minds: [], pend: {}, tok: names.map(function () { return 0; }),
-      line: pick === "mix" ? names.map(function (n, k) { return ids.length ? ids[k % ids.length] : ""; }) : names.map(function () { return pick; }) };
+      line: names.map(function (n, k) { return ids.length ? ids[k % ids.length] : ""; }) };
+  }
+  /* the lines that sit at the table, ticked on the lines page and kept in "lines"; until any is ticked, and once every
+     ticked one is gone, the player's default line alone, so no second line is ever spent unasked */
+  function atTable() {
+    var on = lines.filter(function (l) { return seated.indexOf(l.id) >= 0; });
+    return on.length ? on : lines.filter(function (l) { return l.def; }).concat(lines).slice(0, 1);
+  }
+  /* several models at one table: each talks under its own model's name, where the cards are open anyway */
+  function mixedTable() {
+    var seen = {}, n = 0;
+    G.names.forEach(function (x, i) { var m = i === G.me ? "" : modelOf(i); if (m && !seen[m]) { seen[m] = 1; n++; } });
+    return n > 1;
   }
   function playing() { return G && G.mode === "play"; }
   function replaying() { return !!(G && G.mode === "replay"); }
@@ -488,7 +500,7 @@
   function bubble(i, head, text) {
     var m = el("div", "msg" + (i === G.me ? " mine" : "")), b = el("div", "bub");
     m.appendChild(avatar(G.faces[i], !G.w.alive[i]));
-    b.appendChild(el("small", "hd", head));
+    b.appendChild(el("small", "hd", head + (i !== G.me && reveal() && mixedTable() ? " · " + modelOf(i) : "")));
     b.appendChild(el("span", "", text));
     m.appendChild(b);
     return { row: m, bub: b };
@@ -747,13 +759,25 @@
     });
   }
   function drawLines() {
-    var sel = $("lineSel"); sel.textContent = "";
-    var opts = [["", T.lineDef]].concat(lines.map(function (l) { return [l.id, l.name + (l.model ? " · " + l.model : "")]; }));
-    if (lines.length > 1) opts.push(["mix", T.lineMix]);
-    opts.forEach(function (o) { var x = el("option", "", o[1]); x.value = o[0]; sel.appendChild(x); });
-    if (!opts.some(function (o) { return o[0] === pick; })) pick = "";
-    sel.value = pick;
+    var box = $("lineList"), on = atTable(); box.textContent = "";
+    lines.forEach(function (l) {
+      var yes = on.indexOf(l) >= 0, b = btn("", "line-" + l.id, yes ? "primary" : "", function () { toggleLine(l.id); });
+      b.setAttribute("role", "checkbox"); b.setAttribute("aria-checked", yes ? "true" : "false");
+      b.appendChild(el("i", yes ? "tick on" : "tick", ""));
+      b.appendChild(el("span", "", l.name + (l.model && l.model !== l.name ? " · " + l.model : "")));
+      if (l.def) b.appendChild(el("small", "", T.lineDef));
+      box.appendChild(b);
+    });
     $("linePick").hidden = lines.length < 2;
+  }
+  /* one at least stays */
+  function toggleLine(id) {
+    var on = atTable().map(function (l) { return l.id; }), at = on.indexOf(id);
+    if (at < 0) on.push(id); else if (on.length > 1) on.splice(at, 1); else return;
+    seated = on;
+    try { PAD.save("lines", { on: seated }); } catch (e) {}
+    drawLines();
+    var b = $("lineList").querySelector('[data-v="line-' + id + '"]'); if (b) b.focus();
   }
   function openTable() { logOf = null; clearTimeout(settle); settle = 0; screen("table"); drawSeats(); drawLog(); drawBar(); clearAct(); }
   function start(g) {
@@ -909,7 +933,6 @@
   $("seatsBack").addEventListener("click", function () { screen("menu"); });
   $("linesBack").addEventListener("click", function () { screen("menu"); });
   $("toSettings").addEventListener("click", function () { if (PAD.ai && PAD.ai.openSettings) PAD.ai.openSettings(); });
-  $("lineSel").addEventListener("change", function () { pick = $("lineSel").value; });
   $("run").addEventListener("click", function () {
     PAD.sfx("tap");
     if (G && G.w.winner) { start(newGame(G.mode || "watch")); return; }
@@ -918,6 +941,7 @@
   $("thinkBtn").addEventListener("click", function () { showThink = !showThink; drawBar(); drawLog(); });
   $("soundBtn").addEventListener("click", function () { WWS.set(!WWS.on()); try { PAD.save("sound", { on: WWS.on() }); } catch (e) {} drawBar(); });
   PAD.load("seats").then(function (v) { if (v && BOARDS.indexOf(v.n) >= 0) SEATS = v.n; if (v && T.levels[v.level]) LEVEL = v.level; }, function () {});
+  PAD.load("lines").then(function (v) { if (v && Array.isArray(v.on)) { seated = v.on.filter(function (x) { return typeof x === "string"; }); drawLines(); } }, function () {});
   PAD.load("sound").then(function (v) { if (v && v.on === false) { WWS.set(false); drawBar(); } }, function () {});
   $("menuBtn").addEventListener("click", toMenu);
   $("log").addEventListener("click", readOn);
