@@ -209,11 +209,37 @@ test("a speech without a say field is told the field name and format; last-words
   };
   const a = await WWAI.decide(G, WW.next(G.w), { lang: "zh", chat });
   assert.equal(n, 2);
-  assert.match(seenRetry, /missing "say".*"say": "\.\.\."/);
+  assert.match(seenRetry, /missing "say".*"say": "\.\.\.", "against": \[.*"claim": null or \[/, "every field of the turn, not only say");
   assert.ok(a.text && !a.drop, "the second answer is spoken");
   assert.equal(G.minds[0].via, "ai");
   assert.equal(G.minds[0].wrong.length, 1);
-  assert.equal(G.minds[0].wrong[0], 'missing "say": put your spoken words in a string "say". Format: {"think": "...", "say": "..."}.');
+  /* the export keeps 160 characters: enough to see which field was missing */
+  assert.match(G.minds[0].wrong[0], /^missing "say": put your spoken words in a string "say"\./);
+});
+test("a seer whose first answer had no say keeps its check when it answers again with the fields the retry shows", async () => {
+  const ctx = loadAI(), { WW, WWAI, WWRef } = ctx, w = WW.newGame({ seed: 1, roles: ["seer", "wolf", "villager", "villager", "wolf", "villager", "witch", "wolf", "hunter", "wolf", "idiot", "villager"] });
+  const G = { w, names: "甲乙丙丁戊己庚辛壬癸子丑".split(""), mem: {}, minds: [], pend: {}, level: 1 };
+  /* the first night, up to the seer's own speech: it has checked seat 2, a werewolf */
+  for (let d = WW.next(w); d.kind !== "speak" || d.seat !== 0; d = WW.next(w)) {
+    assert.equal(WW.act(w, d.kind === "wolf" ? { target: 5 } : d.kind === "witch" ? { save: true } : d.kind === "seer" ? { target: 1 } : { text: "过。" }), null, d.kind);
+    G.pend = {};
+  }
+  const full = { think: "该跳了", say: "我是预言家，昨晚验了2号，是狼人，今天请都投2号。", against: [2], claim: [{ seat: 2, wolf: true }] };
+  let n = 0;
+  const chat = (req) => {
+    /* like the models that copy the format they were shown last: only its fields come back */
+    const shown = lastMsg(req).split("That answer cannot be used").pop(), j = {};
+    if (!n++) Object.assign(j, { think: "该跳了", look: null, seat: 1 });
+    else for (const k of Object.keys(full)) if (shown.includes(`"${k}":`)) j[k] = full[k];
+    const text = JSON.stringify(j), p = Promise.resolve({ text, json: j, usage: {} });
+    p.stop = () => {};
+    return p;
+  };
+  assert.equal(WW.act(w, await WWAI.decide(G, WW.next(w), { lang: "zh", chat })), null);
+  assert.equal(n, 2);
+  const mine = WWRef.claims(w).find((c) => c.s === 0);
+  assert.ok(mine, "the referee has the seer's claim");
+  assert.deepEqual(JSON.parse(JSON.stringify(mine.checks.map((c) => [c.s, c.wolf]))), [[1, true]]);
 });
 test("a werewolf's speech that counts the werewolves still in as a fact goes back: the table cannot know", async () => {
   /* the owner's twelve-seat game, 2026-12-24: "现在剩6人，3狼3好" from a werewolf, and a villager took the number over */
