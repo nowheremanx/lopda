@@ -135,11 +135,12 @@ var FILM = { LIGHTS: true };
       g.rect(34, 72, 48, 76, I); g.rect(37, 75, 42, 73, M); g.rect(40, 78, 36, 70, I); g.rect(41, 79, 34, 69, D);
       g.rect(45, 84, 12, 24, I); g.rect(46, 85, 10, 22, D); g.rect(60, 84, 11, 24, I); g.rect(61, 85, 9, 22, D); g.rect(45, 114, 26, 26, I); g.rect(46, 115, 24, 24, D);
       /* you put it on the stool, step back, and only then does the door open, a hand's breadth */
-      var gap = Math.round(9 * ease(t, 3.2, 0.5)), down = t > 1.5, x = down ? 104 + Math.round(22 * ease(t, 1.7, 0.9)) : 104, wave = Math.floor(t * 4) % 2;
+      var gap = Math.round(12 * ease(t, 3.2, 0.5)), down = t > 1.5, x = down ? 104 + Math.round(22 * ease(t, 1.7, 0.9)) : 104, wave = Math.floor(t * 4) % 2;
       if (gap) {
         g.rect(41, 79, gap, 69, P); g.rect(41 + gap, 79, 2, 69, I); for (i = 0; i < 12; i++) g.rect(38 - i * 2, 149 + i, gap + 4 + i, 1, i < 5 ? P : M);
-        g.clip(41, PY, gap, PH); man(g, 45, FL, 1, { hair: "short", coat: M, legs: D, mask: true }); g.clip(0, PY, W, PH);
-        if (t > 4) { i = wave * 2; g.rect(48, 103, 9, 5, I); g.rect(49, 104, 7, 3, M); g.rect(55 + i, 99, 5, 8, I); g.rect(56 + i, 100, 3, 6, P); }
+        g.clip(41, PY, gap, PH); man(g, 46, FL, 1, { hair: "short", coat: M, legs: D, mask: true }); g.clip(0, PY, W, PH);
+        /* an arm comes out through the gap, bent at the elbow, and the hand on it goes to and fro */
+        if (t > 4) { var out = ease(t, 4, 0.3), ex = 49 + 10 * out, hx = ex + 1 + (wave ? 4 : -1) * out, hy = 123 - 13 * out; [[7, I], [5, M]].forEach(function (q) { stroke(g, 47, 122, ex, 123, q[0], q[1]); stroke(g, ex, 123, hx, hy, q[0], q[1]); }); g.rect(hx - 3, hy - 7, 7, 8, I); g.rect(hx - 2, hy - 6, 5, 6, P); g.rect(hx - 3, hy - 3, 1, 2, P); }
       }
       g.rect(66, 134, 24, 3, I); g.rect(67, 135, 22, 1, P); g.rect(69, 137, 2, 13, I); g.rect(85, 137, 2, 13, I);
       if (down) { sack(g, 78, 121); for (i = 0; i < 3; i++) g.rect(74 + i * 4, 111 - (Math.floor(t * 6) + i * 3) % 6, 1, 3, M); }
