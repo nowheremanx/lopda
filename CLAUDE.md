@@ -31,7 +31,10 @@ and origin lines;
 `two-pies.md`, 两张饼 / Two Pies, a store app: the parts of one's life as a pie one wants and a pie one got, two taps to note, a tick on what was planned is a note too, one line a week by rule (0.1.0-beta, decisions.md section 157);
 `midlife.md`, 中年修炼手册 / MidLife, a draft store game of middle-aged hobbies in five tiers, built in seven slices, decisions.md section 112).
 Store app built on PAD.ai: `registry/apps/odd-word`, 谁是卧底 / Odd Word, six seats of AI players on the player's own AI line with a referee AI, two line levels, deep thinking, words after the game and an export that loads back as a replay; three AI levels, one public record in every prompt, `src/referee.js` as the one place that says what a seat or the screen may know (a tap on a face opens that player's page with the player's own marks, the vote is keys at the foot, section 151), `src/mind.js` for what follows from the marks an AI gives each clue (the model judges one clue at a time, the code infers), and `tools/odd-word-ai.mjs` for what a game costs and how long it waits, with a stand-in or a real model, and `--press` for how well it judges twelve moments of real games (decisions.md sections 118, 138 and 139; the plan is the AI gateway doc in that section).
-Store app without a design draft: `registry/apps/kegel-crew`, 劲肛团 / KegelUp, a follow-along pelvic floor class to five original
+Store app without a design draft: `registry/apps/courier-king`, 单王 / Courier, two-minute delivery runs for one thumb through thirteen quarters of nine Chinese cities, their
+streets redrawn by hand beside openstreetmap.org (never copied data), ten years of what riders lived through and an evening bill: `src/10-rules.js` is the rules without the screen,
+decisions.md sections 136, 141, 142, 144 and 154.
+Another: `registry/apps/kegel-crew`, 劲肛团 / KegelUp, a follow-along pelvic floor class to five original
 four-on-the-floor songs on its own Web Audio sequencer, with Coach Lift and an endless office tower (decisions.md section 113).
 
 ## Layout
