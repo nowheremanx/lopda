@@ -24,6 +24,8 @@ html[lang=zh] body{line-height:1.85}
 html[lang=zh] .en,html[lang=en] .zh{display:none!important}
 .wrap{max-width:1080px;margin:0 auto;padding:0 max(20px,env(safe-area-inset-right,0px)) 0 max(20px,env(safe-area-inset-left,0px))}
 img{display:block;width:100%;height:auto}
+/* 100vw counts a desktop browser's scroll bar: what it sticks out is cut off, or a narrow window scrolls sideways */
+main{overflow-x:hidden;overflow-x:clip}
 p{margin:0 0 1em}
 p:last-child{margin-bottom:0}
 /* the opening: number and title at the top left, the film beside them */
