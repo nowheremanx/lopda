@@ -121,7 +121,7 @@ test("the AI level is the number of look-ups a turn: none, one, up to three; the
     assert.equal(G.minds[0].looks.length, level === 1 ? 1 : 3);
     assert.ok(!JSON.stringify(G.mem).includes("THE REFEREE"), "a look-up is not kept in the conversation");
   }
-  /* answered at once, a look-up that names nobody, and one asked for too often: each still ends in one legal answer */
+  /* a look-up that names nobody, and one asked for after the looks are spent: each still ends in one legal answer */
   const { G } = dayTwo(ctx); G.level = 1;
   let n = 0;
   const odd = (req) => { n++; const j = { think: "", look: "player", seat: 99 }; if (n > 2) return base(req); const p = Promise.resolve({ text: JSON.stringify(j), json: j, usage: {} }); p.stop = () => {}; return p; };
@@ -131,6 +131,89 @@ test("the AI level is the number of look-ups a turn: none, one, up to three; the
   const w = ctx.WW.newGame({ seed: 2 }), H = { w, names: "甲乙丙丁戊己".split(""), mem: {}, minds: [], level: 2 }, asked = [];
   await ctx.WWAI.decide(H, ctx.WW.next(w), { lang: "zh", chat: (req) => { asked.push(lastMsg(req)); return base(req); } });
   assert.doesNotMatch(asked.join(), /LOOK/);
+});
+test("a model that answers at once while a look-up is offered still sees its own answer format (qwen dropped say under LOOK_ASK)", async () => {
+  const ctx = loadAI(), { WW, WWAI } = ctx, NAMES = "甲乙丙丁戊己庚辛壬癸子丑".split("");
+  for (const [level, lookEvery] of [[1, 3], [2, 4]]) {
+    let looks = 0, offeredChecked = false;
+    /* a literal template-follower like qwen: it fills only the keys of the last ANSWER WITH ONE JSON OBJECT block; if that
+       block is the look-up schema it writes think / look:null / its own seat and never a "say" (the owner's 0.10.12 export).
+       Every third/fourth turn with looks offered it looks one player up instead, so both paths run. */
+    for (let seed = 1; seed <= 2; seed++) {
+      const w = WW.newGame({ seed, seats: 12 }), G = { w, names: NAMES, mem: {}, minds: [], pend: {}, level };
+      let curD = null, seq = 0;
+      const chat = (req) => {
+        const last = lastMsg(req), mark = "ANSWER WITH ONE JSON OBJECT, NOTHING ELSE:\n", tail = last.slice(last.lastIndexOf(mark) + mark.length);
+        const firstLine = tail.split("\n")[0], keys = [...firstLine.matchAll(/"(\w+)":/g)].map((m) => m[1]);
+        if (last.includes("To look up, answer with")) {
+          offeredChecked = true;
+          assert.ok(keys.includes("say") || keys.some((k) => ["kill", "save", "check", "vote", "shoot"].includes(k)), "the trailing format is the turn's own answer, keys: " + keys);
+          assert.ok(!keys.includes("look"), "the trailing format is not the look-up format: " + firstLine);
+        }
+        const seat = +/seat(\d+)/.exec(req.who)[1] - 1, n = 12, fresh = !last.startsWith("THE REFEREE:") && !/That answer cannot be used/.test(last);
+        const wantLook = fresh && /look-ups? this turn/.test(last) && (++seq % lookEvery === 1);
+        let j;
+        if (wantLook) j = { think: "核对一下", look: "player", seat: (seat + 2) % n + 1 };
+        else {
+          j = {};
+          for (const k of keys) {
+            if (k === "think") j.think = "暂信1号。";
+            else if (k === "look") j.look = null;
+            else if (k === "seat") j.seat = seat + 1;
+            else if (k === "say") j.say = "我暂信1号预言家的判断，重点听后面几位的表态。";
+            else if (k === "against") j.against = [];
+            else if (k === "claim") j.claim = null;
+            else if (k === "kill") j.kill = curD.options[0] + 1;
+            else if (k === "save") j.save = false;
+            else if (k === "poison") j.poison = "none";
+            else if (k === "check") j.check = curD.options[0] + 1;
+            else if (k === "vote") j.vote = "abstain";
+            else if (k === "shoot") j.shoot = "none";
+          }
+        }
+        const text = JSON.stringify(j), p = Promise.resolve({ text, json: j, usage: {} });
+        p.stop = () => {};
+        return p;
+      };
+      for (let d = WW.next(w); d; d = WW.next(w)) {
+        curD = d;
+        const a = await WWAI.decide(G, d, { lang: "zh", chat });
+        assert.equal(WW.act(w, a), null, "legal act for " + d.kind);
+        G.pend = {};
+      }
+      assert.ok(G.w.winner, "game finishes");
+      assert.ok(!G.w.events.some((e) => e.drop === 2), "no speech silenced by invalid answers");
+      assert.ok(!G.minds.some((m) => m.via === "fallback"), "no turn fell back on invalid answers: " + JSON.stringify(G.minds.filter((m) => m.via === "fallback")));
+      for (const m of G.minds) if (m.looks) looks += m.looks.length;
+    }
+    assert.ok(looks > 0 && offeredChecked, "look-ups still offered and used");
+  }
+});
+test("a speech without a say field is told the field name and format; last-words character limit matches the prompt", async () => {
+  const ctx = loadAI(), { WW, WWAI, WWBots } = ctx, { G, act } = dayTwo(ctx);
+  assert.match(WWAI.system(G, 0, { lang: "zh" }), /at most 100 characters \(80 in last words\)/);
+  assert.match(WWAI.system(G, 0, { lang: "en" }), /at most 400 characters \(320 in last words\)/);
+  /* find a regular speech turn (not last words) */
+  while (WW.next(G.w) && WW.next(G.w).kind !== "speak") {
+    const d = WW.next(G.w), a = WWBots.decide(G.w, d, () => 0.3, WWAI.BOT, {}), r = WW.act(G.w, a);
+    if (r) throw new Error(r); G.pend = {};
+  }
+  let n = 0, seenRetry = "";
+  const chat = (req) => {
+    n++;
+    let j = { think: "想好了", look: null, seat: 3 };
+    if (n > 1) { seenRetry = lastMsg(req); j = { think: "想好了", say: "我信1号的查验，今天跟着他归票。" }; }
+    const text = JSON.stringify(j), p = Promise.resolve({ text, json: j, usage: {} });
+    p.stop = () => {};
+    return p;
+  };
+  const a = await WWAI.decide(G, WW.next(G.w), { lang: "zh", chat });
+  assert.equal(n, 2);
+  assert.match(seenRetry, /missing "say".*"say": "\.\.\."/);
+  assert.ok(a.text && !a.drop, "the second answer is spoken");
+  assert.equal(G.minds[0].via, "ai");
+  assert.equal(G.minds[0].wrong.length, 1);
+  assert.equal(G.minds[0].wrong[0], 'missing "say": put your spoken words in a string "say". Format: {"think": "...", "say": "..."}.');
 });
 test("a werewolf's speech that counts the werewolves still in as a fact goes back: the table cannot know", async () => {
   /* the owner's twelve-seat game, 2026-12-24: "现在剩6人，3狼3好" from a werewolf, and a villager took the number over */
