@@ -298,20 +298,25 @@ var FILM = { LIGHTS: true };
     var i = Math.min(3, Math.floor(t / 2.5)), left = Math.max(0, Math.ceil(end - t - 0.05)); sheet(g, {}); g.clip(0, 14, 160, 148); CUTS[i](g, t - i * 2.5); g.clip();
     g.text(T(C.left), 80, 167, { align: "center", color: M }); bigText(g, "00:" + (left < 10 ? "0" : "") + left, 80, 183, 2, left < 4 && t * 4 % 2 < 1 ? M : P);
   }
-  /* the open road at daybreak, up and down, and who else is on it */
-  function hills(X) { return 13 * Math.sin(X / 47) + 7 * Math.sin(X / 23 + 1.3); }
+  /* the ring road at daybreak: flat, the city behind it in three distances, and who else is on it. It was a country road over hills
+     once, and looked like going home for the New Year (the owner) */
   function open(g, t) {
-    var v = 60 + t * 62, i, x, y, far = t * 9, cam = hills(v + 66) * 0.35, sun = 64 - t * 1.4; sheet(g, { say: t > 2 ? THEEND.road : null }); g.clip(0, 14, 160, 148);
-    g.rect(0, 14, 160, 148, M); g.rect(0, 14, 160, 22, D); for (i = 0; i < 14; i++) g.dither(0, 36 + i, 160, 1, D, i < 5 ? 3 : i < 10 ? 2 : 1); g.dither(0, 76, 160, 10, P, 1); g.dither(0, 86, 160, 40, P, 2);
-    for (i = -31; i <= 31; i++) { x = Math.round(Math.sqrt(31 * 31 - i * i)); g.dither(108 - x, Math.round(sun) + i, x * 2 + 1, 1, P, 1); } g.circle(108, Math.round(sun), 19, P, true);
-    for (x = 0; x < 160; x++) { y = Math.round(92 - 13 * Math.abs(Math.sin((x + far) / 41)) - 8 * Math.abs(Math.sin((x + far) / 17 + 2))); g.rect(x, y, 1, 80, D); }
-    /* a lower road far off, and it is full */
-    for (x = 0; x < 160; x++) g.rect(x, Math.round(112 + 5 * Math.sin((x + far * 3) / 33)), 1, 60, I);
-    for (i = 0; i < 40; i++) if (hash(i, 21) < ease(t, 1.5, 6)) { x = (hash(i, 22) * 190 + t * (14 + hash(i, 23) * 8)) % 190 - 15; y = 112 + 5 * Math.sin((x + far * 3) / 33); g.rect(x, y - 3, 3, 3, I); g.rect(x + 3, y - 3, 2, 2, P); }
-    for (i = Math.floor(v / 74); i < (v + 170) / 74; i++) { x = Math.round(i * 74 - v); y = Math.round(138 - hills(i * 74) + cam); g.rect(x, y - 62, 2, 62, I); g.rect(x - 5, y - 58, 12, 1, I); }
-    for (x = 0; x < 160; x++) { y = Math.round(138 - hills(x + v) + cam); g.rect(x, y - 1, 1, 60, I); g.rect(x, y + 1, 1, 17, D); g.rect(x, y + 1, 1, 1, M); if ((x + Math.round(v)) % 26 < 13) g.rect(x, y + 9, 1, 2, P); }
-    function on(p, k, o) { var X = v + p, a = Math.atan2(hills(X + 38 * k) - hills(X), 38 * k); if (p > -60 && p < 170) rider(g, p, 139 - hills(X) + cam, k, a, t + p, o); }
-    on(170 - 21 * t, 0.8, { rival: "zhou" }); on(-96 + 13 * ease(t, 4, 5) * 8, 0.8, { rival: "fei" }); on(48, 1, { day: true });
+    var v = 60 + t * 74, i, j, k, x, y, h, gy = 141, sun = 66 - t * 1.4; sheet(g, { say: t > 2 ? THEEND.road : null }); g.clip(0, 14, 160, 148);
+    g.rect(0, 14, 160, 148, M); g.rect(0, 14, 160, 22, D); for (i = 0; i < 14; i++) g.dither(0, 36 + i, 160, 1, D, i < 5 ? 3 : i < 10 ? 2 : 1); g.dither(0, 70, 160, 12, P, 1); g.dither(0, 82, 160, 40, P, 2);
+    for (i = -31; i <= 31; i++) { x = Math.round(Math.sqrt(31 * 31 - i * i)); g.dither(108 - x, Math.round(sun) + i, x * 2 + 1, 1, P, 1); }
+    g.circle(108, Math.round(sun), 19, P, true);
+    /* far off: towers with cranes among them; nearer: houses, a few of them already up */
+    var o = t * 7, a = Math.floor(o / 15) - 1; for (i = a; i < a + 14; i++) { x = Math.round(i * 15 - o); h = 14 + Math.round(hash(i, 41) * 32); g.rect(x, 116 - h, 11 + Math.floor(hash(i, 42) * 5), h, D); if (hash(i, 43) > 0.75) g.rect(x + 5, 110 - h, 1, 6, D); if (hash(i, 44) > 0.86) { g.rect(x + 3, 98 - h, 1, 18, D); g.rect(x - 5, 98 - h, 20, 1, D); } }
+    o = t * 20; a = Math.floor(o / 27) - 1; for (i = a; i < a + 9; i++) { x = Math.round(i * 27 - o); h = 12 + Math.round(hash(i, 45) * 20); g.rect(x, 122 - h, 25, h, I); for (j = 125 - h; j < 114; j += 5) for (k = 3; k < 22; k += 5) if (hash(i * 9 + k, j) < 0.28) g.rect(x + k, j, 2, 2, P); }
+    /* the other road, up on its pillars, and it is full */
+    g.rect(0, 114, 160, 4, I); g.rect(0, 114, 160, 1, D); g.rect(0, 118, 160, 12, D); o = t * 32; for (i = Math.floor(o / 40); i < (o + 170) / 40; i++) g.rect(Math.round(i * 40 - o), 118, 5, 14, I);
+    for (i = 0; i < 40; i++) if (hash(i, 21) < ease(t, 1.5, 6)) { x = Math.round((hash(i, 22) * 190 + t * (14 + hash(i, 23) * 8)) % 190 - 15); g.rect(x, 111, 3, 3, I); g.rect(x + 1, 109, 2, 2, I); g.rect(x + 3, 111, 2, 2, P); }
+    /* this one: a rail, lamps still lit, the line down the middle */
+    g.rect(0, 130, 160, 40, I); g.rect(0, 131, 160, 1, M); for (i = Math.floor(v / 13); i < (v + 170) / 13; i++) g.rect(Math.round(i * 13 - v), 131, 2, 7, D);
+    for (i = Math.floor(v / 92); i < (v + 190) / 92; i++) { x = Math.round(i * 92 - v); g.rect(x, 66, 2, 72, I); g.rect(x - 13, 66, 14, 2, I); g.rect(x - 14, 68, 8, 2, P); }
+    g.rect(0, gy - 3, 160, 30, D); g.rect(0, gy - 3, 160, 1, M); for (i = Math.floor(v / 40); i < (v + 170) / 40; i++) g.rect(Math.round(i * 40 - v), 155, 22, 2, P);
+    function on(p, y, k, r) { if (p > -60 && p < 170) rider(g, p, y, k, 0, t + p, r); }
+    on(170 - 21 * t, gy + 1, 0.8, { rival: "zhou" }); on(-96 + 104 * ease(t, 4, 5), gy + 4, 0.86, { rival: "fei" }); on(48, gy + 9, 1, { day: true });
     /* out of the lamp, into the day */
     if (t < 0.5) { i = Math.round(170 * (1 - ease(t, 0, 0.5))); g.circle(108, 64, i, P, true); }
     g.clip();
