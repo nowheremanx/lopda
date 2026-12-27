@@ -272,19 +272,25 @@ var FILM = { LIGHTS: true };
     g.rect(x - 1, y - h - 1, w + 2, h + 1, I); g.rect(x, y - h, w, h - r, kind ? M : D); g.rect(x + r, y - h + Math.ceil(k * 2), w - r * 2, Math.round(h * 0.34), I); g.rect(x + r + 1, y - h + Math.ceil(k * 3), Math.round(w * 0.3), Math.ceil(k), M);
     g.rect(x + 1, y - Math.round(h * 0.42), Math.ceil(3 * k), Math.ceil(2 * k), P); g.rect(x + w - 1 - Math.ceil(3 * k), y - Math.round(h * 0.42), Math.ceil(3 * k), Math.ceil(2 * k), P); g.rect(x + 1, y - r, Math.ceil(4 * k), r, I); g.rect(x + w - 1 - Math.ceil(4 * k), y - r, Math.ceil(4 * k), r, I);
   }
+  /* where you and the cars are, seen from behind you: one passes on the left, the next on the right, 0.8 s apart, and you are already on the other
+     side. The road starts above your helmet, so no car comes out from behind you either; the test measures that nothing ever touches */
+  var HZ = 54;
+  function weave(t) {
+    var turn = Math.max(-1, Math.min(1, Math.cos((t + 0.14) / 0.8 * Math.PI) * 1.3)), near = 80 - turn * 22, cars = [];
+    for (var i = 4; i >= 0; i--) { var z = 0.98 - (0.3 + i * 0.8 - t) * 0.9, d = z * z; if (z > 0.06 && z < 1.35) cars.push({ x: 80 + (near - 80) * d + (i % 2 ? 0.68 : -0.68) * (4 + d * 112), y: HZ + d * 108, k: 0.12 + d * 2.1, kind: i === 1 || i === 4 ? 1 : 0 }); }
+    return { x: 80 + Math.round(turn * 9), y: 166, lean: turn * 0.12, near: near, cars: cars };
+  }
   /* the four pictures of the race, a bar each, cut as short as a trailer: beside you, behind you, against the others, and into your lamp */
   var CUTS = [
     function (g, t) { var v = 40 + t * 250; street(g, v, 138); wind(g, t, 9, 60, 132); rider(g, 38 + Math.round(16 * ease(t, 0, 2.5)), 152, 1.35, 0, t, { beam: true, tuck: t > 1.2 }); near(g, v); },
     function (g, t) {
-      /* over your shoulder, between the cars */
-      var i, y, hz = 62, sway = Math.sin(t * 2.7) * 26, mid = 80 - sway * 0.5, v = t * 1.5; g.rect(0, 14, 160, 148, I);
+      /* over your shoulder, between the cars: weave() says where everything is */
+      var i, y, w = weave(t), hz = HZ, near = w.near, mid = 80, v = t * 1.5; g.rect(0, 14, 160, 148, I);
       for (i = 0; i < 10; i++) { var h = 16 + Math.floor(hash(i, 4) * 26), x = Math.round(mid - 80 + i * 16); g.rect(x, hz - h, 14, h, D); for (y = hz - h + 3; y < hz - 2; y += 4) for (var q = 2; q < 12; q += 4) if (hash(i * 7 + q, y) < 0.6) g.rect(x + q, y, 2, 2, hash(y, i) < 0.4 ? P : M); }
-      for (y = hz; y < 162; y++) { var d = (y - hz) / 100, half = 3 + d * 104, c = mid + (80 - sway * 1.7 - mid) * d; g.rect(c - half, y, half * 2, 1, D); g.rect(c - half - 1 - d * 3, y, 1 + d * 3, 1, M); g.rect(c + half, y, 1 + d * 3, 1, M); var z = 1 / Math.max(0.04, d) * 0.5 + v * 4; if (z % 1 < 0.5) { g.rect(c - half / 3 - d * 2, y, 1 + d * 3, 1, P); g.rect(c + half / 3 - d * 2, y, 1 + d * 3, 1, P); } }
-      function put(z, lane, kind) { var d = z * z, y = hz + d * 100; if (z > 0.06 && z < 1.35) car(g, mid + (80 - sway * 1.7 - mid) * d + lane * (3 + d * 104), y, 0.12 + d * 2.1, kind); }
-      function lamps(z, side) { var d = z * z, x = mid + (80 - sway * 1.7 - mid) * d + side * (8 + d * 128), y = hz + d * 100, h = 6 + d * 100, w = Math.max(1, Math.round(d * 5)); g.rect(x, y - h, w, h, M); g.rect(x - (side > 0 ? d * 26 : 0), y - h, d * 26 + 1, w, M); g.rect(x - side * d * 24 - d * 4, y - h + w, d * 10 + 1, w, P); }
+      for (y = hz; y < 162; y++) { var d = (y - hz) / 108, half = 4 + d * 112, c = mid + (near - mid) * d; g.rect(c - half, y, half * 2, 1, D); g.rect(c - half - 1 - d * 3, y, 1 + d * 3, 1, M); g.rect(c + half, y, 1 + d * 3, 1, M); var z = 1 / Math.max(0.04, d) * 0.5 + v * 4; if (z % 1 < 0.5) { g.rect(c - half / 3 - d * 2, y, 1 + d * 3, 1, P); g.rect(c + half / 3 - d * 2, y, 1 + d * 3, 1, P); } }
+      function lamps(z, side) { var d = z * z, x = mid + (near - mid) * d + side * (9 + d * 138), y = hz + d * 108, h = 6 + d * 100, w = Math.max(1, Math.round(d * 5)); g.rect(x, y - h, w, h, M); g.rect(x - (side > 0 ? d * 26 : 0), y - h, d * 26 + 1, w, M); g.rect(x - side * d * 24 - d * 4, y - h + w, d * 10 + 1, w, P); }
       for (i = 0; i < 6; i++) { var z = ((i / 6 + v * 0.75) % 1) * 1.1; lamps(z, -1); lamps(z, 1); }
-      [[0, -0.66, 0], [0.42, 0.68, 1], [0.8, -0.7, 0]].sort(function (a, b) { return (a[0] + v * 0.55) % 1.2 - (b[0] + v * 0.55) % 1.2; }).forEach(function (c) { put((c[0] + v * 0.55) % 1.2 * 1.12, c[1], c[2]); });
-      behind(g, 80 + Math.round(sway * 0.35), 158, Math.cos(t * 2.7) * 0.26);
+      w.cars.forEach(function (c) { car(g, c.x, c.y, c.k, c.kind); }); behind(g, w.x, w.y, w.lean);
     },
     function (g, t) {
       /* the others: you come from behind, and go by */
@@ -525,6 +531,7 @@ var FILM = { LIGHTS: true };
     band(f, s); PIANO.tick();
     s.noise.forEach(function (n) { if (n[0] > f.heard && n[0] <= f.t && !SAVE.quiet) n[1](); }); f.heard = f.t;
   };
+  FILM.weave = weave;
   FILM.draw = function (g) {
     var f = S.film, s = FILM.shots[f.i]; g.origin(0, 0); g.clip(); s.draw(g, f.t, s.bars * BAR); g.origin(0, 0); g.clip(); if (!f.stop) return;
     g.dither(0, 0, W, H, I, 2); g.origin(0, LOW); g.window(20, 62, 120, 92); g.text(WORDS.rest, 80, 71, { align: "center" }); key(g, REST_ON, T(C.on), !f.pick); key(g, REST_AGAIN, T(C.skip), !!f.pick); g.origin(0, 0);

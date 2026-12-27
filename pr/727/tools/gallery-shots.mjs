@@ -76,6 +76,8 @@ for (const lang of LANGS) {
     locale: lang === "zh" ? "zh-CN" : "en-US", timezoneId: "Asia/Shanghai", serviceWorkers: "block" });
   await ctx.route("https://**", (r) => r.fulfill({ status: 404, body: "" }));   /* the films never reach another site */
   const a = await ctx.newPage();
+  /* the film's frames are asked for directly, with the quick kind of PNG: twice as many a second as page.screenshot */
+  const cdp = await ctx.newCDPSession(a);
   const open = async () => {
     await a.goto(base + "/runtime/", { waitUntil: "load" });
     await a.waitForFunction(() => window.LP && LP.S && LP.S.db && document.getElementById("toast"));
@@ -97,9 +99,11 @@ for (const lang of LANGS) {
       await open();
     }
     /* scene.kv: the app's saved data for this run only (this browser is thrown away), e.g. tips already seen, so a
-       film shows play and not a first-time hint. It replaces whatever the previous scene left. */
+       film shows play and not a first-time hint. It replaces whatever the previous scene left. {en, zh}: one for each
+       language, for an app whose save holds the player's own words. */
+    const kv = e.scene.kv && e.scene.kv[lang] || e.scene.kv || null;
     await a.evaluate(([man, html, kv]) => { const x = Object.assign({}, JSON.parse(man), { html });
-      LP.S.kv[x.id] = JSON.parse(JSON.stringify(kv || {})); window.LP.upsert("apps", x); window.LP.runApp(x); }, [man, html, e.scene.kv || null]);
+      LP.S.kv[x.id] = JSON.parse(JSON.stringify(kv || {})); window.LP.upsert("apps", x); window.LP.runApp(x); }, [man, html, kv]);
     await a.waitForSelector("#v-run:not([hidden])"); await a.waitForTimeout(2000);
     const frameEl = a.locator("#run-frame"), clip = await frameEl.boundingBox();
     const appFrame = () => a.frames().find((f) => f !== a.mainFrame() && f.parentFrame() === a.mainFrame());
@@ -149,7 +153,7 @@ for (const lang of LANGS) {
     /* the clip: screenshots in a loop while the steps run, each with the time it was taken */
     const frames = []; let done = false;
     const loop = (async () => { while (!done) { const f = join(dir, String(frames.length).padStart(5, "0") + ".png"), t = Date.now() / 1000;
-      await a.screenshot({ path: f, clip }); frames.push({ f, t }); } })();
+      await writeFile(f, Buffer.from((await cdp.send("Page.captureScreenshot", { format: "png", optimizeForSpeed: true, clip: { ...clip, scale: DPR } })).data, "base64")); frames.push({ f, t }); } })();
     const t0 = Date.now() / 1000;
     filming = true; await run(e.scene.clip); filming = false;
     done = true; await loop; const t1 = Date.now() / 1000;
