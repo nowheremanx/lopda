@@ -4,8 +4,8 @@ var game = LoGame.create({ width: W, height: H, fill: true, lang: "zh", bands: p
 var T = game.t, INK = 0, DARK = 1, MID = 2, PAPER = 3;
 var S = null;                 /* the run and everything that only the screen knows about it */
 /* what is kept: the day, the money in the pocket, the bankbook, how far the house is, what these ten days brought so far, whether the
-   bike is yours, a year's end not read yet (`last`), whether you have seen the film at the end, the account of all the days since day `from` (`sum`), how often you were king, the best day, how hot the race is, how many wishes are paid, the last year you read about, and what you bought */
-var SAVE = { v: 4, day: 1, cash: 0, book: 0, house: 0, tens: 0, own: false, last: null, sum: { from: 1, orders: 0, km: 0, earned: 0, cut: 0, crashes: 0, doctor: 0 }, wins: 0, best: 0, heat: 0, goal: 0, year: -1, gear: { guard: 0, helmet: 0, motor: 0, early: 0, food: 0, mood: 0 }, film: 0 };
+   bike is yours, a year's end not read yet (`last`), whether you have seen the film at the end and whether it is silent, the account of all the days since day `from` (`sum`), how often you were king, the best day, how hot the race is, how many wishes are paid, the last year you read about, and what you bought */
+var SAVE = { v: 4, day: 1, cash: 0, book: 0, house: 0, tens: 0, own: false, last: null, sum: { from: 1, orders: 0, km: 0, earned: 0, cut: 0, crashes: 0, doctor: 0 }, wins: 0, best: 0, heat: 0, goal: 0, year: -1, gear: { guard: 0, helmet: 0, motor: 0, early: 0, food: 0, mood: 0 }, film: 0, quiet: 0 };
 var newer = false;            /* a save from a later version of the game is never written over */
 function keep() { if (newer) return; try { game.save("save", SAVE); } catch (e) { /* a full or closed store costs the record, not the ride */ } }
 
@@ -80,6 +80,15 @@ var asked = false;            /* a cheat wants the film, whatever is paid so far
 function indoors() { if (asked) { asked = false; film(false); } else if (!next() && !SAVE.film) film(true); else S.phase = "room"; }
 /* `fin`: the story has just ended; otherwise you asked to see it again */
 function film(fin) { S.phase = "film"; S.fresh = false; S.press = -1; touch = null; FILM.begin(0, fin); }
+/* the film has a sound of its own, which only a real touch or key may wake: any of them, once the end is near. And because the
+   handheld's volume does not reach it, the runtime's speaker key stands in the bar while it plays */
+if (typeof window !== "undefined" && window.addEventListener) ["pointerdown", "pointerup", "keydown"].forEach(function (t) { window.addEventListener(t, function () { if (asked || SAVE.goal >= CK.GOALS.length - 1) PIANO.unlock(); }, true); });
+var speaker = false;
+function speakers() {
+  var on = S.phase === "film"; if (on === speaker) return; speaker = on;
+  if (typeof PAD === "undefined" || !PAD || typeof PAD.menu !== "function") return;
+  PAD.menu(on ? [{ id: "sound", on: !SAVE.quiet }] : []); if (on && !speakers.heard) { speakers.heard = true; PAD.on("menu", function (m) { if (m.id === "sound") FILM.sound(m.on); }); }
+}
 function seen() { if (!SAVE.film && !next()) { SAVE.film = 1; keep(); } }
 function screening() {
   var f = S.film, p = game.pointer, last = !FILM.shots[f.i].bars, was = f.stop;
@@ -96,7 +105,7 @@ function screening() {
   if (p.released) S.press = -1; if (go === 1) skip(); else if (go === 0) { game.sfx("tap"); FILM.resume(); }
 }
 /* out of it: the account of the ten years, which it would have shown */
-function skip() { var fin = S.film.first; game.sfx("tap"); game.musicStop(); game.ambience(null); seen(); theEnd(fin); }
+function skip() { var fin = S.film.first; FILM.hush(); PIANO.sleep(); game.sfx("tap"); seen(); theEnd(fin); }
 function again() { leave(); S.toast = { text: WORDS.cityText, t: 3 }; }
 /* the names of the streets, small and along them, as on a map: from left to right, or down a road that is steeper than that */
 function plates(M) {
@@ -143,7 +152,7 @@ function swipe(dx, dy) {
   var me = S.run.me, hx = me.hx, hy = me.hy;
   S.run.steer(dx, dy);
   ping();
-  if (me.hx !== hx || me.hy !== hy) SND.turn();
+  if (me.hx !== hx || me.hy !== hy) SND.turn(me.walk);
 }
 /* ---- the slider that starts the day: the throttle. It opens as far as the thumb goes, and falls shut when let go ---- */
 var TRACK = [14, 180, 132, 30], KNOB = 30, RUN = TRACK[2] - KNOB - 4;
@@ -291,7 +300,7 @@ game.scene("street", {
   enter: function () { fresh(); },
   update: function (dt) {
     var R = S.run, me = R.me;
-    who(); guard(); BAND.tick();
+    who(); guard(); speakers(); BAND.tick();
     if (S.phase === "title") {
       back(null); titleUp();
       ["up", "down", "a", "start"].some(function (b) { if (!titleMenu || !game.pressed(b)) return false; titleMenu.press(b); return true; });
@@ -816,7 +825,7 @@ Promise.resolve(game.load("save")).then(function (d) {
       if (moved || past) { SAVE.cash -= moved; SAVE.last = opened(moved, past); }
       keep();       /* in the new shape at once: the Terminal works on what is stored */
     }
-    if (inLove()) SAVE.gear.mood = 1; SAVE.film = d.film ? 1 : 0;
+    if (inLove()) SAVE.gear.mood = 1; SAVE.film = d.film ? 1 : 0; SAVE.quiet = d.quiet ? 1 : 0;
     /* what a cheat set: it holds until it is set back to off */
     var q = d.test || {}, map = String(q.map).toUpperCase();
     SAVE.test = { map: CK.TOWNS.some(function (t) { return t[0] === map; }) ? map : "", kind: MOODS.indexOf(q.kind) >= 0 ? q.kind : "", secs: q.secs >= 5 && q.secs < CK.TUNE.time ? Math.floor(q.secs) : 0 };

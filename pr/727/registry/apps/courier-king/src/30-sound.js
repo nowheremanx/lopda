@@ -79,15 +79,16 @@ var SND = {
       });
     });
   },
-  pick: function () { game.sfx({ wave: "triangle", from: 392, to: 587, ms: 90, attack: 4, decay: 84, vol: 0.7 }); },
-  /* a drop climbs one step for every order in the run */
+  pick: function () { game.sfx({ wave: "triangle", from: 294, to: 440, ms: 110, attack: 10, decay: 98, vol: 0.6 }); },
+  /* a drop climbs one step for every order in the run. It is the sound of the whole day, so it stays under 800 Hz and has no edge
+     to it (the owner, on what a step and a delivery sounded like: "有点尖锐") */
   drop: function (n) {
-    var step = [523, 587, 659, 698, 784, 880, 988, 1047][Math.min(7, n - 1)];
-    game.sfx({ wave: "triangle", from: step, to: step, ms: 200, attack: 3, decay: 190, vol: 0.85 });
-    game.sfx({ wave: "triangle", from: step / 2, to: step * 0.75, ms: 130, attack: 3, decay: 120, vol: 0.5 });
+    var step = [392, 440, 494, 523, 587, 659, 740, 784][Math.min(7, n - 1)];
+    game.sfx({ wave: "triangle", from: step, to: step, ms: 240, attack: 9, decay: 228, vol: 0.7 });
+    game.sfx({ wave: "triangle", from: step / 2, to: step * 0.75, ms: 160, attack: 9, decay: 148, vol: 0.42 });
   },
   /* the road is yours: a bright climb, under the drop that earned it */
-  wave: function () { [0, 1, 2, 3].forEach(function (i) { game.after(0.09 * i, function () { game.sfx({ wave: "triangle", from: [523, 659, 784, 1047][i], to: [523, 659, 784, 1047][i], ms: i === 3 ? 420 : 110, attack: 3, decay: i === 3 ? 410 : 100, vol: 0.8 }); }); }); },
+  wave: function () { [0, 1, 2, 3].forEach(function (i) { game.after(0.09 * i, function () { game.sfx({ wave: "triangle", from: [392, 494, 587, 784][i], to: [392, 494, 587, 784][i], ms: i === 3 ? 420 : 110, attack: 8, decay: i === 3 ? 410 : 100, vol: 0.7 }); }); }); },
   /* double pay: a till that opens twice, each time higher */
   twice: function () { [[0, 784], [0.07, 1047], [0.24, 988], [0.31, 1319]].forEach(function (n, i) { game.after(n[0], function () { game.sfx({ wave: "triangle", from: n[1], to: n[1], ms: i % 2 ? 260 : 70, attack: 2, decay: i % 2 ? 250 : 64, vol: 0.85 }); if (i % 2) game.sfx({ wave: "square", duty: 1, from: n[1] / 2, to: n[1] / 2, ms: 120, attack: 2, decay: 116, vol: 0.2 }); }); }); },
   /* the last half minute comes up the road: air that rises for as long as the old song still has, and three knocks before the new one */
@@ -100,8 +101,9 @@ var SND = {
   gold: function () { [0, 1, 2, 3].forEach(function (i) { game.after(0.11 * i, function () { var f = [784, 1175, 784, 1175][i]; game.sfx({ wave: "triangle", from: f, to: f, ms: 130, attack: 3, decay: 120, vol: 0.75 }); }); }); },
   bus: function () { game.sfx({ wave: "square", duty: 1, from: 196, to: 196, ms: 160, attack: 10, decay: 140, vol: 0.18 }); },
   late: function () { game.sfx({ wave: "triangle", from: 330, to: 262, ms: 220, attack: 5, decay: 200, vol: 0.6 }); },
-  turn: function () { game.sfx({ wave: "noise", from: 1500, to: 900, ms: 45, attack: 3, decay: 40, vol: 0.1 }); },
-  brake: function () { game.sfx({ wave: "noise", from: 2600, to: 1200, ms: 140, attack: 6, decay: 130, vol: 0.16 }); },
+  /* a corner: a tyre on the bike, a foot on the ground */
+  turn: function (walk) { game.sfx(walk ? { wave: "triangle", from: 150, to: 95, ms: 60, attack: 6, decay: 52, vol: 0.32 } : { wave: "noise", from: 520, to: 300, ms: 60, attack: 12, decay: 46, vol: 0.08 }); },
+  brake: function () { game.sfx({ wave: "noise", from: 900, to: 420, ms: 150, attack: 16, decay: 130, vol: 0.13 }); },
   crash: function () { game.sfx({ wave: "noise", from: 700, to: 90, ms: 320, attack: 2, decay: 310, vol: 0.7 }); game.sfx({ wave: "triangle", from: 180, to: 60, ms: 260, attack: 2, decay: 250, vol: 0.7 }); },
   stolen: function () { game.sfx({ wave: "triangle", from: 440, to: 247, ms: 190, attack: 5, decay: 180, vol: 0.55 }); },
   rush: function () { game.sfx({ wave: "triangle", from: 659, to: 659, ms: 110, attack: 4, decay: 100, vol: 0.6 }); game.sfx({ wave: "square", duty: 1, from: 330, to: 330, ms: 240, attack: 8, decay: 220, vol: 0.2 }); }
