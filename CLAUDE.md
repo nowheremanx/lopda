@@ -103,6 +103,7 @@ tools/          check-app.mjs (also prints each app's size, warns over 450 KB), 
                 readme-shots.mjs (the README pictures: docs/images/ in English, --lang=zh into docs/images/zh/ for README.zh.md; needs Playwright) with readme-scene.mjs (the lake the fake camera sees);
                 readme-hero-gif.mjs (the README's moving hero: a tour on the handheld's screen in readme-hero.png, from launch-video.mjs's clips; needs ffmpeg);
                 lopix12-pack.mjs (the everyday part of lopix12 packed into registry/apps/two-pies/src/font.js, for words the player types);
+                special-stills.mjs (the pictures on the special projects pages, drawn in Node by the apps' own code, about 1 KB each);
                 souvenir-sheet.mjs (contact sheets of the pet's souvenir catalogue; needs Playwright);
                 kana16.mjs (DotGothic16's kana as the 16-dot bitmaps of registry/apps/kana-cards/src/kana16.js, OFL; needs Playwright;
                 --app=japanese-travel writes that app's src/ja12.js, the letters lopix12 lacks, squeezed to its 12 dots);
@@ -131,8 +132,9 @@ gallery/        the app gallery (index.html, ?app=<id> for one app): the best st
                 gallery.js), media in media/builtin/<id>/ and builtin-icons.js from tools/gallery-builtins.mjs, cut from
                 tools/launch-video.mjs's clips
 site/           the top bar every page of the website shares (site.js writes it and keeps the page language, site.css)
-special/        special projects (index.html lists them, newest first): courier/ is the film of 单王 (720p copies of courier-film.mjs --trailer in both
-                languages, with posters); floor-market/ is the character page for 地板夜市, drawing with
+special/        special projects (index.html lists them, the newest leads): courier/ is ten years of food delivery as reportage, a sourced fact for every
+                line, with the film of 单王 (720p copies of courier-film.mjs --trailer in both languages, with posters) and its doors as pictures (art/, and
+                floor-market/night-<lang>.png, from tools/special-stills.mjs); decisions.md section 161; floor-market/ is the character page for 地板夜市, drawing with
                 registry/apps/night-market/src/60-people.js and checking text against sdk/fonts/lopix12.json
 index.html      the landing page at the site root (English markup, Chinese table in its script; no third-party requests); the handheld is runtime/
 SPEC.md         app spec lopda/1 (MIT)
