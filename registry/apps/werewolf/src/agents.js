@@ -625,10 +625,19 @@ var WWAI = (function () {
   /* an answer sent back once and wrong again: the sentences that hold are said, and only when none does does the seat stay silent, which
      the table is told is a fault. Until 0.10.5 a canned "我先听听大家的" was said in its place, and a witch was voted out for it */
   function mend(say, max, fault) {
-    var t = String(typeof say === "string" ? say : "").replace(/[\ud800-\udfff]/g, "").replace(/\s+/g, " ").trim(), out = "";
+    var t = String(typeof say === "string" ? say : "").replace(/[\ud800-\udfff]/g, "").replace(/\s+/g, " ").trim(), out = "", run = "";
     (t.match(/[^。！？!?；;.]+[。！？!?；;.]*["'”」』]*\s*/g) || []).forEach(function (s) {
-      if (!fault(s) && (out + s).trim().length <= max) out += s;
+      if (fault(s)) return;
+      if ((out + s).trim().length <= max) out += s;
+      else if (s.length > max) run = run || s;
     });
+    /* one long sentence with only commas in it, over the limit by itself: its first clauses, or the seat would be silent for a full stop it left out */
+    if (!out && run) {
+      (run.match(/[^，、,]+[，、,]*\s*/g) || []).every(function (c) { return (out + c).trim().length <= max && !!(out += c); });
+      out = out.trim().replace(/[，、,\s]+$/, "");
+      if (out) out += /[\u4e00-\u9fff]$/.test(out) ? "。" : ".";
+      if (out.length > max || fault(out)) out = "";
+    }
     out = out.trim();
     return out.replace(/[^\w\u4e00-\u9fff]/g, "").length > 3 ? out : null;
   }
@@ -705,9 +714,14 @@ var WWAI = (function () {
      already answered for this decision (G.pend, saved with the game) is not asked again after a pause. The model's turn
      joins its memory only when the model itself answered. ctx is what the player's screen needs to ask the same. */
   /* a line that stops answering is a drop, said at the table, never played by a rule bot behind the player's back (the
-     owner, 2026-12-24); a model that answers but breaks the rules twice is not a drop, and the rule bot's move, marked,
-     stands for it; with no AI at all (none, nokey) the whole game is a bot game and says so from the start */
-  var DROP = { offline: 1, timeout: 1, busy: 1, over: 1, off: 1, noline: 1 };
+     owner, 2026-12-24), whatever the reason: a code the runtime adds later is a drop too. A model that answers but breaks
+     the rules twice (invalid) is not one, and the rule bot's move, marked, stands for it. With no AI at all (no PAD.ai, no
+     line, or the player said no to AI) the whole game is a bot game, and the menu says so; but once an AI has spoken in a
+     game, losing it is a drop like any other. */
+  var NO_AI = { none: 1, nokey: 1, denied: 1 };
+  function isDrop(G, why) {
+    return why !== "invalid" && !(NO_AI[why] && !G.minds.some(function (m) { return m.via === "ai"; }));
+  }
   function call(G, i, env, kind, question, answer, validate, fallback, ctx, skipped) {
     var w = G.w, key = w.events.length + ":" + kind + ":" + i, done;
     if (!G.pend) G.pend = {};
@@ -759,7 +773,7 @@ var WWAI = (function () {
         if (got.error) wrong.push(String(got.error).slice(0, 160));
         return got;
       }, fallback: function (why) {
-        if (DROP[why] && env.drops) {
+        if (env.drops && isDrop(G, why)) {
           var e = new Error("drop"); e.code = "drop"; e.why = why; e.seat = i; e.key = key; e.kind = kind;
           G.minds.push({ at: w.events.length, d: w.day, ph: w.phase, s: i, k: kind, via: "drop", why: why });
           throw e;
