@@ -271,8 +271,11 @@ test("werewolf on the handheld: a line out of credit stops the game and says so"
   await app.locator('#boards [data-v="start"]').click();
   await act.getByText("的 AI 线路断了（账户余额不足）").waitFor({ timeout: 20000 });
   assert.equal(asked, 1, "no money is not asked for twice, and nobody plays on");
+  /* the first werewolf sits out: the other is asked alone, and dropped in its turn */
+  await act.locator('[data-v="sitout"]').click();
+  await act.getByText("的 AI 线路断了（账户余额不足）").waitFor({ timeout: 20000 });
+  assert.equal(asked, 2);
+  /* it sits out too: nobody is killed, the night goes on, and the talk says who was not there */
   await act.locator('[data-v="sitout"]').click();
   await app.locator("#log").getByText("断线，这一轮跳过").first().waitFor({ timeout: 20000 });
-  await act.getByText("的 AI 线路断了（账户余额不足）").waitFor({ timeout: 20000 });
-  assert.equal(asked, 2, "the next one is asked, and dropped, in its turn");
 });
