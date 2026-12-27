@@ -413,8 +413,11 @@ then. Three, for what the prompt does not already say:
 
 **Levels**, picked with the board and kept: 初级 / Basic none, as before; 中级 / Medium one look-up a turn; 高级 / Advanced up to
 three. For speeches, votes, the night's choices and the shot, not for last words, and not before three speeches are on record.
-A look-up that names no seat is used up; an answer given at once is taken. Only the final answer is kept in the seat's
-conversation. With the cards open the log says what was looked up, and the export keeps it. The level is part of the game, so
+A look-up that names no seat is used up; an answer given at once is taken. The look formats sit inside the question's look
+paragraph and the closing `ANSWER WITH ONE JSON OBJECT` block always holds the turn's own answer schema (0.10.13: before, that
+block became `LOOK_ASK`, and models like qwen3.7-plus answering directly copied it with `look: null` and no `say`). Only the final
+answer is kept in the seat's conversation. Speech length is 100 characters (English 400), last words 80 (English 320); the
+system prompt names both. With the cards open the log says what was looked up, and the export keeps it. The level is part of the game, so
 a game goes on with the level it began with.
 
 **Who could answer.** His first game on the preview: he was seat 4 and called seat 3 a werewolf; seat 3 had already spoken, and
