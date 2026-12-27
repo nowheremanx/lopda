@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-12-26",
+  "generated": "2026-12-27",
   "apps": [
     {
       "spec": "lopda/1",
@@ -1585,9 +1585,9 @@
         ".00000000000000.",
         "................"
       ],
-      "version": "2.2.0",
+      "version": "2.3.0",
       "released": "2026-10-24",
-      "updated": "2026-12-01",
+      "updated": "2026-12-26",
       "description": "老黄历、每日一签、罗盘、八卦，一间小小的旧历书铺。旧书上的说法，图个吉利。",
       "i18n": {
         "zh": {
@@ -1603,11 +1603,24 @@
       "license": "MIT",
       "permissions": [
         "motion",
-        "notes"
+        "notes",
+        "ai"
       ],
+      "aiSends": {
+        "zh": {
+          "when": "只在你点「请掌柜解」或「再问一句」的时候发，解错了规矩会自动重问一次。",
+          "out": "你写下想问的事和追问；今天这一卦的卦名、动爻和变卦；《周易》里对应的原文和铺子的白话解读；掌柜在这一卦里前面说过的话。",
+          "not": "老黄历、每日一签、罗盘、记事本、日期、你在哪、你的名字。"
+        },
+        "en": {
+          "when": "Sent only when you press \"Ask\" or \"Ask once more\"; an answer that breaks the rules is asked for again once.",
+          "out": "what you wrote and your further questions; today's hexagram, its changing lines and what it changes to; the I Ching's text and the shop's notes for them; what the shopkeeper said before about this cast.",
+          "not": "the almanac, the fortune slip, the compass, your notes, the date, where you are, your name."
+        }
+      },
       "path": "apps/luck-compass/index.html",
-      "sha256": "64f687931f756ada47df955b1070d293bd00841ca3ef5f5147a24a544307cf29",
-      "bytes": 346388
+      "sha256": "8bcd15124c94a87bc777a1306fbf32491e84e79a493106fc058cec35c11facef",
+      "bytes": 398003
     },
     {
       "spec": "lopda/1",
