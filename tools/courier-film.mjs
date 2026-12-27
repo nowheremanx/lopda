@@ -47,7 +47,7 @@ async function played(map, caption, from, to) {
   const pad2 = { ...pad, load: async () => ({ v: 4, day: 80, cash: 900, goal: 3, house: 2, year: 9, film: 0, own: true, wins: 20, gear: { motor: 2, helmet: 1 }, sum: { from: 1, orders: 100 }, test: { map } }), sfx: (o) => { if (typeof o === "object") sounds.push([now, { ...o, vol: (o.vol || 0.7) * 0.35 }]); }, ambience() {}, music: { play() {}, stop() {} } };
   const it = boot(join(ROOT, "registry/apps/courier-king/index.html"), { seed: 11, now: 1.8e12, pad: pad2, stage: { w: 360, h: 640 }, onPut: (img) => { pic = img; } });
   for (let i = 0; i < 30; i++) { it.frame(); await new Promise((r) => setImmediate(r)); }
-  it.ctx.get("titleDown")(); it.ctx.get("fresh")(); it.frame(); const s = () => it.ctx.get("S"), CK = it.ctx.get("CK"); s().phase = "ready"; it.ctx.get("PIANO").ready = () => false; s().slide.auto = true;
+  it.ctx.get("titleDown")(); it.ctx.get("fresh")(); it.frame(); const s = () => it.ctx.get("S"), CK = it.ctx.get("CK"); s().phase = "ready"; it.ctx.get("PIANO").ready = () => false; it.ctx.get("game").flash = () => {}; /* in the hand a white blink is a reward, in a film it is a fault */ s().slide.auto = true;
   for (let n = 0; n < 60 * 20 && s().phase !== "ride"; n++) it.frame(); if (s().phase !== "ride") throw new Error("the engine did not start: " + s().phase);
   const R = s().run, G = R.G, me = R.me; let next = 0, bag = 0, done = 0;
   while (R.t < to && !R.over) {
@@ -84,7 +84,8 @@ function named(sec, w, h) {
     if (t < 0.1) for (let i = 0; i < d.length; i += 4) [d[i], d[i + 1], d[i + 2]] = RGB[3]; return d;
   } };
 }
-const film = (name, sec) => ({ sec: sec || FILM.shots[at(name)].bars * BAR, start() { FILM.begin(at(name), false); }, frame() { return Buffer.from(shot.data); } });
+/* the film goes on by itself, and at the end of a shot it may be a frame ahead: that frame belongs to a shot this cut may not have */
+const film = (name, sec) => { let last = null; return { sec: sec || FILM.shots[at(name)].bars * BAR, start() { FILM.begin(at(name), false); }, frame() { if (!last || S().film.i === at(name)) last = Buffer.from(shot.data); return Buffer.from(last); } }; };
 
 const stop = opt("until", "phone"), end = at(stop);
 if (end < 1) { console.error("no shot called " + stop + ": " + FILM.shots.map((s) => s.name).join(" ")); process.exit(2); }
