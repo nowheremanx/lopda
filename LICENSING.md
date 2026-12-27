@@ -49,6 +49,8 @@ See `CONTRIBUTING.md`.
   glyphs by `tools/lopix12-french.mjs`. It is not called Fusion Pixel, a Reserved Font Name. Apps built with lo-game.js
   carry a subset with the full OFL notice inside the font block
   (`sdk/fonts/LICENSE-lopix12.txt`; upstream licenses in `sdk/fonts/upstream-licenses/`).
+  Two Pies (`registry/apps/two-pies/src/font.js`) carries the everyday part of it, for words the player types, packed by
+  `tools/lopix12-pack.mjs`, under the OFL, with the licence copied in full in that file.
 - LCD fonts: `runtime/fonts/` holds DotGothic16 (Fontworks Inc., The DotGothic16
   Project Authors) and VT323 (Peter Hull, The VT323 Project Authors), both SIL Open
   Font License 1.1: the WOFF2 files Google Fonts serves, unchanged (see
