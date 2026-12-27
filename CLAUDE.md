@@ -116,7 +116,7 @@ tools/          check-app.mjs (also prints each app's size, warns over 450 KB), 
                 vendor/ecdict/) with stardict-write.mjs (StarDict + dictzip writer, also used by tests); lao-zhang-sim.mjs
                 (矿工老张's auto-player: solo haul, target headroom and whole-run difficulty, also used by the tests);
                 courier-film.mjs (the film at the end of 单王 as a 1080 x 1920 video with its own sound, frame by frame from the game's code; --trailer is the cut
-                for those who have not played: real play, the name, where to play it, --date="..." for a date; needs Playwright and ffmpeg; decisions.md section 160);
+                for those who have not played: real play, the name, where to play it, --date="..." for a date, --short the same in 30 seconds for a social feed; needs Playwright and ffmpeg; decisions.md section 160);
                 make-cardbox-sample.py with cardbox-sample-art.mjs (Card Box's sample deck from the english-travel course; needs pip anki as a tool);
                 make-theater-intercept.mjs (the theater's second sample from tools/theater-intercept/, --check); make-theater-demo.mjs (the theater's sample story, 雨站 / Rain Station, from tools/theater-demo/*.ink, its pictures drawn by registry/apps/rain-station/src/scenes.js through tests/app-vm.mjs as 160 x 90 four-tone PNGs, its sounds and end song as .mml chip files; --check)
 tests/          node:test suite (no deps): tools, strings, PAD shim, gamepad, app save documents, sensors, speech, platform store, backup, lo-game, negative, develop, notetext, zip, repo rules, petplay, lao-zhang;
