@@ -4,6 +4,8 @@
 //   WW_KEY=sk-... node tools/werewolf-ai.mjs --base https://api.deepseek.com --model deepseek-flash [--games 5]
 //       [--lang zh] [--out runs/] [--price-in 2 --price-out 8]   (yuan per million tokens, to print a cost)
 //   node tools/werewolf-ai.mjs --fake [--games 3] [--seats 9]     (no key: a stand-in model, to try the script; --seats 9 or 12)
+//       --habit literal: a stand-in with a real model's bad habit instead (atonce, literal, long, runon, wrong, mixed; carelessChat below);
+//       "bad answers" should then read 0. With --compare <ref>, which of two versions stumbles over it.
 //   node tools/werewolf-ai.mjs --compare f28b6ebd --base https://api.deepseek.com --model deepseek-flash [--games 4] [--position 8] [--yes]
 //       old prompts (src/agents.js and friends at a git ref) against the working tree, on the same seeds; prints a rough
 //       token estimate first and asks before spending anything. --position N adds N trials a side of the fixed position
@@ -426,6 +428,54 @@ export function fakeChat() {
   };
 }
 
+/* stand-ins with the bad habits of real models (docs/design/werewolf.md, 0.10.14). fakeChat above looks everything up and always answers in
+   the right form, so a prompt that only a careless model trips over passed every test (0.10.0 to 0.10.12). Each of these plays legally in
+   the end, so in a game of theirs no turn may fall to a rule bot and no speech may be lost; tests/werewolf-models.test.mjs holds the app to it.
+     atonce    answers at once, never a look-up
+     literal   fills in only the fields of the answer format it was shown last (qwen, 0.10.12)
+     long      every speech and thought far over the limit, and again when told so
+     runon     the same, in one sentence with nothing but commas
+     wrong     the first answer to every question is no good (not JSON, another turn's fields, a seat that is not there, a broken
+               claim or look-up), the second one is
+     mixed     a table of all of them, one habit a seat */
+export const HABITS = ["atonce", "literal", "long", "runon", "wrong"];
+const FORMAT = "ANSWER WITH ONE JSON OBJECT, NOTHING ELSE:\n";
+export function carelessChat(habit) {
+  if (habit !== "mixed" && !HABITS.includes(habit)) throw new Error("no such habit: " + habit + " (" + HABITS.join(", ") + ", mixed)");
+  let turn = 0;
+  return (req) => {
+    const last = req.messages[req.messages.length - 1].content, seat = +/\d+/.exec(req.who)[0], how = habit === "mixed" ? HABITS[seat % HABITS.length] : habit;
+    /* the question of this turn, and the format shown last (a word on a wrong answer may show it again, or not) */
+    const asked = req.messages.filter((m) => m.role === "user" && m.content.includes("NOW:")).pop().content, now = asked.slice(asked.lastIndexOf("NOW:"));
+    const back = last.startsWith("That answer cannot be used"), shown = req.messages.filter((m) => m.role === "user" && m.content.includes(FORMAT)).pop().content;
+    const format = (back && /"\w+": "\.\.\."/.test(last) ? last : shown.slice(shown.lastIndexOf(FORMAT) + FORMAT.length)).split("\n")[0];
+    const list = [...now.matchAll(/(?:pick|poison one of|check:|between|out:|with you:) seats ([\d, ]+)/g)].pop(), first = list ? parseInt(list[1], 10) : 1;
+    const zh = !/at most 400 characters/.test(req.messages[0].content), over = how === "long" || how === "runon", comma = how === "runon";
+    const clause = zh ? "这一轮的票型我还没有看明白" : "I have not made sense of the votes of this round yet";
+    const much = (Array(zh ? 16 : 14).fill(clause).join(comma ? (zh ? "，" : ", ") : (zh ? "。" : ". ")) + (zh ? "。" : "."));
+    let j = { think: over ? much : zh ? "先看票型。" : "The votes first.", say: over ? much : zh ? "我先说票型，再说怀疑谁。" : "The votes first, then whom I suspect.", against: [], claim: null,
+      kill: first, seer: "none", save: false, poison: "none", check: first, vote: turn % 3 ? first : "abstain", shoot: "none" };
+    /* how a turn is worded tells whether a look-up is open; every other question that offers one gets one, but from who never looks */
+    const open = back ? false : last.startsWith("THE REFEREE:") ? /You may look up/.test(last) : /look-ups? this turn/.test(now);
+    if (!back) turn++;
+    let text = null;
+    if (open && how !== "atonce" && turn % 2) j = { think: j.think, look: "player", seat: how === "wrong" && turn % 3 === 0 ? 99 : seat % 6 + 1 };
+    else if (how === "literal") j = Object.fromEntries([...format.matchAll(/"(\w+)":/g)].map((m) => m[1]).filter((k) => k !== "wolf").map((k) => [k, k === "look" ? null : k === "seat" && !(k in j) ? seat : j[k]]));
+    else if (how === "wrong" && !back) {
+      const bad = turn % 4;
+      if (bad === 0) text = zh ? "我想先听听大家怎么说。" : "Let me hear the others first.";
+      else if (bad === 1) j = { think: j.think, look: null, seat };
+      else if (bad === 2) j = { think: j.think, say: j.say, claim: [{ seat: 99 }], kill: 99, save: true, poison: 99, check: 99, vote: 99, shoot: 99 };
+      else j = { think: j.think, say: "", kill: "?", save: "?", poison: "?", check: "?", vote: "?", shoot: "?" };
+    }
+    if (text === null) text = JSON.stringify(j);
+    const usage = { in: Math.round(req.messages.reduce((n, x) => n + x.content.length, 0) / 3), out: Math.round(text.length / 2) };
+    const p = text[0] === "{" ? Promise.resolve({ text, json: j, usage }) : Promise.reject(Object.assign(new Error("badjson"), { code: "badjson", text, usage }));
+    p.stop = () => {};
+    return p;
+  };
+}
+
 /* one whole game; resolves to the game and its numbers */
 export async function playAI(ctx, { seed, lang = "zh", chat, log = () => {}, seats = 6 }) {
   const { WW, WWAI } = ctx;
@@ -524,7 +574,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (presses) sets.forEach(([name], k) => console.log(`${name}: ${spots.length} votes from real games, ${spots.reduce((n, p) => n + p.ask.length, 0)}${level ? " or more" : ""} calls and about ${prest[k]} tokens a trial`));
   console.log(`${sets.length * games} games${trials || leaks || seers || shots || presses ? " and " + sets.length * (trials + leaks + seers + shots + presses) + " trials" : ""}: about ${total} tokens in all` + (pin || pout ? `, about ¥${(total * (pin * 0.9 + pout * 0.1) / 1e6).toFixed(2)}` : "") + ".");
   let chat;
-  if (fake) chat = fakeChat();
+  if (fake) chat = arg("--habit", null) ? carelessChat(arg("--habit")) : fakeChat();
   else {
     const base = arg("--base", process.env.WW_BASE), model = arg("--model", process.env.WW_MODEL);
     if (!base || !model) { console.error("need --base and --model (or --fake)"); process.exit(2); }
