@@ -5,6 +5,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
 import { ROOT, launchChromium } from "./helpers.mjs";
@@ -239,4 +240,39 @@ test("werewolf: the handheld's own menu opens the rules over a game, and closing
   assert.deepEqual(await place(log), was, "the talk stands where it stood");
   assert.equal(await p.locator("#v-run").isVisible(), true);
   assert.deepEqual(errors, []);
+});
+
+/* the whole way from the provider's answer to the table: an account with no money left (HTTP 402) is said at the table, and no rule bot
+   speaks for the seat (0.10.14). The six cards are open here, so the seat is named by night too. */
+test("werewolf on the handheld: a line out of credit stops the game and says so", { skip, timeout: 90000 }, async (t) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, locale: "zh-CN", serviceWorkers: "block" });
+  t.after(() => ctx.close());
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "POST" };
+  let asked = 0;
+  await ctx.route((u) => u.hostname !== "127.0.0.1", async (r) => {
+    if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
+    asked++;
+    await r.fulfill({ status: 402, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify({ error: { message: "Insufficient Balance" } }) });
+  });
+  const p = await ctx.newPage();
+  await p.goto(`${base}/runtime/`, { waitUntil: "load" });
+  await p.waitForFunction(() => window.LP && LP.ai && LP.ai._test.state().loaded && LP.S.apps);
+  await p.evaluate(async () => {
+    await LP.S.db.doc("data/users/local/ai").set({ v: 2, next: 2, def: "l1", use: {}, lines: [{ id: "l1", provider: "deepseek", n: 1, key: "sk-test", model: "", on: true, added: 1 }] });
+    await LP.S.db.doc("data/users/local/sensors").set({ apps: { werewolf: { ai: true } } });
+  });
+  await p.reload(); await p.waitForFunction(() => window.LP && LP.ai && LP.ai._test.state().loaded && LP.S.apps);
+  const manifest = JSON.parse(await readFile(join(ROOT, APP, "manifest.json"), "utf8")), html = await readFile(join(ROOT, APP, "index.html"), "utf8");
+  await p.evaluate((a) => LP.runApp(a), { ...manifest, html, sha256: createHash("sha256").update(html).digest("hex") });
+  const app = p.frameLocator("#run-frame"), act = app.locator("#act");
+  await app.locator("#cover[data-acts]").waitFor({ timeout: 20000 });
+  await pick(app, "watch");
+  await app.locator('#boards [data-v="n6"]').click();
+  await app.locator('#boards [data-v="start"]').click();
+  await act.getByText("的 AI 线路断了（账户余额不足）").waitFor({ timeout: 20000 });
+  assert.equal(asked, 1, "no money is not asked for twice, and nobody plays on");
+  await act.locator('[data-v="sitout"]').click();
+  await app.locator("#log").getByText("断线，这一轮跳过").first().waitFor({ timeout: 20000 });
+  await act.getByText("的 AI 线路断了（账户余额不足）").waitFor({ timeout: 20000 });
+  assert.equal(asked, 2, "the next one is asked, and dropped, in its turn");
 });
