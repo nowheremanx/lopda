@@ -64,7 +64,7 @@ function fresh() {
 /* every evening ends in the rented room: the money is counted, and tomorrow's bike is what you make it */
 function inRoom(text) { fresh(); S.phase = "room"; S.sel = keyed ? 6 : -1; S.toast = { text: text || (canPay() ? WORDS.ready : WORDS.welcome), t: 3 }; if (text && canPay()) S.later = [WORDS.ready]; }
 /* from the cover: a first visit goes straight to the street, everyone else home */
-function enter() { titleDown(); first = false; touch = null; fresh(); if (SAVE.day > 1 || SAVE.cash) goHome(); }
+function enter() { titleDown(); first = false; touch = null; fresh(); if (SAVE.day > 1 || SAVE.cash || SAVE.goal) goHome(); }
 /* a new year is read once, on the way in */
 function goHome(text) { inRoom(text); turn(0); }
 /* what is read on the way in: the year's end line by line, every step of the house it paid for, and the new year. `step`: 0 the
@@ -822,5 +822,5 @@ Promise.resolve(game.load("save")).then(function (d) {
     if (q.year >= CK.FIRST && q.year < CK.FIRST + CK.YEARS.length) { SAVE.day = (Math.floor(q.year) - CK.FIRST) * CK.YEAR + 1; SAVE.year = Math.floor(q.year) - CK.FIRST - 1; SAVE.tens = SAVE.book = SAVE.house = 0; opened(0, 36000 * (SAVE.year + 1)); SAVE.last = null; keep(); }
   }
   if (titleMenu) titleMenu.set({ note: titleNote() });
-  if (S.phase === "ready" && (SAVE.day > 1 || SAVE.cash)) goHome(); else if (S.phase === "ready" && SAVE.test) fresh();
+  if (S.phase === "ready" && (SAVE.day > 1 || SAVE.cash || SAVE.goal)) goHome(); else if (S.phase === "ready" && SAVE.test) fresh();
 }).catch(function () { /* an unreadable save: day one, and it is written over at the next result */ });
