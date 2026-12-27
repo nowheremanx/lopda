@@ -37,6 +37,15 @@ const L2 = { id: "l2", provider: "openrouter", n: 1, key: "sk-or-2222", model: "
 const MANIFEST = readJSON("sdk/examples/ai-diary/manifest.json"), CODE = read("sdk/examples/ai-diary/index.html");
 const ENTRY = { ...MANIFEST, path: "../sdk/examples/ai-diary/index.html", sha256: createHash("sha256").update(CODE).digest("hex"), bytes: CODE.length };
 
+/* asks from here again and again until ok() resolves to something true. Not p.waitForFunction with an async function: that takes
+   the promise itself for a yes and returns at once (issue #723) */
+async function until(what, ok, ms = 10000) {
+  for (const end = Date.now() + ms; !(await ok());) {
+    assert.ok(Date.now() < end, "still waiting: " + what);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
 /* store: the registry lists the example as a store app; reply(): what a line answers, after an await if it returns a promise */
 async function phone(t, { lines = [L1, L2], lang = "zh", w = 375, h = 587, store = null, reply = () => "接住了。" } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, locale: lang === "en" ? "en-US" : "zh-CN", serviceWorkers: "block" });
@@ -89,7 +98,7 @@ test("nothing leaves until the player has read the app's words and picked; then 
   assert.deepEqual(asked.map((a) => a.host), ["openrouter.ai"]);
   assert.match(asked[0].body, /腰有点酸/);
   assert.equal(await f.locator("#line").innerText(), "发给 OpenRouter →");
-  assert.equal((await use()).line, "l2");
+  await until("the picked line is stored", async () => ((await use()) || {}).line === "l2");
   await f.locator("#ask").click();
   await p.waitForFunction(() => true);
   for (let i = 0; i < 50 && asked.length < 2; i++) await p.waitForTimeout(50);
@@ -121,6 +130,7 @@ test("no AI holds until the player changes it from the app's row; a yes taken ba
   await f.locator("#line", { hasText: "不用 AI" }).waitFor();
   assert.equal(await pad(() => PAD.ai.chat({ messages: [{ role: "user", content: "x" }] }).catch((e) => e.code)), "off", "and no sheet for a call");
   assert.ok(await p.locator("#ai-pick").isHidden());
+  await until("no AI is stored before the page loads again", async () => ((await use()) || {}).off === true);
   await example();
   assert.equal(await f.locator("#line").innerText(), "AI 线路：不用 AI →", "kept");
   await f.locator("#line").click();
@@ -133,7 +143,7 @@ test("no AI holds until the player changes it from the app's row; a yes taken ba
   assert.equal(asked.length, 1);
   assert.equal(await p.evaluate(() => LP.ai.allow("app:ai-diary", "")), true);
   await answered(f, "没问成");
-  assert.equal((await use()).off, true);
+  await until("the yes taken back is stored", async () => ((await use()) || {}).off === true);
   await p.waitForTimeout(2500);
   assert.equal(asked.length, 1, "no other try goes out");
   assert.deepEqual(errors, []);
@@ -168,13 +178,10 @@ test("installed from the store: Settings lists it, new words ask again, its swit
   await (await setting()).click();
   await pick("l2");
   assert.match(await (await setting()).innerText(), /OpenRouter/);
-  const chosen = await use();
-  assert.ok(chosen && chosen.line === "l2" && !chosen.off, "the line is picked and not off");
-  /* allow() only queues LP.put for the ai and budget docs (data/users/local/ai and ai-apps); reload must wait for IndexedDB */
-  await p.waitForFunction(async () => {
-    const [a, b] = await Promise.all([LP.S.db.doc("data/users/local/ai").get(), LP.S.db.doc("data/users/local/ai-apps").get()]);
-    const u = ((a.data() || {}).use || {})["app:ai-diary"] || {}, apps = (b.data() || {}).apps || {};
-    return u.line === "l2" && !u.off && !(apps["ai-diary"] && apps["ai-diary"].off);
+  /* allow() only queues its writes (LP.put: the lines' document and the budgets'), so a reload waits until both have landed */
+  await until("the line is picked, not off, and both are stored", async () => {
+    const u = await use(), b = await p.evaluate(() => LP.S.db.doc("data/users/local/ai-apps").get().then((s) => s.data()));
+    return u && u.line === "l2" && !u.off && !((b && b.apps || {})["ai-diary"] || {}).off;
   });
   /* the author says something else now: same code, so nothing to update, and still a new question */
   store.entry = { ...ENTRY, aiSends: { ...ENTRY.aiSends, zh: { ...ENTRY.aiSends.zh, out: "你写的这一句，还有昨天那句。" } } };
@@ -189,8 +196,7 @@ test("installed from the store: Settings lists it, new words ask again, its swit
   await answered(f, "接住了。");
   assert.equal(asked[1].host, "openrouter.ai");
   await p.click("#run-more"); await p.click("#run-del"); await p.click("#run-del-wrap .btn:not(.ghost)");
-  await p.waitForTimeout(300);
-  assert.equal(await use(), null);
+  await until("the pick is forgotten", async () => (await use()) === null);
   assert.deepEqual(errors, []);
 });
 
