@@ -389,7 +389,10 @@ for (const [file, names] of Object.entries(ROWS)) {
    readme-apps.png: four store apps mid-play, frames taken from the gallery's films with ffmpeg (skipped without it).
    All on the landing page's paper, each picture in an ink bezel. ---- */
 const PAPER = "#e9ebdf", INK = "#1f2a14";
-const HERO_COVERS = ["lost-deck", "fake-yu", "kana-cards", "luck-compass", "clockwork", "string-tuner", "werewolf", "zhenyao-tower"];
+/* LostDeck gave its place to Courier: its title is mostly dark, and its fight opens readme-apps.png just below */
+const HERO_COVERS = ["courier-king", "fake-yu", "kana-cards", "luck-compass", "clockwork", "string-tuner", "werewolf", "zhenyao-tower"];
+/* a cover as tall as a phone is cut to the shape of the others; Courier's a little closer, above its key */
+const HERO_CUT = { "courier-king": { sx: 16, sw: 660, sh: 988 } };
 const BUILTINS = ["notes", "calendar", "dict", "reader", "pet", "studio"];
 /* [app, second of its gallery film]: a fight, one big kana and its sound, two demons in
    the pagoda, the needle on a string. Pictures and big letters, no screens full of words (owner, 2026-12-26) */
@@ -419,7 +422,7 @@ const b64 = (f) => readFile(f, "base64");
     const draw = [{ png: await b64(join(RAW, "home.png")), x: pad, y: (H - 760) / 2, w: 351, h: 760 }];
     const x0 = pad + 351 + 56, gap = 28, cw = Math.floor((W - pad - x0 - 3 * gap) / 4), ch = Math.round(cw * 1036 / 692);
     const y0 = Math.round((H - 2 * ch - gap) / 2);
-    for (let i = 0; i < HERO_COVERS.length; i++) draw.push({ png: await b64(galleryPng(HERO_COVERS[i], LANG)), sw: 692, sh: 1036,
+    for (let i = 0; i < HERO_COVERS.length; i++) draw.push({ png: await b64(galleryPng(HERO_COVERS[i], LANG)), sw: 692, sh: 1036, ...HERO_CUT[HERO_COVERS[i]],
       x: x0 + (i % 4) * (cw + gap), y: y0 + Math.floor(i / 4) * (ch + gap), w: cw, h: ch, bezel: bz });
     await writeFile(join(OUT, "readme-hero.png"), Buffer.from(await compose(W, H, draw), "base64")); console.log("wrote readme-hero.png");
   }

@@ -8,7 +8,7 @@ Lo-PDA is a small-app platform in your phone's browser: a four-tone screen, a D-
 
 **Gallery:** [the best store apps, a cover and a short film each](https://nowheremanx.github.io/lopda/gallery/)
 
-![Lo-PDA on its home screen, playing a short tour (the home screen, Fake Yu, Tape4, a roll developed in colour, the pet), beside the title screens of eight store apps: LostDeck, Fake Yu, Kana, Oracle, Cogfall, Tune Up, Werewolf and Pagoda](docs/images/readme-hero.gif)
+![Lo-PDA on its home screen, playing a short tour (the home screen, Fake Yu, Tape4, a roll developed in colour, the pet), beside the title screens of eight store apps: Courier, Fake Yu, Kana, Oracle, Cogfall, Tune Up, Werewolf and Pagoda](docs/images/readme-hero.gif)
 
 - **Open a link, add it to the home screen, done.** No install, no account, no ads, no tracking. It works offline and
   keeps everything on the phone.
@@ -57,12 +57,12 @@ Thirty-eight apps today, all open source and made for Lo-PDA. Names below match 
 
 | Kind | Apps |
 |---|---|
-| Tools | Calc (business calculator), Paint (four-tone pixel canvas), Tune Up (instrument tuner), Oracle (almanac, fortune slip and compass), VecDream (hand-made 3D renderer) |
-| Games | Odd Word (who's the undercover) and Werewolf (both with AI players, on your own AI line), NightMkt (a night market: stalls, a train, a backyard, fireworks), MidLife (a middle-age hobby simulator), Courier (a delivery race, beta), GOLD DIG (hook-and-haul mine), LostDeck (first-person maze shooter), Mole Bop, Pagoda (3D prologue), Foothill (mountain diner), Fake Yu (rhythm story), Paper (tower climb), Cogfall (clocktower tower defense), Sisyphus, DailyBox, Klotski, SnapTile (photo puzzle), Gomoku, Crossing (word crossword), Marble (tilt maze) |
+| Tools | Calc (business calculator), Paint (four-tone pixel canvas), Tune Up (instrument tuner), VecDream (hand-made 3D renderer) |
+| Games | Odd Word (who's the undercover) and Werewolf (both with AI players, on your own AI line), NightMkt (a night market: stalls, a train, a backyard, fireworks), MidLife (a middle-age hobby simulator), Courier (ten years on a delivery bike, through nine Chinese cities drawn by hand from their real streets, beta), GOLD DIG (hook-and-haul mine), LostDeck (first-person maze shooter), Mole Bop, Pagoda (3D prologue), Foothill (mountain diner), Fake Yu (rhythm story), Paper (tower climb), Cogfall (clocktower tower defense), Sisyphus, DailyBox, Klotski, SnapTile (photo puzzle), Gomoku, Crossing (word crossword), Marble (tilt maze) |
 | Learning | Kana (hiragana and katakana), EN Trip (English), CN Trip (Chinese), JP Trip (Japanese, trial 0.1.0), FR Trip (French, trial 0.1.0), Strum (guitar lessons), Algo See (algorithms and data structures), Gold Ear (ear training: chords, intervals, scale degrees) |
 | Music | Chords (guitar chord dictionary), BeatGrid (metronome) |
 | Reading | Rain Stn (short visual novel) |
-| Life | Two Pies (the life you want and the one you got, as two pies, beta), KegelUp (a follow-along pelvic floor class to five original songs) |
+| Life | Oracle (almanac, fortune slip, compass and the I Ching, with a reading on your own AI line if you like), Two Pies (the life you want and the one you got, as two pies, beta), KegelUp (a follow-along pelvic floor class to five original songs) |
 
 The [gallery](https://nowheremanx.github.io/lopda/gallery/) shows the best of them with a cover and a short film each, and opens one on your phone with a tap.
 
@@ -139,8 +139,9 @@ when it is missing (the tables up to now ship with the app). And if you add your
 until you do; DeepSeek, Kimi, Qwen, SiliconFlow, OpenRouter, Anthropic, OpenAI,
 or an OpenAI-compatible address of your own, which can be Ollama or LM Studio on your computer with no key; each key goes only to its own service), Scripts
 can write and revise a program for you, Tape4 can write and edit a tape with you, the pet can bring home a souvenir it made up, Notes can
-answer questions about your own notes, and store apps that ask for AI (the AI players in Werewolf and Odd Word) can use your line. Each
-request carries only what it needs (the script you asked for, the tape being edited, the pet's mood and the season, a game's own lines).
+answer questions about your own notes, and store apps that ask for AI (the AI players in Werewolf and Odd Word, the shopkeeper who reads your cast in Oracle) can use your line. Each
+request carries only what it needs (the script you asked for, the tape being edited, the pet's mood, the season and the last things you told it, a game's own lines).
+Ask, the pet and Oracle send words you wrote, so each first says what it sends and lets you pick its line, or none.
 Your notes go out only when you use Ask: those from the days you pick, and more days if the question needs them. Quotes, notes written by apps and notes tagged
 `#private` stay out. An app's first request that carries a picture shows it to you first. The key is not in the backup. Apps cannot reach
 the network themselves: what an app asks the AI goes through the handheld, which never shows it the key, counts every call and
