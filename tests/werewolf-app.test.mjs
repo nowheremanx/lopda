@@ -1039,6 +1039,35 @@ test("at night a dropped line is said without naming the seat, and a werewolf th
   assert.match(text(app.els.log), /夜里有一位 AI 断线，跳过了这一步/);
   assert.doesNotMatch(text(app.els.log), /\d 号[^，。]*断线/, "the log does not name a night seat either");
 });
+test("out of credit, a rate limit, a refused key: the table says so in words, the same at night whichever card was asked", async () => {
+  /* until 0.10.14 these had the seat say a canned line with nothing to tell it from its own */
+  for (const [lang, code, said] of [["zh", "credit", /4 号.+的 AI 线路断了（账户余额不足）。/], ["en", "server", /4.+'s AI line dropped \(the service had an error\)\./]]) {
+    const p = pad({ lang, fail: (req) => /Your speech/.test(lastMsg(req)) && /YOU ARE seat 4 /.test(req.messages[0].content) ? code : null });
+    const app = bootDom(FILE, { pad: p, seed: 5 });
+    await run(app, () => false, 5);
+    pick(app, "watch");
+    await run(app, () => said.test(actText(app)), 3000);
+    assert.match(actText(app), said);
+    assert.ok(!p.saves.game.minds.some((m) => m.via === "fallback"), "no rule bot spoke for it");
+    click(actButtons(app).find((b) => b.getAttribute("data-v") === "sitout"));
+    await run(app, () => p.saves.game.w.events.some((e) => e.drop), 400);
+    assert.match(text(app.els.log), lang === "zh" ? /4 号.+断线，这一轮跳过/ : /4.+dropped and sat this turn out/);
+  }
+  const told = new Set();
+  for (const ask of [/tonight's kill/, /At most one potion/, /Choose one player to check/]) {
+    const { p, app } = await seated("villager", { nine: true, fail: (req) => ask.test(lastMsg(req)) ? "rate" : null });
+    await run(app, () => /线路断了/.test(actText(app)), 3000);
+    const at = p.saves.game;
+    told.add(actText(app) + "|" + text(app.els.hint));
+    assert.doesNotMatch(actText(app), /\d ?号|狼|女巫|预言家/, "neither the seat nor its card");
+    assert.ok(!at.names.some((n, i) => i !== at.me && actText(app).includes(n)));
+    click(actButtons(app).find((b) => b.getAttribute("data-v") === "sitout"));
+    await run(app, () => /夜里有一位 AI 断线，跳过了这一步/.test(text(app.els.log)), 400);
+    assert.doesNotMatch(text(app.els.log), /\d ?号[^，。]*断线/);
+  }
+  assert.equal(told.size, 1, [...told].join(" / "));
+  assert.match([...told][0], /夜里有一位 AI 的线路断了（对方限流）/);
+});
 test("a half-typed speech survives a pause and a reload, in the same question only, and is gone once said", async () => {
   const { p, app } = await seated("villager");
   await run(app, () => walk(actPanel(app) || { children: [] }).some((e) => e.id === "say"), 4000);
