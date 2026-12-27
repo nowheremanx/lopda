@@ -3,6 +3,7 @@ window.LOPDA_GALLERY_MEDIA = {
   "chinese-travel": {"en":{"stills":1},"zh":{"stills":1}},
   "chord-book": {"zh":{"stills":1},"en":{"stills":1}},
   "clockwork": {"en":{"stills":1},"zh":{"stills":1}},
+  "courier-king": {"en":{"stills":1},"zh":{"stills":1}},
   "crossing": {"en":{"stills":1},"zh":{"stills":1}},
   "daily-box": {"zh":{"stills":1},"en":{"stills":1}},
   "ear-drills": {"en":{"stills":1},"zh":{"stills":1}},
@@ -28,6 +29,7 @@ window.LOPDA_GALLERY_MEDIA = {
   "shanjiao-diner": {"en":{"stills":1},"zh":{"stills":1}},
   "sisyphus": {"en":{"stills":1},"zh":{"stills":1}},
   "string-tuner": {"zh":{"stills":1},"en":{"stills":1}},
+  "two-pies": {"en":{"stills":1},"zh":{"stills":1}},
   "werewolf": {"en":{"stills":1},"zh":{"stills":1}},
   "whack-a-mole": {"zh":{"stills":1},"en":{"stills":1}},
   "zhenyao-tower": {"en":{"stills":1},"zh":{"stills":1}}

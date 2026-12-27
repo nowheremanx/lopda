@@ -12,6 +12,9 @@
  * which the store files under tools). The first eight or so entries are one of each kind, so the page opens on the
  * whole handheld, not only its games (owner, 2026-11-27 and 2026-12-06).
  *
+ * ground (optional): "ink" for an app without the chin pad whose picture is dark at the edges. Its screen is taller than the
+ * card, and the strips left at its sides are ink instead of paper.
+ *
  * scene: what the capture tool does in the runtime after starting the app (tools/gallery-shots.mjs runs it):
  *   setup  steps before filming (past a title card, into play)
  *   clip   steps while the short loop is filmed (about four seconds; keep it moving)
@@ -156,6 +159,65 @@ var WW_FILM = "if(PAD.lang==='en')(function(E){var g=WW_SHOWCASE[1].game;g.names
   "g.events.forEach(function(e,k){if(E.at[k]&&E.at[k].t)e.text=E.at[k].t;else if(k<48&&e.text)e.text='...'});" +
   "g.minds.forEach(function(m){var x=E.at[m.at];if(x&&x.m&&x.m[m.s])m.think=x.m[m.s];else if(m.at<48)m.think=''})})(" + JSON.stringify(WW_EN) + ")";
 
+/* 单王 staging (runs in its frame through ["eval"]): the days are set up by hand and a scripted rider holds the bars, the one
+   tests/courier-king.test.mjs plays with, told to stop short of a bus. CK_CITY(map, day, kind, seed, skip) starts a run in one
+   quarter and rides its first `skip` seconds before the picture is seen. Nothing of the story's end is filmed: the save is a
+   rider in the third year. */
+var CK_BOT = function () {
+  var make = CK.run;
+  CK.run = function (o) {
+    o.seed = window.__seed || 1;
+    var R = make(o), G = R.G, me = R.me, step = R.step, next = 0;
+    function look() {
+      var goal = null, least = 1e9, way = null, best = 1e9;
+      R.orders.forEach(function (q) {
+        if (q.on ? me.bag.length >= CK.TUNE.bag || q.junk : q.by !== me) return;
+        var p = q.on ? q.shop : q.home, d = R.far(me, p) - (q.nag && !q.on ? 40 : 0); if (d < least) { least = d; goal = p; }
+      });
+      if (!goal) return;
+      var via = function (n) { return Math.min(G.D[n][goal.a] + goal.at, G.D[n][goal.b] + goal.len - goal.at); };
+      var here = me.from === goal.a && me.to === goal.b ? goal.at - me.d : me.from === goal.b && me.to === goal.a ? goal.len - goal.at - me.d : null;
+      if (here !== null) { if (here < 0) R.steer(-me.hx, -me.hy); return; }
+      if (via(me.from) + me.d + 14 < via(me.to) + me.len - me.d) { R.steer(-me.hx, -me.hy); return; }
+      G.out[me.to].forEach(function (w) {
+        if (w.to === me.from) return;
+        var c = me.to === goal.a && w.to === goal.b ? goal.at : me.to === goal.b && w.to === goal.a ? goal.len - goal.at : w.len + via(w.to);
+        if (c < best) { best = c; way = w; }
+      });
+      if (way && me.d > 8) R.steer(way.x, way.y);
+    }
+    R.step = function (dt) {
+      if (R.t >= next && me.down <= 0) { next = R.t + 0.2; look(); }
+      var left = me.len - me.d; me.braking = left > 6 && left < 22 && !R.clear(me.to, me.hx, me.hy);
+      step(dt);
+    };
+    return R;
+  };
+};
+var CK_CITY = function (map, day, kind, seed, skip) {
+  return "(function(){window.__seed=" + seed + ";SAVE.day=" + day + ";SAVE.year=CK.year(" + day + ");SAVE.test={map:'" + map + "',kind:'" + kind + "',secs:0};fresh();S.phase='ready';setOff();" +
+    "while(S.run.t<" + skip + ")S.run.step(1/60);S.run.events.length=0;S.later=null;if(" + skip + ")S.toast=null;S.show=[S.run.me].concat(S.run.rivals).map(face);S.puffs=[]})()";
+};
+/* the third year: a guard on the bike, some money in the pocket, every page of the story so far read. Put in after the cover,
+   which then shows what a new player sees. */
+var CK_LIFE = "Object.assign(SAVE," + JSON.stringify({ v: 4, day: 24, cash: 386, book: 41200, house: 1, tens: 900, own: false, wins: 9, best: 402, heat: 0, goal: 2, year: 2, last: null,
+  sum: { from: 1, orders: 480, km: 1840, earned: 6200, cut: 372, crashes: 14, doctor: 260 }, gear: { guard: 1, helmet: 1, motor: 2, early: 1, food: 0, mood: 0 } }) + ")";
+
+/* 两张饼 staging: four weeks of somebody's life up to Friday 2026-12-25 (work heavy, sport slipping), on a clock that stands on
+   that day (TPModel.today, which every page asks), so the week on the screen is never empty. The words are in the film's language. */
+var TP_TODAY = "TPModel.today=function(){return TPModel.num('2026-12-25')}";
+var TP_KV = function (zh) {
+  var w = function (a, b) { return zh ? a : b; }, notes = [], add = function (d, a, s, t) { notes.push({ i: notes.length + 1, d: "2026-12-" + (d < 10 ? "0" : "") + d, a: a, s: s, w: t }); };
+  add(1, "work", 3); add(2, "work", 2); add(3, "hobby", 2, w("练琴", "guitar")); add(4, "work", 3); add(5, "body", 3, w("爬山", "hike")); add(6, "family", 3, w("包饺子", "dumplings"));
+  add(7, "work", 3); add(8, "work", 2); add(9, "work", 2); add(10, "body", 1); add(11, "friends", 2, w("火锅", "hotpot")); add(13, "family", 2);
+  add(14, "work", 3); add(15, "work", 3); add(16, "work", 2); add(17, "work", 3); add(18, "hobby", 1); add(19, "friends", 1); add(20, "family", 2, w("和爸妈视频", "called home"));
+  add(21, "work", 3); add(22, "work", 2); add(23, "work", 3, w("赶进度", "deadline")); add(24, "family", 2, w("做了顿饭", "cooked")); add(24, "friends", 1);
+  notes.forEach(function (n) { if (!n.w) delete n.w; });
+  return { save: { v: 1, plans: [{ from: "2026-11-30", a: [["work", 3], ["body", 2], ["family", 2], ["friends", 1], ["hobby", 2]] }], names: {}, notes: notes, next: notes.length + 1, seen: "2026-12-21",
+    todo: [{ i: 1, a: "body", t: w("跑步三公里", "run 3 km"), s: 2, r: 1 }, { i: 2, a: "hobby", t: w("学一首新歌", "a new song"), steps: [{ i: 3, t: w("练熟前奏", "the intro"), s: 2 }, { i: 4, t: w("合上人声", "sing along"), s: 2 }] },
+      { i: 5, a: "friends", t: w("约老同学", "call a friend"), s: 1 }], tn: 6 } };
+};
+
 window.LOPDA_GALLERY = [
   {
     id: "werewolf",
@@ -176,6 +238,28 @@ window.LOPDA_GALLERY = [
         ["eval", WW_NEXT(1)], ["wait", 450], ["eval", WW_NEXT(1)], ["wait", 450], ["eval", WW_NEXT(1)], ["wait", 450], ["eval", WW_NEXT(1)], ["wait", 450], ["eval", WW_NEXT(1)], ["wait", 450],
         ["eval", WW_NEXT(1)], ["wait", 450], ["eval", WW_NEXT(1)], ["wait", 2800], ["eval", WW_THINK], ["wait", 4200], ["still"], ["eval", WW_THINK],
         ["eval", WW_NEXT(1)], ["wait", 1600], ["eval", WW_NEXT(1)], ["wait", 900], ["eval", WW_NEXT(1)], ["wait", 2800]]
+    }
+  },
+  {
+    id: "courier-king",
+    ground: "ink",
+    title: { en: "Ten years on a delivery bike", zh: "一根拇指，送十年外卖" },
+    note: {
+      en: "Two minutes of lunch rush, one thumb: swipe to turn, hold still to brake, ride past a shop to take its order. Three other riders are after the same ones, buses cut across, and in the last thirty seconds every delivery pays double. Thirteen quarters of nine Chinese cities, from Guomao in Beijing and the Bund in Shanghai to Jiefangbei in Chongqing and the Bell Tower in Xi'an, are drawn by hand after the real streets: which roads there are, how they cross, where the river and the bridges lie, with their names written on them. Only the distances are squeezed, so a thumb can take the corners. Every ten days is a year, 2017 to 2026, and each year opens with something that really happened to the people who do this work. In the evening comes the bill: the platform's cut, the rented bike, the insurance, the room.",
+      zh: "两分钟一局午高峰：划一下转弯，按住刹车，从店门口骑过去就接单。三个对手和你抢，公交横着开过来，最后三十秒送到的都是双倍。九座城市，十三个街区，国贸、外滩、华强北、春熙路、解放碑、西安钟楼……都对着真实的街道手画：有哪些路，谁和谁相交，河和桥在哪一边，路名就写在路上。只有距离是缩过的，不然拇指转不过弯。骑十天是一年，从 2017 到 2026，每年开头是那一年外卖骑手真遇上的事。晚上回去看账单：平台抽成、租车换电、保险、房租，剩下的才是你的。"
+    },
+    uses: ["lo-game", "music", "save", "touch"],
+    scene: {
+      /* the cover, then the slider that starts a day in Beijing; Shanghai; Chongqing in the rain; Xi'an as the last thirty
+         seconds begin; the evening's bill */
+      lead: 1500,
+      setup: [["wait", 2400], ["cover"], ["eval", "(" + CK_BOT + ")()"], ["eval", CK_LIFE], ["eval", "enter()"], ["wait", 300],
+        ["eval", "window.__seed=25;SAVE.test={map:'GUOMAO',kind:'',secs:0};fresh();S.phase='ready';keyed=false"], ["wait", 500]],
+      clip: [["wait", 700], ["eval", "S.slide.auto=true"], ["wait", 5600],
+        ["eval", CK_CITY("BUND", 25, "", 26, 18)], ["wait", 5000],
+        ["eval", CK_CITY("JIEFANG", 26, "rain", 6, 42)], ["wait", 5000],
+        ["eval", CK_CITY("ZHONGLOU", 27, "", 9, 86)], ["wait", 7000], ["still"],
+        ["eval", "S.run.t=CK.TUNE.time"], ["wait", 4200]]
     }
   },
   {
@@ -251,13 +335,30 @@ window.LOPDA_GALLERY = [
     }
   },
   {
+    id: "two-pies",
+    title: { en: "The life you want, the week you got", zh: "想要的生活，和这一周的生活" },
+    note: {
+      en: "Pick three to five parts of your life and cut them into a pie: that is how you wish it were. The pie beside it is this week. Tap a part, tap how much it took, and it is noted. Things you mean to do go on a list, and ticking one off is a note too, so there is nothing to keep twice. On Monday it opens on the week that ended, with one line about what found no room. No score, no streak, no reminder, and nothing leaves the handheld. Still a beta.",
+      zh: "从生活里挑三到五块，切成一张饼，这是你想要的。旁边那张是这一周。点一块，再点大小，就记下了。想做的事写进「要做的」，做完打个勾也算一笔，不用记两遍。每周一打开先看上一周，一句话告诉你哪一块没排上。不打分，不算连续天数，也不提醒你；记的东西只留在这台掌机里。现在是测试版。"
+    },
+    uses: ["save", "touch"],
+    scene: {
+      /* the week as two pies is the cover. A slice of sport in two taps, a tick on what was planned, then the week before */
+      kv: { zh: TP_KV(true), en: TP_KV(false) },
+      setup: [["eval", TP_TODAY], ["wait", 1800], ["cover"]],
+      clip: [["wait", 1200], ["tapIn", ".rows .key:nth-child(2)", 0.3, 0.5], ["wait", 1500], ["tapIn", ".size1:nth-child(3)", 0.5, 0.5], ["wait", 2400],
+        ["tapIn", "footer .key:nth-child(2)", 0.5, 0.5], ["wait", 1600], ["tapIn", ".tick", 0.5, 0.5], ["wait", 1500], ["tapIn", "footer .key", 0.5, 0.5], ["wait", 2000], ["still"],
+        ["tapIn", ".step .key", 0.5, 0.5], ["wait", 2800]]
+    }
+  },
+  {
     id: "luck-compass",
     title: { en: "An old almanac shop", zh: "一间小小的旧历书铺" },
     note: {
-      en: "The day's almanac, a fortune stick, a compass that points to the lucky directions, and the eight trigrams. What the old books said, for fun.",
-      zh: "老黄历、每日一签、指着喜神财神方位的罗盘，还有八卦。旧书上的说法，图个吉利。"
+      en: "The day's almanac, a fortune stick, a compass that points to the lucky directions, and the eight trigrams: write down what is on your mind, cast, and read what the old book says. On your own AI line the shopkeeper reads the cast for you. What the old books said, for fun.",
+      zh: "老黄历、每日一签、指着喜神财神方位的罗盘，还有八卦：先写下想问的事，再起卦，看书上怎么说；接上自己的 AI 线路，掌柜替你解。旧书上的说法，图个吉利。"
     },
-    uses: ["buttons", "notes"],
+    uses: ["buttons", "notes", "ai"],
     scene: {
       /* the shop's own front is the cover; then the almanac, turned a day on and on (the stick and the compass ask for motion) */
       setup: [["wait", 1500], ["cover"]],
