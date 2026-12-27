@@ -638,6 +638,20 @@ test("the film at the end: a song and pictures of the same length that run by th
   }
 });
 
+test("in the race of the film you never touch a car: not the helmet, its propeller, the arms or the box, on any frame", () => {
+  const F = start(331, 473).app.ctx.get("FILM"); let seen = 0, near = 99;
+  /* rows of the screen, half the width of what is drawn there, how much of the lean it gets, and how far right it sits */
+  const parts = [[65, 71, 6, 101, 11], [76, 100, 11.5, 78, 0], [101, 115, 20, 56, 0], [115, 141, 20, 40, 0], [141, 162, 14, 22, 0]];
+  for (let t = 0; t < 2.5; t += 1 / 60) {
+    const m = F.weave(t);
+    for (const c of m.cars) for (const [top, foot, half, high, off] of parts) {
+      const w = (c.kind ? 25 : 20) * c.k + 2, h = (c.kind ? 26 : 15) * c.k; if (c.y < top || c.y - h > foot || c.y < 57) continue;
+      const at = m.x + high * m.lean + off, gap = Math.abs(c.x - at) - half - w / 2; seen++; near = Math.min(near, gap); assert.ok(gap > 0, `${t.toFixed(2)} s: ${gap.toFixed(1)} at row ${top}`);
+    }
+  }
+  assert.ok(seen > 200); assert.ok(near < 6, "close enough to be a race");
+});
+
 test("a step, a corner and a delivery are round and low: nothing of them above 800 Hz, and no square wave", () => {
   const { app, heard } = start(331, 473), SND = app.ctx.get("SND"), n = heard.sfx.length; SND.turn(true); SND.turn(false); SND.pick(); SND.brake(); for (let i = 1; i < 12; i++) SND.drop(i);
   for (const o of heard.sfx.slice(n)) { assert.notEqual(o.wave, "square"); assert.ok(o.wave === "noise" ? o.from <= 900 : Math.max(o.from, o.to) <= 800, JSON.stringify(o)); assert.ok(o.attack >= 6); }
