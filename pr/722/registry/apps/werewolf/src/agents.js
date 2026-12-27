@@ -888,10 +888,12 @@ var WWAI = (function () {
         var ask = last ? null : WWRef.pledge(w, say, G.names);
         return ask !== null && !w.alive[ask] ? "that speech asks for a vote on seat " + (ask + 1) + ", who is out of the game. Still in: seats " + seats(WW.alive(w)) + "." : tells(G, i, say, last);
       };
+      /* one text for the question and for the word on a missing "say": shown a shorter one, a seer who answers again leaves its claim out */
+      var form = '{"think": "...", "say": "...", "against": [seat numbers], "claim": null or [{"seat": number, "wolf": true or false}]}';
       out = track(call(G, i, env, last ? "last words" : "speech", q2 + " If you claim to be the seer, list your checks in \"claim\", in the order of the nights; otherwise \"claim\" is null. In \"against\" list the seats this speech questions, suspects or wants out, as you say it aloud; [] for none.",
-        '{"think": "...", "say": "...", "against": [seat numbers], "claim": null or [{"seat": number, "wolf": true or false}]}', function (j) {
+        form, function (j) {
           if (!j) return { error: "answer with the JSON." };
-          if (typeof j.say !== "string") return { error: 'missing "say": put your spoken words in a string "say". Format: {"think": "...", "say": "..."}.' };
+          if (typeof j.say !== "string") return { error: 'missing "say": put your spoken words in a string "say". Answer in the full format: ' + form + "." };
           var bad = LoAgents.checkLine(j.say, { max: max }) || fault(j.say);
           if (bad) {
             if (!sent++) return { error: bad.replace(/\.?$/, ".") };
