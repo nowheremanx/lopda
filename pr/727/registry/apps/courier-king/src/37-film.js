@@ -46,9 +46,20 @@ var FILM = { LIGHTS: true };
       g.rect(x + (f > 0 ? 1 : -6), y - 8, 6, 1, I);
     }
   }
+  /* one arm: shoulder, elbow, hand. From the side only the near one shows, unless both have something to do: then the far one goes
+     behind the body (`far`), and never two on the same side */
+  function arm(g, sx, sy, ex, ey, hx, hy, coat, skin) {
+    [[5, I], [3, coat]].forEach(function (q) { stroke(g, sx, sy, ex, ey, q[0], q[1]); stroke(g, ex, ey, hx, hy, q[0], q[1]); });
+    hx = Math.round(hx); hy = Math.round(hy); g.rect(hx - 2, hy - 2, 5, 5, I); g.rect(hx - 1, hy - 1, 3, 3, skin);
+  }
+  function mix(a, b, k) { return a.map(function (v, i) { return v + (b[i] - v) * k; }); }
+  /* elbow and hand, counted from the feet, looking right: hanging; a hand held up beside the face */
+  var HANG = [-1, -21, -1, -16], UP = [6, -23, 9, -34];
+  function bent(g, x, y, f, a, coat, skin, open) { arm(g, x, y - 28, x + a[0] * f, y + a[1], x + a[2] * f, y + a[3], coat, skin); if (!open) return; x = Math.round(x + a[2] * f); y = Math.round(y + a[3]); g.rect(x - 2, y - 4, 5, 3, I); g.rect(x - 1, y - 3, 3, 3, skin); }
   /* `lean`: bends forward; `out`: how far the hand is reached out; `low`: where it is */
   function body(g, x, y, f, o) {
-    var coat = o.coat == null ? M : o.coat, legs = o.legs == null ? D : o.legs, lean = o.lean || 0, sit = o.sit, top = y - 33, i;
+    var coat = o.coat == null ? M : o.coat, legs = o.legs == null ? D : o.legs, lean = o.lean || 0, sit = o.sit, top = y - 33, skin = o.skin == null ? P : o.skin, i;
+    if (o.far) arm(g, x + (lean + 3) * f, top + 6, x + (lean + 3 + (o.far.out + 5 - lean) * 0.5) * f, top + 6 + (o.far.low - 6) * 0.5 + 1, x + (8 + o.far.out) * f, top + o.far.low, coat, skin);
     if (!sit) {
       shape(g, [[x - 5, y - 17, 11, 16]], I); g.rect(x - 4, y - 17, 4, 15, legs); g.rect(x + 1, y - 17, 4, 15, legs); g.rect(x, y - 13, 1, 13, I);
       g.rect(x - 6 + (f > 0 ? 1 : 0), y - 2, 6, 2, I); g.rect(x + (f > 0 ? 1 : 0), y - 2, 6, 2, I);
@@ -56,15 +67,16 @@ var FILM = { LIGHTS: true };
     for (i = 0; i < 17; i++) { var s = Math.round(lean * (17 - i) / 17) * f; g.rect(x - 7 + s, top + i, 15, 1, I); g.rect(x - 6 + s, top + i, 13, 1, coat); if (o.apron && i > 3) g.rect(x - 3 + s, top + i, 8, 1, P); if (o.strip && (i === 9 || i === 10)) g.rect(x - 6 + s, top + i, 13, 1, P); }
     g.rect(x - 7 + lean * f, top, 1, 1, coat === I ? I : I);
     /* the arm */
+    if (o.bare) return;
     if (o.out != null) {
       var ax = x + lean * f + f * 2, ay = top + 5, bx = x + f * (8 + o.out), by = top + (o.low == null ? 9 : o.low), n = 14;
       for (i = 0; i <= n; i++) g.rect(ax + (bx - ax) * i / n - 2, ay + (by - ay) * i / n - 2, 5, 5, I);
-      for (i = 0; i <= n; i++) g.rect(ax + (bx - ax) * i / n - 1, ay + (by - ay) * i / n - 1, 3, 3, i > n - 3 ? P : coat);
-    } else { g.rect(x + (f > 0 ? -3 : 0), top + 4, 5, 13, I); g.rect(x + (f > 0 ? -2 : 1), top + 4, 3, 11, coat); g.rect(x + (f > 0 ? -2 : 1), top + 14, 3, 2, P); }
+      for (i = 0; i <= n; i++) g.rect(ax + (bx - ax) * i / n - 1, ay + (by - ay) * i / n - 1, 3, 3, i > n - 3 ? skin : coat);
+    } else { g.rect(x + (f > 0 ? -3 : 0), top + 4, 5, 13, I); g.rect(x + (f > 0 ? -2 : 1), top + 4, 3, 11, coat); g.rect(x + (f > 0 ? -2 : 1), top + 14, 3, 2, skin); }
   }
   function man(g, x, y, f, o) { body(g, x, y, f, o); head(g, x + (o.lean || 0) * f, y - 34, f, o); }
   function sack(g, x, y, big) { var w = big ? 13 : 11, h = big ? 14 : 12; g.rect(x - 3, y - 3, 7, 4, I); g.rect(x - 2, y - 2, 5, 3, D); g.rect(x - (w >> 1) - 1, y, w + 2, h + 1, I); g.rect(x - (w >> 1), y + 1, w, h - 1, P); g.rect(x - 2, y + 4, 5, 1, D); g.rect(x - 2, y + 6, 5, 1, D); g.rect(x - 2, y + 8, 3, 1, D); }
-  function you(g, x, y, f, o) { man(g, x, y, f, { hair: "helmet", mine: true, skin: M, coat: D, legs: I, strip: true, out: o.still ? null : o.out == null ? 6 : o.out, low: o.low, lean: o.lean, mask: o.mask, smile: o.smile, shut: o.shut }); if (!o.bare) sack(g, x + f * (8 + (o.out == null ? 6 : o.out)), y - 33 + (o.low == null ? 9 : o.low) + 2, o.big); }
+  function you(g, x, y, f, o) { man(g, x, y, f, { hair: "helmet", mine: true, skin: M, coat: D, legs: I, strip: true, out: o.still ? null : o.out == null ? 6 : o.out, low: o.low, lean: o.lean, mask: o.mask, smile: o.smile, shut: o.shut, bare: o.noarm }); if (!o.bare) sack(g, x + f * (8 + (o.out == null ? 6 : o.out)), y - 33 + (o.low == null ? 9 : o.low) + 2, o.big); }
   /* whoever opens comes from the left, and takes the food out of your hand. `o`: where you stand, how your arm is held, when they take it */
   function hands(g, t, c, o) {
     var k = ease(t, 0.35, 0.8), p = c.keep ? 0 : ease(t, c.at || 2.2, 0.5), x = c.x - Math.round(16 * (1 - k)), step = k > 0 && k < 1 && Math.floor(t * 8) % 2, r = o || {};
@@ -113,8 +125,10 @@ var FILM = { LIGHTS: true };
       for (var i = 0; i < 9; i++) g.rect(13 + i * 6, 119, 1, 21, I);
       /* one finger on the lips, and the other hand for the bag */
       hands(g, t, { x: 80, arm: 5, low: 13, at: 2.9, draw: function (x, y, p) {
-        var hush = t > 1 && p < 0.5, i; man(g, x, y, 1, { hair: "long", coat: M, legs: M, shut: true, out: p > 0 ? 5 : hush ? undefined : null, low: 13, smile: p > 0.9 }); if (!hush) return;
-        for (i = 0; i < 9; i++) g.rect(x - 2 + i, y - 25 - i, 5, 5, I); for (i = 0; i < 9; i++) g.rect(x - 1 + i, y - 24 - i, 3, 3, M); g.rect(x + 6, y - 40, 4, 8, I); g.rect(x + 7, y - 39, 2, 6, P);
+        /* the near arm does it all: hangs, goes up with one finger to the lips, comes down and takes the bag */
+        var up = ease(t, 0.8, 0.3), take = ease(t, 2.6, 0.4), a = mix(mix(HANG, [6, -20, 7, -32], up), [6, -24, 13, -20], take);
+        man(g, x, y, 1, { hair: "long", coat: M, legs: M, shut: true, bare: true, smile: p > 0.9 }); bent(g, x, y, 1, a, M, P);
+        if (up > 0.9 && take < 0.1) { g.rect(x + 5, y - 39, 3, 6, I); g.rect(x + 6, y - 38, 1, 6, P); }
       } }, { x: 122, out: 2, low: 12 });
     } },
     2019: { news: T0("电驴要上牌了", "E-bikes get plates"), say: T0("“没电梯，不好意思啊”", "\"Sorry, no lift here\""), draw: function (g, t) {
@@ -138,13 +152,14 @@ var FILM = { LIGHTS: true };
       var gap = Math.round(12 * ease(t, 3.2, 0.5)), down = t > 1.5, x = down ? 104 + Math.round(22 * ease(t, 1.7, 0.9)) : 104, wave = Math.floor(t * 4) % 2;
       if (gap) {
         g.rect(41, 79, gap, 69, P); g.rect(41 + gap, 79, 2, 69, I); for (i = 0; i < 12; i++) g.rect(38 - i * 2, 149 + i, gap + 4 + i, 1, i < 5 ? P : M);
-        g.clip(41, PY, gap, PH); man(g, 46, FL, 1, { hair: "short", coat: M, legs: D, mask: true }); g.clip(0, PY, W, PH);
-        /* an arm comes out through the gap, bent at the elbow, and the hand on it goes to and fro */
-        if (t > 4) { var out = ease(t, 4, 0.3), ex = 49 + 10 * out, hx = ex + 1 + (wave ? 4 : -1) * out, hy = 123 - 13 * out; [[7, I], [5, M]].forEach(function (q) { stroke(g, 47, 122, ex, 123, q[0], q[1]); stroke(g, ex, 123, hx, hy, q[0], q[1]); }); g.rect(hx - 3, hy - 7, 7, 8, I); g.rect(hx - 2, hy - 6, 5, 6, P); g.rect(hx - 3, hy - 3, 1, 2, P); }
+        g.clip(41, PY, gap, PH); man(g, 45, FL, 1, { hair: "short", coat: M, legs: D, mask: true, bare: true }); g.clip(0, PY, W, PH);
+        /* the near arm, elbow by the side, and an open hand that just shows in the gap */
+        var hi = mix(HANG, UP, ease(t, 3.8, 0.35)); if (t > 4.2) hi[2] += wave * 2; bent(g, 45, FL, 1, hi, M, P, t > 4);
       }
       g.rect(66, 134, 24, 3, I); g.rect(67, 135, 22, 1, P); g.rect(69, 137, 2, 13, I); g.rect(85, 137, 2, 13, I);
       if (down) { sack(g, 78, 121); for (i = 0; i < 3; i++) g.rect(74 + i * 4, 111 - (Math.floor(t * 6) + i * 3) % 6, 1, 3, M); }
-      you(g, x, FL, -1, { mask: true, bare: down, out: down ? t > 4.4 ? 3 + wave * 2 : null : 5, low: down ? -4 : 9, still: down && t < 4.4 });
+      var back = down && t > 4.3; you(g, x, FL, -1, { mask: true, bare: down, noarm: back, out: down ? null : 5, low: 9, still: down });
+      if (back) { hi = mix(HANG, UP, ease(t, 4.3, 0.35)); if (t > 4.7) hi[2] += wave * 2; bent(g, x, FL, -1, hi, D, M, t > 4.5); }
     } },
     2021: { news: T0("不许用最严的算法", "Not the harshest algorithm"), say: T0("“腿脚不好，让你久等”", "\"I'm slow. You waited\""), draw: function (g, t) {
       room(g, { wall: M, floor: D, door: D, frame: I });
@@ -153,8 +168,9 @@ var FILM = { LIGHTS: true };
       g.rect(46, 66, 13, 28, I); g.rect(47, 67, 11, 26, D); g.circle(52, 73, 4, P, true); g.rect(52, 71, 1, 3, I); g.rect(52, 80, 1, 8, P); g.rect(51, 87, 3, 3, P);
       g.rect(6, 128, 40, 22, I); g.rect(7, 129, 38, 20, D); g.rect(12, 106, 28, 22, I); g.rect(14, 108, 20, 17, D); g.rect(15, 109, 7, 3, M); g.rect(36, 110, 2, 2, M); g.rect(36, 114, 2, 2, M); g.rect(11, 103, 30, 4, P); for (var i = 0; i < 8; i++) g.rect(12 + i * 4, 107, 2, 2, P);
       var k = Math.min(1, t / 3), step = Math.floor(k * 6) / 6, x = 52 + Math.round(26 * step), p = ease(t, 3.3, 0.5);
-      man(g, x, FL, 1, { hair: "grey", coat: D, legs: D, lean: 5, out: p > 0 ? 7 : 6, low: p > 0 ? 9 : 16, smile: t > 3 }); g.rect(x + (p > 0 ? 6 : 15), FL - 19, 2, 20, I); g.rect(x + (p > 0 ? 4 : 13), FL - 20, 5, 2, I);
-      you(g, 123, FL, -1, { out: Math.round(2 - 2 * p), low: 11, bare: true, smile: t > 3 }); sack(g, Math.round(113 + (x + 20 - 113) * p), FL - 20 - Math.round(2 * p));
+      /* the near hand never lets go of the stick; the far one takes the bag */
+      g.rect(x + 15, FL - 19, 2, 20, I); g.rect(x + 13, FL - 20, 5, 2, I); man(g, x, FL, 1, { hair: "grey", coat: D, legs: D, lean: 5, out: 6, low: 16, far: p > 0 ? { out: Math.round(2 + 12 * Math.min(1, p * 2)), low: 9 } : null, smile: t > 3 });
+      you(g, 123, FL, -1, { out: Math.round(2 - 2 * p), low: 11, bare: true, smile: t > 3 }); sack(g, Math.round(113 + (x + 22 - 113) * p), FL - 20 - Math.round(2 * p));
     } },
     2022: { news: T0("职业伤害保障开始试点", "Injury cover: first trial"), say: T0("“药来了，太好了”", "\"The medicine! Thanks\""), draw: function (g, t) {
       room(g, { wall: D, floor: I, door: M });
@@ -174,10 +190,11 @@ var FILM = { LIGHTS: true };
       g.rect(24, 114, 25, 14, I); g.rect(25, 115, 23, 12, P); g.rect(25, 120, 23, 2, D); for (i = 0; i < 6; i++) g.rect(26 + i * 4, 116, 2, 2, M); for (i = 0; i < 3; i++) { g.rect(29 + i * 7, 107, 2, 7, I); g.rect(29 + i * 7, 104 - (f + i) % 2, 2, 3, P); }
       /* a paper crown; the bag first, and then a plate with a slice comes back */
       hands(g, t, { x: 80, arm: 5, low: 12, at: 1.7, draw: function (x, y, p) {
-        var cake = ease(t, 2.8, 0.6), h = Math.round(16 * cake);
-        man(g, x, y, 1, { hair: "long", coat: M, legs: D, out: cake > 0 ? Math.round(5 + 3 * cake) : p > 0 ? 5 : null, low: cake > 0 ? 8 : 12, smile: true });
+        /* the near hand keeps the bag, the far one brings the plate */
+        var cake = ease(t, 2.8, 0.6);
+        if (cake > 0) { var px = x + Math.round(12 * cake); g.rect(px, y - 28, 14, 3, I); g.rect(px + 1, y - 28, 12, 1, P); g.rect(px + 3, y - 35, 9, 7, I); g.rect(px + 4, y - 34, 7, 5, P); g.rect(px + 4, y - 32, 7, 1, D); }
+        man(g, x, y, 1, { hair: "long", coat: M, legs: D, out: p > 0 ? 5 : null, low: 12, far: cake > 0 ? { out: Math.round(-4 + 12 * cake), low: 9 } : null, smile: true });
         g.rect(x - 5, y - 50, 11, 5, I); g.rect(x - 4, y - 48, 9, 2, P); g.rect(x - 4, y - 50, 1, 3, P); g.rect(x, y - 50, 1, 3, P); g.rect(x + 4, y - 50, 1, 3, P);
-        if (cake > 0) { x += h - 5; g.rect(x + 8, y - 27, 14, 3, I); g.rect(x + 9, y - 27, 12, 1, P); g.rect(x + 11, y - 34, 9, 7, I); g.rect(x + 12, y - 33, 7, 5, P); g.rect(x + 12, y - 31, 7, 1, D); }
       } }, { x: 126, out: 4, smile: t > 2.8 });
     } },
     2024: { news: T0("全国超过一千万骑手", "Over ten million riders"), say: T0("“夜班，就等这一口”", "\"Night shift lives on this\""), draw: function (g, t) {
@@ -196,7 +213,7 @@ var FILM = { LIGHTS: true };
       g.rect(2, 128, 66, 4, I); g.rect(3, 129, 64, 2, P); g.rect(8, 132, 3, 18, I); g.rect(58, 132, 3, 18, I);
       function cup(x, y) { g.rect(x, y, 9, 13, I); g.rect(x + 1, y + 3, 7, 9, P); g.rect(x + 1, y + 1, 7, 1, M); g.rect(x + 5, y - 4, 1, 5, I); g.rect(x + 2, y + 8, 1, 1, I); g.rect(x + 4, y + 9, 1, 1, I); g.rect(x + 6, y + 8, 1, 1, I); g.rect(x + 3, y + 5, 3, 2, D); }
       for (j = 0; j < 3; j++) for (i = 0; i < 6 - j; i++) cup(6 + i * 10 + j * 5, 115 - j * 13);
-      sack(g, 121, FL - 12); hands(g, t, { x: 84, hair: "short", coat: P, arm: 3, low: 11, smile: true, at: 2 }, { x: 126, low: 9, big: true });
+      hands(g, t, { x: 84, hair: "short", coat: P, arm: 3, low: 11, smile: true, at: 2 }, { x: 126, low: 9, big: true });
     } },
     2026: { news: T0("超时，不再扣钱", "Late costs no money now"), say: T0("小飞：“哟，怎么是你”", "FEI: \"Oh. It's you!\""), draw: function (g, t) {
       room(g, { wall: D, floor: I, door: M });
@@ -206,7 +223,7 @@ var FILM = { LIGHTS: true };
       g.rect(6, 122, 26, 28, I); g.rect(7, 123, 24, 26, M); g.rect(7, 129, 24, 1, I); g.rect(15, 134, 8, 8, D);
       
       /* the child */
-      var hop = t > 1.6 && Math.floor(t * 4) % 2 ? 2 : 0; g.origin(0, -hop); g.rect(53, FL - 10, 9, 10, I); g.rect(54, FL - 10, 3, 9, D); g.rect(58, FL - 10, 3, 9, D); g.rect(51, FL - 21, 13, 12, I); g.rect(52, FL - 20, 11, 10, P); head(g, 57, FL - 21, 1, { hair: "short", smile: true }); g.origin(0, 0);
+      var hop = t > 1.6 && Math.floor(t * 4) % 2 ? 2 : 0; g.origin(0, -hop); g.rect(53, FL - 10, 9, 10, I); g.rect(54, FL - 10, 3, 9, D); g.rect(58, FL - 10, 3, 9, D); g.rect(51, FL - 21, 13, 12, I); g.rect(52, FL - 20, 11, 10, P); g.rect(55, FL - 18, 1, 7, I); g.rect(59, FL - 18, 1, 7, I); g.rect(56, FL - 11, 3, 1, I); head(g, 57, FL - 21, 1, { hair: "short", smile: true }); g.origin(0, 0);
       hands(g, t, { x: 78, hair: "short", coat: M, arm: 5, low: 9, smile: true, at: 2.6 }, { out: 6, low: 9, smile: t > 1.4 });
     } }
   };
