@@ -128,7 +128,8 @@ gallery/        the app gallery (index.html, ?app=<id> for one app): the best st
                 gallery.js), media in media/builtin/<id>/ and builtin-icons.js from tools/gallery-builtins.mjs, cut from
                 tools/launch-video.mjs's clips
 site/           the top bar every page of the website shares (site.js writes it and keeps the page language, site.css)
-special/        special projects (index.html lists them): floor-market/ is the character page for 地板夜市, drawing with
+special/        special projects (index.html lists them, newest first): courier/ is the film of 单王 (720p copies of courier-film.mjs --trailer in both
+                languages, with posters); floor-market/ is the character page for 地板夜市, drawing with
                 registry/apps/night-market/src/60-people.js and checking text against sdk/fonts/lopix12.json
 index.html      the landing page at the site root (English markup, Chinese table in its script; no third-party requests); the handheld is runtime/
 SPEC.md         app spec lopda/1 (MIT)
