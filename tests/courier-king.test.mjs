@@ -607,18 +607,19 @@ test("the film at the end: a song and pictures of the same length that run by th
     /* a save that finished the story before there was a film sees it on the way in */
     const { S, app, key, run, heard } = start(w, h, lang, done); await settle(); run(0.1); const F = app.ctx.get("FILM"), g = app.ctx.get("game").g, k = app.ctx.get("SAVE"), song = chip.parse(F.song(0));
     assert.equal(S().phase, "film"); assert.equal(song.error, undefined); assert.equal(song.song.seconds, F.bars * F.BAR); assert.equal(F.bars, 44);
-    for (const c of ["p1", "p2", "tri", "noise"]) assert.equal(chip.parse({ bpm: 96, [c]: F.song(0)[c] }).song.beats, 176, c + ": every bar is four beats");
+    for (const c of ["p1", "p2", "tri"]) assert.equal(chip.parse({ bpm: 96, [c]: F.song(0)[c] }).song.beats, 176, c + ": every bar is four beats");
     for (const s of F.shots.filter((s) => s.bars)) { const one = chip.parse(F.song(s.bar)); assert.equal(one.error, undefined); assert.equal(one.song.beats, (44 - s.bar) * 4); }
     for (const d of Object.values(F.doors)) for (const t of [d.news, d.say]) for (const row of t[lang].split("\n")) assert.ok(g.measure(row) <= 158, row);
-    for (const t of [F.words.count, F.words.rode, F.words.to, F.words.warm, F.words.take, ...F.words.rest]) assert.ok(g.measure(t[lang]) <= 156, t[lang]); assert.ok(g.measure(F.words.since[lang].replace("{n}", 9999)) <= 158);
+    for (const t of [F.words.count, F.words.rode, F.words.left, F.words.to, F.words.warm, F.words.take, ...F.words.rest]) assert.ok(g.measure(t[lang]) <= 156, t[lang]); assert.ok(g.measure(F.words.since[lang].replace("{n}", 9999)) <= 158);
     /* every shot, from one end to the other */
     for (const s of F.shots.filter((s) => s.bars)) for (let t = 0; t < s.bars * F.BAR; t += 0.4) { S().film.i = F.shots.indexOf(s); S().film.t = t; S().film.heard = -1; F.draw(g); }
     if (h === 359) continue;
-    F.begin(0, true); const songs = heard.songs.length; run(5.1); assert.equal(F.shots[S().film.i].name, "2017"); assert.equal(heard.songs.length, songs, "one song all the way");
+    /* no touch has woken the piano here, so after a moment the chip plays, and the picture waits for it */
+    F.begin(0, true); const songs = heard.songs.length + 1; run(5.6); assert.equal(F.shots[S().film.i].name, "2017"); assert.equal(heard.songs.length, songs, "one song all the way");
     /* a finger stops it, and what goes on is the shot from its start, with the music from there */
     const st = app.ctx.get("game").stage, tap = (x, y) => { app.pointerRaw("pointerdown", (st.x + x) * st.k, (st.y + y) * st.k); app.frame(); app.pointerRaw("pointerup", (st.x + x) * st.k, (st.y + y) * st.k); app.frame(); };
     run(2); tap(80, 100); assert.equal(S().film.stop, true); const at = S().film.t; run(3); assert.equal(S().film.t, at);
-    tap(80, 112); assert.equal(S().film.stop, false); assert.ok(S().film.t < 0.2); assert.equal(F.shots[S().film.i].name, "2017"); assert.equal(chip.parse(heard.songs.at(-1)).song.beats, 42 * 4);
+    tap(80, 112); assert.equal(S().film.stop, false); assert.ok(S().film.t < 0.2); assert.equal(F.shots[S().film.i].name, "2017"); run(0.5); assert.equal(chip.parse(heard.songs.at(-1)).song.beats, 42 * 4);
     key("start"); assert.equal(S().film.stop, true); key("start"); assert.equal(S().film.stop, false);
     /* to the end without a hand on it: the phone waits, and takes you back to the street */
     assert.equal(k.film, 0); run(107); assert.equal(F.shots[S().film.i].name, "phone"); assert.equal(k.film, 1); run(20); assert.equal(S().phase, "film"); tap(80, 200); assert.equal(S().phase, "ready");
@@ -626,6 +627,18 @@ test("the film at the end: a song and pictures of the same length that run by th
     app.ctx.get("goHome")(); assert.equal(S().phase, "room"); app.ctx.get("film")(false); run(1); tap(80, 100); tap(80, 142); assert.equal(S().phase, "end"); assert.equal(S().fin, false);
     tap(40, 204); assert.equal(S().phase, "end", "too soon"); run(0.5); tap(40, 204); run(0.1); tap(40, 204); assert.equal(S().phase, "film");
     /* a save that counts since some later day says so, and one with nothing counted tells the days */
+    /* with its context awake the piano gets the same song: in order, inside the film, nothing shrill; and a pause picks it up from that bar */
+    const P = app.ctx.get("PIANO"), all = F.notes(0), last = F.bars * F.BAR, given = []; let quiet = 0;
+    all.forEach((n, i) => { assert.ok(n[0] >= 0 && n[0] < last && n[3] > 0 && n[4] > 0 && n[4] < 1.2 && n[2] > 23 && n[2] <= 83, JSON.stringify(n)); if (i) assert.ok(n[0] >= all[i - 1][0]); });
+    assert.ok(all.some((n) => n[1] === "strings") && all.some((n) => n[1] === "cello")); assert.ok(F.notes(25).length < all.length); assert.ok(F.notes(0, [25, 26]).every((n) => n[0] < 5));
+    Object.assign(P, { ready: () => true, play: (n, from) => given.push([n.length, from]), stop: () => quiet++, tick() {}, hit: () => true });
+    const chips = heard.songs.length; F.begin(F.shots.findIndex((s) => s.name === "race"), false); S().phase = "film"; run(0.5); assert.equal(given.length, 1); assert.equal(given[0][0], F.notes(25).length); assert.equal(heard.songs.length, chips, "never both");
+    const q = quiet; F.sound(false); assert.ok(quiet > q); assert.equal(k.quiet, 1); run(0.5); assert.equal(given.length, 1); F.sound(true); run(0.2); assert.equal(given.length, 2); assert.ok(given[1][1] > 0.9, "where the picture is"); assert.equal(k.quiet, 0);
     F.begin(F.shots.findIndex((s) => s.name === "count"), true); for (const sum of [{ from: 90, orders: 300 }, { from: 141, orders: 0 }]) { Object.assign(k.sum, sum); run(0.5); }
   }
+});
+
+test("a step, a corner and a delivery are round and low: nothing of them above 800 Hz, and no square wave", () => {
+  const { app, heard } = start(331, 473), SND = app.ctx.get("SND"), n = heard.sfx.length; SND.turn(true); SND.turn(false); SND.pick(); SND.brake(); for (let i = 1; i < 12; i++) SND.drop(i);
+  for (const o of heard.sfx.slice(n)) { assert.notEqual(o.wave, "square"); assert.ok(o.wave === "noise" ? o.from <= 900 : Math.max(o.from, o.to) <= 800, JSON.stringify(o)); assert.ok(o.attack >= 6); }
 });

@@ -1,5 +1,5 @@
 /* 单王: the film at the end. Once everybody is home, ten doors go by, one for each year, seen from the side of the one who ordered;
-   the eleventh is your own. It runs by itself: 44 bars of music at 96 beats a minute are its clock, and every shot is a whole number
+   then you race the clock of one more order, and ride into the morning. It runs by itself: 44 bars of music at 96 beats a minute are its clock, and every shot is a whole number
    of bars, so a pause goes back to the start of the shot and the music with it. The news over each door is that year's in
    36-years.js, shorter; what is said at the doors is made up. Where everything comes from: docs/decisions.md.
    To take the city lights out of the shot that counts your orders: FILM.LIGHTS = false. */
@@ -209,40 +209,112 @@ var FILM = { LIGHTS: true };
       hands(g, t, { x: 78, hair: "short", coat: M, arm: 5, low: 9, smile: true, at: 2.6 }, { out: 6, low: 9, smile: t > 1.4 });
     } }
   };
-  /* the last door: from outside, over your shoulder. It is the only one that is opened for you */
-  function atHome(g, t, end) {
-    var open = ease(t, 0.2, 0.9), walk = ease(t, 1, 1.2), back = Math.round(18 * (1 - ease(t, 0, 1.4)));
-    sheet(g, { say: t > 2.6 ? T0("妈：“快进屋，饭好了”", "Mum: \"Come in. Let's eat\"") : null });
-    var i, j; g.clip(0, 14, 160, 148);
-    /* white tiles at night, brighter near the door */
-    for (j = 0; j < 14; j++) for (i = 0; i < 17; i++) { g.rect(i * 10 - 5, 20 + j * 10, 9, 9, Math.abs(i * 10 - 80) < 66 - j ? M : D); }
-    g.rect(0, 14, 160, 8, I); g.rect(0, 144, 160, 18, D); g.rect(0, 144, 160, 1, I);
-    g.rect(38, 30, 84, 115, I); g.rect(41, 33, 78, 112, D); g.rect(44, 36, 72, 109, P);
-    /* the couplet, right side first, and what is written over the door */
-    [["回家吃饭", 20], ["出门平安", 124]].forEach(function (q) { g.rect(q[1], 38, 16, 64, I); g.rect(q[1] + 1, 39, 14, 62, D); q[0].split("").forEach(function (c, i) { g.text(c, q[1] + 2, 41 + i * 15, { color: P }); }); });
-    /* inside: a table, dishes, steam, a lamp; dad behind it, mum at the door */
-    g.rect(80, 36, 1, 10, I); g.rect(73, 46, 15, 3, I); g.rect(75, 49, 11, 2, M);
-    g.rect(50, 52, 13, 16, I); g.rect(51, 53, 11, 14, M); g.rect(54, 57, 5, 5, D);
-    g.rect(44, 122, 72, 23, M); g.rect(44, 121, 72, 1, D);
-    man(g, 95, 137, -1, { hair: "grey", coat: D, legs: D, smile: true, skin: P });
-    g.rect(78, 113, 36, 4, I); g.rect(79, 114, 34, 1, M); g.rect(82, 117, 2, 22, I); g.rect(108, 117, 2, 22, I);
-    for (i = 0; i < 4; i++) { g.rect(80 + i * 8, 109, 7, 4, I); g.rect(81 + i * 8, 109, 5, 2, M); if (i % 2) g.rect(83 + i * 8, 103 - (Math.floor(t * 6) + i * 2) % 4, 1, 4, D); }
-    man(g, 50 + Math.round(12 * walk), 143, 1, { hair: "bun", coat: M, legs: D, apron: true, out: t > 1.4 && t < 4 && Math.floor(t * 3) % 2 ? 0 : 2, low: t > 1.4 && t < 4 ? 0 : 5, smile: true });
-    /* the light falls out over the step, and the two of you stand on either side of it, from behind */
-    /* the door swings away to the right */
-    j = Math.round(72 * (1 - open)); if (j) { g.rect(116 - j, 36, j, 109, D); g.rect(116 - j, 36, 1, 109, I); if (j > 20) { g.rect(121 - j, 42, j - 10, 44, I); g.rect(122 - j, 43, j - 12, 42, D); g.rect(121 - j, 92, j - 10, 46, I); g.rect(122 - j, 93, j - 12, 44, D); g.rect(118 - j, 88, 2, 6, P); } }
-    for (i = 0; i < 17; i++) g.rect(44 - i * open, 145 + i, (72 + i * 2) * open, 1, i < 12 ? P : M);
-    back2(g, 26, 164 + back, true); back2(g, 134, 164 + back, false);
-    /* and shut again behind everybody */
-    j = Math.round(80 * (1 - ease(end - t, 0, 0.7))); g.rect(0, 14, j, 148, I); g.rect(W - j, 14, j, 148, I);
-    g.clip();
+  /* ---- you on the road, large. (x, y) is where the back wheel meets the ground; `k`: how large; `a`: the slope, up is positive;
+     `rival`: another rider, darker, with a head of their own ---- */
+  function stroke(g, x0, y0, x1, y1, w, tone) { var n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)))), h = (w - 1) / 2, i; for (i = 0; i <= n; i++) g.rect(Math.round(x0 + (x1 - x0) * i / n - h), Math.round(y0 + (y1 - y0) * i / n - h), w, w, tone); }
+  function rider(g, x, y, k, a, t, o) {
+    o = o || {}; var c = Math.cos(a), s = Math.sin(a), coat = o.rival ? I : D, lit = o.rival ? M : P, bob = Math.floor(t * 9) % 2 * 0.6, w = function (n) { return Math.max(1, Math.round(n * k)); };
+    function at(p, q) { return [x + (p * c - q * s) * k, y - (p * s + q * c) * k]; }
+    function limb(p, q, u, v, n, tone) { var A = at(p, q), B = at(u, v); stroke(g, A[0], A[1], B[0], B[1], w(n), tone); }
+    function both(L) { L.forEach(function (l) { limb(l[0], l[1], l[2], l[3], l[4] + 2 / k, o.rim == null ? I : o.rim); }); L.forEach(function (l) { limb.apply(null, l); }); }
+    /* the lamp goes ahead */
+    if (o.beam) for (var i = 0; i < 46 * k; i++) { var q = at(40 + i / k, 25 - i / k * 0.16); if (q[0] < W) g.dither(Math.round(q[0]), Math.round(q[1] - i * 0.2), 1, Math.round(3 + i * 0.42), P, i < 14 * k ? 2 : 1); }
+    [0, 38].forEach(function (p) { var q = at(p, 8), R = Math.round(8 * k), f = t * 26 + p; g.circle(q[0], q[1], R, I, true); g.circle(q[0], q[1], Math.max(1, Math.round(5.4 * k)), M, true); for (var n = 0; n < 2; n++) stroke(g, q[0] - Math.cos(f + n * 1.57) * 5 * k, q[1] - Math.sin(f + n * 1.57) * 5 * k, q[0] + Math.cos(f + n * 1.57) * 5 * k, q[1] + Math.sin(f + n * 1.57) * 5 * k, 1, I); g.circle(q[0], q[1], Math.max(1, Math.round(1.6 * k)), I, true); });
+    both([[4, 10, 9, 20, 7, coat], [9, 10, 27, 9, 4, lit], [27, 10, 35, 24, 4, coat], [36, 11, 32, 33, 3, lit], [28, 34, 33, 34, 2, lit], [-1, 22, 13, 22, 3, coat]]);
+    limb(-1, 17, 38, 17, 0.01, coat);
+    /* the box, the size of a day's work */
+    both([[-6, 31, 3, 31, 14, M]]); limb(-12.5, 37, 9.5, 37, 1.4, I); limb(-6, 31, 3, 31, 5, o.rival ? D : P);
+    /* the rider leans on the wind */
+    var h = bob + (o.tuck ? -3 : 0), f2 = o.tuck ? 4 : 0;
+    both([[10, 25, 23, 24, 6, I], [23, 24, 21, 12, 5, I], [20, 11, 26, 11, 3, lit]]);
+    both([[10, 27, 18 + f2, 39 + h, 10, coat]]); limb(8, 32, 19 + f2, 31 + h, 1.6, lit); both([[18 + f2, 40 + h, 25 + f2 / 2, 33 + h / 2, 4, coat], [25 + f2 / 2, 33 + h / 2, 31, 35, 4, coat]]);
+    var H = at(22 + f2 * 1.4, 50 + h), r2 = 6.5 * k; g.circle(H[0], H[1], Math.round(r2 + 1), I, true); g.circle(H[0], H[1], Math.round(r2), o.rival ? D : P, true); limb(22 + f2 * 1.4, 47.5 + h, 27.5 + f2 * 1.4, 47.5 + h, 5, M); limb(18 + f2 * 1.4, 50.5 + h, 30 + f2 * 1.4, 50.5 + h, 1.2, I);
+    if (o.rival === "fei") { limb(18 + f2, 56 + h, 14 + f2, 62 + h, 2.4, lit); limb(23 + f2, 57 + h, 21 + f2, 63 + h, 2.4, lit); }
+    if (!o.rival) { limb(17 + f2, 55 + h, 15 + f2, 66 + h, 1, o.day ? I : M); limb(15 + f2, 65 + h, 6 + f2, 63 + h + Math.sin(t * 22) * 1.6, 3, P); }
   }
-  /* from behind, cut off at the waist by the edge of the picture */
-  function back2(g, x, y, mine) {
-    g.rect(x - 11, y - 24, 23, 24, I); g.rect(x - 10, y - 23, 21, 23, D); g.rect(x - 10, y - 11, 21, 2, mine ? P : M);
-    g.circle(x, y - 32, 9, I, true);
-    if (mine) { g.circle(x, y - 33, 8, P, true); g.rect(x - 8, y - 29, 17, 2, I); g.rect(x + 5, y - 49, 1, 10, I); g.rect(x + 6, y - 49, 7, 4, P); }
-    else { g.circle(x, y - 33, 7, D, true); g.rect(x - 9, y - 30, 19, 12, I); }
+  /* what goes by at the side of the street. `v`: how far the camera has come, in pixels of the nearest thing */
+  function street(g, v, gy) {
+    var i, j, k, x, w, h, L = 0; g.rect(0, 14, 160, 148, I);
+    [[0.12, 17, 44, 70, D], [0.42, 38, 30, 52, D]].forEach(function (l) {
+      var o = v * l[0], a = Math.floor(o / l[1]) - 1;
+      for (i = a; i < a + 160 / l[1] + 3; i++) {
+        x = Math.round(i * l[1] - o); w = l[1] - 3; h = Math.round(l[2] + hash(i, L + 3) * l[3]); g.rect(x - 1, gy - h - 1, w + 2, h + 1, I); g.rect(x, gy - h, w, h, L ? D : I); if (!L) { g.rect(x, gy - h, w, 1, D); g.rect(x, gy - h, 1, h, D); }
+        for (j = gy - h + 4; j < gy - (L ? 20 : 4); j += L ? 7 : 5) for (k = 3; k < w - 3; k += L ? 6 : 4) if (hash(i * 9 + k, j + L) < 0.55) g.rect(x + k, j, L ? 3 : 2, L ? 4 : 2, L ? (hash(j, i + k) < 0.4 ? P : M) : M);
+        if (L) { g.rect(x + 2, gy - 18, w - 4, 18, I); g.rect(x + 3, gy - 17, w - 6, 5, hash(i, 8) < 0.5 ? P : M); g.rect(x + 4, gy - 10, w - 8, 10, P); g.rect(x + (w >> 1), gy - 10, 1, 10, I); }
+      }
+      L++;
+    });
+    g.rect(0, gy, 160, 162 - gy, D); g.rect(0, gy, 160, 2, M); g.rect(0, gy + 2, 160, 1, I);
+    for (i = Math.floor(v / 46); i < (v + 160) / 46; i++) g.rect(Math.round(i * 46 - v), 156, 26, 2, P);
+  }
+  function near(g, v) { for (var i = Math.floor(v * 1.7 / 210); i < (v * 1.7 + 200) / 210; i++) { var x = Math.round(i * 210 - v * 1.7); g.rect(x, 14, 7, 148, I); g.rect(x + 2, 14, 1, 148, D); } }
+  function wind(g, t, n, from, to) { for (var i = 0; i < n; i++) { var y = from + Math.floor(hash(i, 5) * (to - from)), w = 14 + Math.floor(hash(i, 6) * 26), x = 200 - (t * (330 + hash(i, 7) * 200) + hash(i, 8) * 260) % 260; g.rect(Math.round(x), y, w, 1, i % 3 ? M : P); } }
+  function car(g, x, y, k, kind) {            /* from behind; y: the ground */
+    var w = Math.round((kind ? 25 : 20) * k), h = Math.round((kind ? 26 : 15) * k), r = Math.max(1, Math.round(3 * k)); x = Math.round(x - w / 2); y = Math.round(y);
+    g.rect(x - 1, y - h - 1, w + 2, h + 1, I); g.rect(x, y - h, w, h - r, kind ? M : D); g.rect(x + r, y - h + Math.ceil(k * 2), w - r * 2, Math.round(h * 0.34), I); g.rect(x + r + 1, y - h + Math.ceil(k * 3), Math.round(w * 0.3), Math.ceil(k), M);
+    g.rect(x + 1, y - Math.round(h * 0.42), Math.ceil(3 * k), Math.ceil(2 * k), P); g.rect(x + w - 1 - Math.ceil(3 * k), y - Math.round(h * 0.42), Math.ceil(3 * k), Math.ceil(2 * k), P); g.rect(x + 1, y - r, Math.ceil(4 * k), r, I); g.rect(x + w - 1 - Math.ceil(4 * k), y - r, Math.ceil(4 * k), r, I);
+  }
+  /* the four pictures of the race, a bar each, cut as short as a trailer: beside you, behind you, against the others, and into your lamp */
+  var CUTS = [
+    function (g, t) { var v = 40 + t * 250; street(g, v, 138); wind(g, t, 9, 60, 132); rider(g, 38 + Math.round(16 * ease(t, 0, 2.5)), 152, 1.35, 0, t, { beam: true, tuck: t > 1.2 }); near(g, v); },
+    function (g, t) {
+      /* over your shoulder, between the cars */
+      var i, y, hz = 62, sway = Math.sin(t * 2.7) * 26, mid = 80 - sway * 0.5, v = t * 1.5; g.rect(0, 14, 160, 148, I);
+      for (i = 0; i < 10; i++) { var h = 16 + Math.floor(hash(i, 4) * 26), x = Math.round(mid - 80 + i * 16); g.rect(x, hz - h, 14, h, D); for (y = hz - h + 3; y < hz - 2; y += 4) for (var q = 2; q < 12; q += 4) if (hash(i * 7 + q, y) < 0.6) g.rect(x + q, y, 2, 2, hash(y, i) < 0.4 ? P : M); }
+      for (y = hz; y < 162; y++) { var d = (y - hz) / 100, half = 3 + d * 104, c = mid + (80 - sway * 1.7 - mid) * d; g.rect(c - half, y, half * 2, 1, D); g.rect(c - half - 1 - d * 3, y, 1 + d * 3, 1, M); g.rect(c + half, y, 1 + d * 3, 1, M); var z = 1 / Math.max(0.04, d) * 0.5 + v * 4; if (z % 1 < 0.5) { g.rect(c - half / 3 - d * 2, y, 1 + d * 3, 1, P); g.rect(c + half / 3 - d * 2, y, 1 + d * 3, 1, P); } }
+      function put(z, lane, kind) { var d = z * z, y = hz + d * 100; if (z > 0.06 && z < 1.35) car(g, mid + (80 - sway * 1.7 - mid) * d + lane * (3 + d * 104), y, 0.12 + d * 2.1, kind); }
+      function lamps(z, side) { var d = z * z, x = mid + (80 - sway * 1.7 - mid) * d + side * (8 + d * 128), y = hz + d * 100, h = 6 + d * 100, w = Math.max(1, Math.round(d * 5)); g.rect(x, y - h, w, h, M); g.rect(x - (side > 0 ? d * 26 : 0), y - h, d * 26 + 1, w, M); g.rect(x - side * d * 24 - d * 4, y - h + w, d * 10 + 1, w, P); }
+      for (i = 0; i < 6; i++) { var z = ((i / 6 + v * 0.75) % 1) * 1.1; lamps(z, -1); lamps(z, 1); }
+      [[0, -0.66, 0], [0.42, 0.68, 1], [0.8, -0.7, 0]].sort(function (a, b) { return (a[0] + v * 0.55) % 1.2 - (b[0] + v * 0.55) % 1.2; }).forEach(function (c) { put((c[0] + v * 0.55) % 1.2 * 1.12, c[1], c[2]); });
+      behind(g, 80 + Math.round(sway * 0.35), 158, Math.cos(t * 2.7) * 0.26);
+    },
+    function (g, t) {
+      /* the others: you come from behind, and go by */
+      var v = 900 + t * 280, e = ease(t, 0.1, 2.2); street(g, v, 128); rider(g, 96 - Math.round(70 * e), 138, 0.95, 0, t + 0.3, { rival: "zhou" }); rider(g, 86 - Math.round(38 * e), 146, 1.05, 0, t + 0.6, { rival: "fei", tuck: true }); wind(g, t + 1, 8, 50, 124);
+      rider(g, -30 + Math.round(108 * e), 157, 1.2, 0, t, { beam: true, tuck: true });
+    },
+    function (g, t) {
+      /* straight at you: the lamp gets larger until there is nothing else, and it is the sun of the next picture */
+      var i, k = 0.55 + 1.3 * Math.pow(t / 2.5, 1.8), y = 84 + 40 * k, x = 80 + Math.sin(t * 5) * 7 * k; g.rect(0, 14, 160, 148, I);
+      for (i = 0; i < 46; i++) { var a = hash(i, 11) * 6.283, d = (hash(i, 12) + t * 1.7) % 1; d = d * d * 130; stroke(g, 80 + Math.cos(a) * d, 86 + Math.sin(a) * d, 80 + Math.cos(a) * d * 1.22, 86 + Math.sin(a) * d * 1.22, 1 + (d > 70 ? 1 : 0), i % 3 ? D : M); }
+      for (i = 1; i < 60; i++) { g.rect(80 - i * 1.5, 100 + i, 1 + i / 20, 1, M); g.rect(80 + i * 1.5, 100 + i, 1 + i / 20, 1, M); }
+      ahead(g, x, y, k); var r = 5 * k + 150 * Math.pow(LoGame.clamp((t - 1.75) / 0.72, 0, 1), 2.4), ly = y - 24 * k; g.circle(x, ly, Math.round(r * 1.4 + 1), M, true); g.circle(x, ly, Math.round(r), P, true);
+    }
+  ];
+  function behind(g, x, y, a) {               /* you from the back, leaning into the bend */
+    function s(p, q, u, v, w, tone) { stroke(g, x + p + q * a, y - q, x + u + v * a, y - v, w, tone); }
+    s(0, 2, 0, 18, 9, I); s(0, 3, 0, 16, 5, D); s(-17, 41, 17, 41, 4, I); s(-15, 41, 15, 41, 2, M);
+    s(-11, 26, -7, 12, 9, I); s(11, 26, 7, 12, 9, I); s(0, 38, 0, 58, 25, I); s(0, 38, 0, 58, 23, D); s(-12, 56, -17, 43, 7, I); s(12, 56, 17, 43, 7, I); s(-12, 56, -17, 43, 5, D); s(12, 56, 17, 43, 5, D);
+    s(0, 25, 0, 41, 27, I); s(0, 25, 0, 41, 25, M); s(-12, 47, 12, 47, 3, P); s(-7, 32, 7, 32, 8, P); s(-4, 17, 4, 17, 4, P);
+    var X = x + 78 * a, Y = y - 78; g.circle(X, Y, 11, I, true); g.circle(X, Y, 10, P, true); g.rect(Math.round(X - 10), Math.round(Y + 4), 21, 3, I); stroke(g, X + 5, Y - 9, X + 5, Y - 23, 1, P); stroke(g, X + 6, Y - 21, X + 15, Y - 20, 4, P);
+  }
+  function ahead(g, x, y, k) {
+    function s(p, q, u, v, w, tone) { stroke(g, x + p * k, y - q * k, x + u * k, y - v * k, Math.max(1, Math.round(w * k)), tone); }
+    s(0, 0, 0, 16, 6, M); s(0, 0, 0, 14, 3, I); s(-9, 20, -6, 10, 7, D); s(9, 20, 6, 10, 7, D); s(0, 32, 0, 44, 20, D); s(-10, 45, -15, 33, 5, D); s(10, 45, 15, 33, 5, D); s(-17, 32, 17, 32, 2, M); s(0, 38, 0, 38, 2, P); s(-9, 38, 9, 38, 2, P); s(0, 20, 0, 28, 10, M);
+    g.circle(x, y - 57 * k, Math.round(8.5 * k), P, true); s(-5, 53, 5, 53, 5, M); s(-9, 57, 9, 57, 1.6, I); s(3, 65, 3, 73, 1, M); s(4, 73, 11, 72, 3, P);
+  }
+  /* the race against the clock of one order: ten seconds, and they are ten real ones */
+  function race(g, t, end) {
+    var i = Math.min(3, Math.floor(t / 2.5)), left = Math.max(0, Math.ceil(end - t - 0.05)); sheet(g, {}); g.clip(0, 14, 160, 148); CUTS[i](g, t - i * 2.5); g.clip();
+    g.text(T(C.left), 80, 167, { align: "center", color: M }); bigText(g, "00:" + (left < 10 ? "0" : "") + left, 80, 183, 2, left < 4 && t * 4 % 2 < 1 ? M : P);
+  }
+  /* the open road at daybreak, up and down, and who else is on it */
+  function hills(X) { return 13 * Math.sin(X / 47) + 7 * Math.sin(X / 23 + 1.3); }
+  function open(g, t) {
+    var v = 60 + t * 62, i, x, y, far = t * 9, cam = hills(v + 66) * 0.35, sun = 64 - t * 1.4; sheet(g, { say: t > 2 ? THEEND.road : null }); g.clip(0, 14, 160, 148);
+    g.rect(0, 14, 160, 148, M); g.rect(0, 14, 160, 22, D); for (i = 0; i < 14; i++) g.dither(0, 36 + i, 160, 1, D, i < 5 ? 3 : i < 10 ? 2 : 1); g.dither(0, 76, 160, 10, P, 1); g.dither(0, 86, 160, 40, P, 2);
+    for (i = -31; i <= 31; i++) { x = Math.round(Math.sqrt(31 * 31 - i * i)); g.dither(108 - x, Math.round(sun) + i, x * 2 + 1, 1, P, 1); } g.circle(108, Math.round(sun), 19, P, true);
+    for (x = 0; x < 160; x++) { y = Math.round(92 - 13 * Math.abs(Math.sin((x + far) / 41)) - 8 * Math.abs(Math.sin((x + far) / 17 + 2))); g.rect(x, y, 1, 80, D); }
+    /* a lower road far off, and it is full */
+    for (x = 0; x < 160; x++) g.rect(x, Math.round(112 + 5 * Math.sin((x + far * 3) / 33)), 1, 60, I);
+    for (i = 0; i < 40; i++) if (hash(i, 21) < ease(t, 1.5, 6)) { x = (hash(i, 22) * 190 + t * (14 + hash(i, 23) * 8)) % 190 - 15; y = 112 + 5 * Math.sin((x + far * 3) / 33); g.rect(x, y - 3, 3, 3, I); g.rect(x + 3, y - 3, 2, 2, P); }
+    for (i = Math.floor(v / 74); i < (v + 170) / 74; i++) { x = Math.round(i * 74 - v); y = Math.round(138 - hills(i * 74) + cam); g.rect(x, y - 62, 2, 62, I); g.rect(x - 5, y - 58, 12, 1, I); }
+    for (x = 0; x < 160; x++) { y = Math.round(138 - hills(x + v) + cam); g.rect(x, y - 1, 1, 60, I); g.rect(x, y + 1, 1, 17, D); g.rect(x, y + 1, 1, 1, M); if ((x + Math.round(v)) % 26 < 13) g.rect(x, y + 9, 1, 2, P); }
+    function on(p, k, o) { var X = v + p, a = Math.atan2(hills(X + 38 * k) - hills(X), 38 * k); if (p > -60 && p < 170) rider(g, p, 139 - hills(X) + cam, k, a, t + p, o); }
+    on(170 - 21 * t, 0.8, { rival: "zhou" }); on(-96 + 13 * ease(t, 4, 5) * 8, 0.8, { rival: "fei" }); on(48, 1, { day: true });
+    /* out of the lamp, into the day */
+    if (t < 0.5) { i = Math.round(170 * (1 - ease(t, 0, 0.5))); g.circle(108, 64, i, P, true); }
+    g.clip();
   }
 
   /* ---- the city from above at night. `lit` 0-1: how many windows are on; `cars` 0-1: how much is on the road ---- */
@@ -279,7 +351,6 @@ var FILM = { LIGHTS: true };
     var y = FILM.LIGHTS ? 0 : -52; g.text(T(say).replace("{n}", a.from), 80, 155 + y, { align: "center", color: M });
     bigText(g, String(Math.round((all ? n : SAVE.day - 1) * k)), 80, 170 + y, 2, P); g.text(T(all ? C.doors : C.days), 80, 201 + y, { align: "center", color: M });
   }
-  function wide(g, t) { sheet(g, { say: t > 2 ? THEEND.road : null }); town(g, t, 0.95 - 0.45 * ease(t, 1, 6), 0.1 + 0.9 * ease(t, 0, 5), 14, 162); }
   function sum(g, t) { total(g, Math.floor((t - 0.3) / 0.55), true); }
   function cast(g, t) {
     var y = 226 - Math.round(Math.min(1, t / 7.5) * 212), L = [["side", WORDS.title, WORDS.you], ["side2", WHO.fei.name, T(C.fei)], ["side3", WHO.zhou.name, T(C.zhou)], ["side4", WHO.xue.name, T(C.xue)]];
@@ -305,77 +376,98 @@ var FILM = { LIGHTS: true };
     riders: T0("骑手", "Riders"), fei: T0("快", "fast"), zhou: T0("稳", "steady"), xue: T0("算过了", "clever"),
     rest: [T0("主播  房东  爸  妈", "Host, landlord, Mum, Dad"), T0("开门的十个人", "Ten people at ten doors"), T0("十条新闻，都是真的", "All ten news items: real")],
     to: T0("献给送外卖的人", "For the riders"), warm: T0("谢谢，还是热的", "Thanks. It's still hot"),
-    order: T0("新订单", "New order"), far: T0("3 公里", "3 km"), take: T0("接单", "Take it"), on: T0("接着看", "Go on"), skip: T0("跳过", "Skip"), again: T0("看片尾", "The film"), out: T0("再战都市", "Ride on")
+    left: T0("还剩", "Time left"), order: T0("新订单", "New order"), far: T0("3 公里", "3 km"), take: T0("接单", "Take it"), on: T0("接着看", "Go on"), skip: T0("跳过", "Skip"), again: T0("看片尾", "The film"), out: T0("再战都市", "Ride on")
   };
   FILM.doors = DOORS;
 
-  /* ---- the music, all original (MIT). A moment of nothing but knocks; single notes, one more hand at every door; it stops in the
-     empty year; then a tune that begins with three knocks on one note. In B flat for the strangers' doors, a whole step higher, in C
-     and with everything playing, when your own door opens. Then it leaves the way it came, and ends on one note.
-     A bar is [tune, broken chord, bass, noise, how loud each is]. A note is the octave, the name and how many eighths; the broken
-     chords are eight eighths, or four sixteenths said four times */
+  /* ---- the music, all original (MIT). Before the first door nothing but knocks; then single notes on a piano, one more hand at every
+     door; it stops in the empty year. The tune begins with three knocks on one note. In B flat for the strangers' doors, a whole step
+     higher, in C and with all the strings, when the race begins. Then it leaves the way it came, and ends on one note.
+     A bar is [tune, broken chord, bass, how loud each is, 0-15]. A note is the octave, the name and how many eighths; a broken chord is
+     eight eighths, or four sixteenths said four times. 34-piano.js plays it; without a context of its own, the chip does */
   var GM = "4g 5d 5g 5b- 5d 5b- 5g 5d", EB = "4e- 4b- 5e- 5g 5b- 5g 5e- 4b-", BB = "4f 4b- 5d 5f 5b- 5f 5d 4b-", F = "4f 4a 5c 5f 5a 5f 5c 4a", CM = "4e- 4g 5c 5e- 5g 5e- 5c 4g";
   var SCORE = [
     [], [],
-    [0, "3g 4d 4g 4b- 5d 4b- 4g 4d", 0, 0, [0, 6]], [0, "3e- 3b- 4g 4b- 5d 4b- 4g 3b-", 0, 0, [0, 6]],
-    [0, "3b- 4f 4b- 5d 5f 5d 4b- 4f", 0, 0, [0, 6]], [0, "3a 4f 5c 5f 5a 5f 5c 4f", 0, 0, [0, 6]],
-    [0, GM, "3g8", 0, [0, 6, 6]], ["r4 5d1 5c1 4b-2", EB, "3e-8", 0, [7, 6, 6]],
+    [0, "3g 4d 4g 4b- 5d 4b- 4g 4d", 0, [0, 6]], [0, "3e- 3b- 4g 4b- 5d 4b- 4g 3b-", 0, [0, 6]],
+    [0, "3b- 4f 4b- 5d 5f 5d 4b- 4f", 0, [0, 6]], [0, "3a 4f 5c 5f 5a 5f 5c 4f", 0, [0, 6]],
+    [0, GM, "3g8", [0, 6, 6]], ["r4 5d1 5c1 4b-2", EB, "3e-8", [7, 6, 6]],
     /* 2020 */
-    [0, "3c 3g 4e- r r r r r", 0, 0, [0, 6]], [], ["r4 5c2 4b-2", 0, 0, 0, [6]],
-    ["4f1 4f1 4f1 4b-1 5d3 5c1", BB, "3b-8", 0, [8, 5, 6]], ["5c1 4b-1 4a1 4f1 4f4", F, "3a8", 0, [8, 5, 6]],
-    ["4g1 4g1 4g1 4b-1 5d3 4b-1", GM, "3g8", 0, [8, 5, 7]], ["5c1 4b-1 4g1 4e-1 4g2 4a2", EB, "3e-8", 0, [8, 5, 7]],
-    ["4b-1 4b-1 4b-1 5d1 5f3 5d1", BB, "4d4 3b-4", 0, [8, 5, 7]], ["5g1 5f1 5e-1 4b-1 5e-2 5g2", EB, "3e-4 3b-4", 0, [8, 5, 7]],
-    ["5f3 5e-1 5d1 5c1 4b-1 5c1", CM, "3c4 3g4", "l8 v2 x r x x r x x r", [8, 5, 7]], ["5d2 5c6", F, "3f4 3c4", "l8 v2 x r x x r x x x", [8, 5, 7]],
-    ["5d1 5d1 5d1 5g1 5b-3 5a1", GM, "3g3 3g1 4d4", "l8 v3 x v2 x v4 x v2 x v3 x v2 x v4 x v2 x", [9, 6, 8]], ["5g1 5f1 5e-1 4b-1 5e-4", EB, "3e-3 3e-1 3b-4", "l8 v3 x v2 x v4 x v2 x v3 x v2 x v4 x v2 x", [9, 6, 8]],
-    ["5c1 r1 5e-1 r1 5g1 r1 5e-1 r1", CM, "3c2 3g2 4c2 3g2", "l8 v3 x v2 x v4 x v2 x v3 x v2 x v4 x v2 x", [8, 5, 8]], ["5f1 5e-1 5d1 5c1 4a4", F, "3f2 4c2 3a2 3f2", "l8 v3 x v2 x v4 x v2 x v3 x v2 x v4 x v4 x", [8, 5, 8]],
+    [0, "3c 3g 4e- r r r r r", 0, [0, 6]], [], ["r4 5c2 4b-2", 0, 0, [6]],
+    ["4f1 4f1 4f1 4b-1 5d3 5c1", BB, "3b-8", [8, 5, 6]], ["5c1 4b-1 4a1 4f1 4f4", F, "3a8", [8, 5, 6]],
+    ["4g1 4g1 4g1 4b-1 5d3 4b-1", GM, "3g8", [8, 5, 7]], ["5c1 4b-1 4g1 4e-1 4g2 4a2", EB, "3e-8", [8, 5, 7]],
+    ["4b-1 4b-1 4b-1 5d1 5f3 5d1", BB, "4d4 3b-4", [8, 5, 7]], ["5g1 5f1 5e-1 4b-1 5e-2 5g2", EB, "3e-4 3b-4", [8, 5, 7]],
+    ["5f3 5e-1 5d1 5c1 4b-1 5c1", CM, "3c4 3g4", [8, 5, 7]], ["5d2 5c6", F, "3f4 3c4", [8, 5, 7]],
+    ["5d1 5d1 5d1 5g1 5b-3 5a1", GM, "3g3 3g1 4d4", [9, 6, 8]], ["5g1 5f1 5e-1 4b-1 5e-4", EB, "3e-3 3e-1 3b-4", [9, 6, 8]],
+    ["5c1 r1 5e-1 r1 5g1 r1 5e-1 r1", CM, "3c2 3g2 4c2 3g2", [8, 5, 8]], ["5f1 5e-1 5d1 5c1 4a4", F, "3f2 4c2 3a2 3f2", [8, 5, 8]],
     /* how many */
-    ["4g1 4g1 4g1 4b-1 5e-3 5f1", EB, "3e-3 3e-1 3e-3 3e-1", "l16 v1[x]4 v2[x]4 v3[x]4 v4[x]4", [9, 6, 9]], ["5g4 r4", "4g 5d 5g 5b r r r r", "3g4 r4", "l8 v5 X r r r r r r r", [10, 7, 9]],
-    /* home */
-    ["4g1 4g1 4g1 5c1 5e3 5d1", "o4eg>ce<", "3c3 3c1 3g3 3c1", 1, [12, 6, 12]], ["5d1 5c1 4b1 4g1 4g4", "o4dgb>d<", "3b3 3b1 3g4", 1, [12, 6, 12]],
-    ["4a1 4a1 4a1 5c1 5e3 5c1", "o4ea>ce<", "3a3 3a1 4e3 3a1", 1, [12, 6, 12]], ["5d1 5c1 4a1 4f1 4a2 4b2", "o4fa>cf<", "3f3 3f1 4c4", 2, [12, 7, 12]],
-    ["5c1 5c1 5c1 5e1 5g3 5e1", "o4g>ceg<", "3e3 3e1 4c3 3e1", 1, [13, 7, 12]], ["5a1 5g1 5f1 5c1 5f2 5a2", "o4a>cfa<", "3f3 3f1 4c3 3f1", 1, [13, 7, 12]],
-    ["5g3 5f1 5e1 5d1 5c1 5d1", "o4b>dgb<", "3g3 3g1 4d3 3g1", 1, [12, 7, 12]], ["5e3 5d1 4b1 4g+1 4b2", "o4g+b>de<", "3g+3 3g+1 4e4", "l8 v4 X r v2 x x v3 X r r r", [11, 6, 11]],
+    ["4g1 4g1 4g1 4b-1 5e-3 5f1", EB, "3e-3 3e-1 3e-3 3e-1", [9, 6, 9]], ["5g4 r4", "4g 5d 5g 5b r r r r", "3g4 r4", [10, 7, 9]],
+    /* the race, and the road */
+    ["4g1 4g1 4g1 5c1 5e3 5d1", "4e 4g 5c 5e", "3c3 3c1 3g3 3c1", [12, 6, 12]], ["5d1 5c1 4b1 4g1 4g4", "4d 4g 4b 5d", "3b3 3b1 3g4", [12, 6, 12]],
+    ["4a1 4a1 4a1 5c1 5e3 5c1", "4e 4a 5c 5e", "3a3 3a1 4e3 3a1", [12, 6, 12]], ["5d1 5c1 4a1 4f1 4a2 4b2", "4f 4a 5c 5f", "3f3 3f1 4c4", [12, 7, 12]],
+    ["5c1 5c1 5c1 5e1 5g3 5e1", "4g 5c 5e 5g", "3e3 3e1 4c3 3e1", [13, 7, 12]], ["5a1 5g1 5f1 5c1 5f2 5a2", "4f 4a 5c 5f", "3f3 3f1 4c3 3f1", [13, 7, 12]],
+    ["5g3 5f1 5e1 5d1 5c1 5d1", "4g 4b 5d 5g", "3g3 3g1 4d3 3g1", [12, 7, 12]], ["5e3 5d1 4b1 4g+1 4b2", "4e 4g+ 4b 5d", "3g+3 3g+1 4e4", [11, 6, 11]],
     /* the account */
-    ["5c3 4b1 4a4", "3a 4e 4a 5c 5e 5c 4a 4e", "3a8", 0, [9, 5, 8]], ["4a2 4g2 4f4", "3f 4c 4f 4a 5c 4a 4f 4c", "3f8", 0, [8, 5, 7]], ["4e1 4g1 5c1 5e1 5g4", "3g 4e 4g 5c 5e 5c 4g 4e", "3g8", 0, [8, 5, 7]], ["5d6 r2", "3g 4d 4g 4b 5d 4b 4g 4d", "3g8", 0, [8, 5, 7]],
+    ["5c3 4b1 4a4", "3a 4e 4a 5c 5e 5c 4a 4e", "3a8", [9, 5, 8]], ["4a2 4g2 4f4", "3f 4c 4f 4a 5c 4a 4f 4c", "3f8", [8, 5, 7]], ["4e1 4g1 5c1 5e1 5g4", "3g 4e 4g 5c 5e 5c 4g 4e", "3g8", [8, 5, 7]], ["5d6 r2", "3g 4d 4g 4b 5d 4b 4g 4d", "3g8", [8, 5, 7]],
     /* who rode */
-    ["4a1 4a1 4a1 5c1 5f3 5e1", "3f 4c 4f 4a 5c 4a 4f 4c", "3f8", 0, [8, 5, 7]], ["5e1 5d1 4b1 4g1 4g4", "3e 3b 4e 4g 4b 4g 4e 3b", "3e8", 0, [8, 5, 7]], ["4f1 4f1 4f1 4a1 5d3 5c1", "3d 3a 4d 4f 4a 4f 4d 3a", "3d8", 0, [7, 5, 6]], ["4b2 5c2 5d4", "3g 4d 4g 4b 5d 4b 4g 4d", "3g8", 0, [7, 5, 6]],
+    ["4a1 4a1 4a1 5c1 5f3 5e1", "3f 4c 4f 4a 5c 4a 4f 4c", "3f8", [8, 5, 7]], ["5e1 5d1 4b1 4g1 4g4", "3e 3b 4e 4g 4b 4g 4e 3b", "3e8", [8, 5, 7]], ["4f1 4f1 4f1 4a1 5d3 5c1", "3d 3a 4d 4f 4a 4f 4d 3a", "3d8", [7, 5, 6]], ["4b2 5c2 5d4", "3g 4d 4g 4b 5d 4b 4g 4d", "3g8", [7, 5, 6]],
     /* thanks */
-    ["4g1 4g1 4g1 5c5", "3c 3g 4e 4g 4e 3g 4e 3g", "3c8", 0, [7, 5, 6]], ["r8", "3c 3g 4c 4d 4e r r r", 0, 0, [0, 5]], ["5c8", 0, 0, 0, [5]]
+    ["4g1 4g1 4g1 5c5", "3c 3g 4e 4g 4e 3g 4e 3g", "3c8", [7, 5, 6]], ["r8", "3c 3g 4c 4d 4e r r r", 0, [0, 5]], ["5c8", 0, 0, [5]]
   ];
+  var FULL = 25, STRINGS = 11, SEMI = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+  function midi(q) { return 12 * (+q[0] + 1) + SEMI[q[1]] + (q[2] === "+" ? 1 : q[2] === "-" ? -1 : 0); }
+  /* the notes for the piano and the strings from bar `from` on, in order: [seconds, instrument, midi, seconds long, 0-1]. `only`: these
+     bars, one after the other, for another cut of the film (tools/courier-film.mjs --trailer) */
+  FILM.notes = function (from, only) {
+    var out = [], e = BAR / 8;
+    SCORE.forEach(function (b, i) {
+      var place = only ? only.indexOf(i) : i - from; if (place < 0) return; var t0 = place * BAR, v = b[3] || [], full = i >= FULL && i < FULL + 8, x = 0;
+      if (b[0]) b[0].split(" ").forEach(function (q) {
+        if (q[0] === "r") { x += +q.slice(1) || 1; return; } var n = +q.slice(-1), m = midi(q), loud = v[0] / 13;
+        out.push([t0 + x * e, "piano", m, n * e + 0.5, loud * (full ? 0.75 : 0.95)]);
+        /* all out: the strings take the tune, most of it an octave down */
+        if (full) { out.push([t0 + x * e, "strings", m - 12, n * e, loud]); out.push([t0 + x * e, "strings", m, n * e, loud * 0.45]); }
+        else if (i > FULL && i < FULL + 12 || i > 18 && i < FULL) out.push([t0 + x * e, "strings", m - 12, n * e, loud * 0.45]);
+        x += n;
+      });
+      if (b[1]) {
+        var a = b[1].split(" "), step = a.length > 4 ? e : e / 2, chord = [];
+        /* the pedal holds until the bar is over */
+        for (x = 0; x < BAR / step - 0.01; x++) { var q = a[x % a.length]; if (q === "r") continue; out.push([t0 + x * step + hash(i, x) * 0.012, "piano", midi(q), BAR - x * step, v[1] / 13 * (x ? 0.72 + 0.2 * hash(x, i) : 1)]); }
+        if (i >= STRINGS && i < 41) { a.forEach(function (q) { if (q === "r") return; var m = 52 + (midi(q) - 52 + 120) % 12; if (chord.indexOf(m) < 0) chord.push(m); }); chord.forEach(function (m) { out.push([t0, "pad", m, BAR, full ? 0.6 : i > FULL ? 0.34 - (i - FULL - 8) * 0.03 : 0.1 + (i - STRINGS) * 0.025]); }); }
+      }
+      if (b[2]) { x = 0; b[2].split(" ").forEach(function (q) { if (q[0] === "r") { x += +q.slice(1); return; } var n = +q.slice(-1); out.push([t0 + x * e, "cello", midi(q) - (full ? 12 : 0), n * e, v[2] / 13]); if (full) out.push([t0 + x * e, "cello", midi(q), n * e, v[2] / 26]); x += n; }); }
+    });
+    return out.sort(function (p, q) { return p[0] - q[0]; });
+  };
+  /* the same for the chip: the tune on the triangle, which is its one soft voice, the rest quietly on the two others */
   var LONG = { 1: "8", 2: "4", 3: "4.", 4: "2", 5: "2&{}8", 6: "2.", 7: "2..", 8: "1" };
-  function long(n, name) { return LONG[n].split("{}"); }
-  /* a note; one of three eighths or more gives its last away to a softer one, which is how a chip lets go. `v` 0: no softer one */
-  function note(q, v) {
-    if (q[0] === "r") return "r" + long(+q.slice(1) || 1)[0]; var m = /^(\d)([a-g][+-]?)(\d)$/.exec(q), n = +m[3], out = function (k) { var l = long(k); return m[2] + l[0] + (l.length > 1 ? m[2] + l[1] : ""); };
-    return "o" + m[1] + (v && n > 2 ? "v" + v + out(n - 1) + "v" + Math.max(1, v - 4) + m[2] + "8v" + v : out(n));
-  }
-  function tune(s, v, soft) { return s ? "v" + v + s.split(" ").map(function (q) { return note(q, soft ? v : 0); }).join("") : "r1"; }
-  function broken(s, v) {
-    if (!s) return "r1"; if (s[0] === "o") return "v" + v + "l16[" + s + "]4";
-    return "l16" + s.split(" ").map(function (q) { return q === "r" ? "r8" : "o" + q[0] + "v" + v + q.slice(1) + "v" + (v - 2) + q.slice(1); }).join("");
-  }
-  var BEAT = ["", "l8v5Xrv2xxv4Xrv2xx", "l8v5Xrv2xxv4Xv3xxx"];
-  /* the song from bar `from` on: every bar says everything it needs, so it can start anywhere */
+  function long(n, name) { return LONG[n].split("{}").join(name); }
+  function line(s, v) { return s ? "v" + v + s.split(" ").map(function (q) { if (q[0] === "r") return "r" + long(+q.slice(1) || 1, ""); var name = q.slice(1, -1); return "o" + q[0] + name + long(+q.slice(-1), name); }).join("") : "r1"; }
+  function broken(s, v) { if (!s) return "r1"; var a = s.split(" "), n = a.length > 4 ? "8" : "16", one = a.map(function (q) { return q === "r" ? "r" + n : "o" + q[0] + q.slice(1) + n; }).join(""); return "v" + v + (n === "8" ? one : "[" + one + "]4"); }
   FILM.song = function (from) {
-    var S = SCORE.slice(from), o = { bpm: 96, p1: "@2", p2: "@1", tri: "", noise: "" };
-    S.forEach(function (b) { var v = b[4] || [0, 0, 0]; o.p1 += tune(b[0], v[0], true); o.p2 += broken(b[1], v[1]); o.tri += tune(b[2], v[2], true); o.noise += typeof b[3] === "number" ? BEAT[b[3]] || "r1" : b[3] ? b[3].replace(/ /g, "") : "r1"; });
+    var o = { bpm: 96, tri: "", p1: "@2", p2: "@2" };
+    SCORE.slice(from).forEach(function (b) { var v = b[3] || [0, 0, 0]; o.tri += line(b[0], v[0]); o.p1 += broken(b[1], Math.ceil(v[1] / 2)); o.p2 += line(b[2], Math.ceil((v[2] || 0) / 2)); });
     return o;
   };
 
   /* ---- the noises: a knock, a latch, and one thing from each room ---- */
-  var KNOCKS = [0.6, 0.92, 1.24];
-  function hit(from, to, ms, vol, wave) { return function () { game.sfx({ wave: wave || "triangle", from: from, to: to, ms: ms, attack: 2, decay: ms - 4, vol: vol }); }; }
-  function knocks(at) { return at.map(function (t) { return [t, function () { hit(170, 95, 90, 0.55)(); hit(900, 300, 40, 0.18, "noise")(); }]; }); }
+  var BAR = FILM.BAR = 2.5, KNOCKS = [0.6, 0.92, 1.24];
+  function noise(o) { if (!PIANO.hit(o)) game.sfx(o); }
+  function hit(from, to, ms, vol, wave) { return function () { noise({ wave: wave || "triangle", from: from, to: to, ms: ms, attack: 2, decay: ms - 4, vol: vol }); }; }
+  function knocks(at) { return at.map(function (t) { return [t, function () { hit(165, 90, 100, 0.6)(); hit(520, 200, 40, 0.14, "noise")(); }]; }); }
   function many(from, n, gap, f) { var a = []; for (var i = 0; i < n; i++) a.push([from + i * gap + hash(i, n) * gap * 0.6, f]); return a; }
-  var latch = [0.02, hit(520, 180, 60, 0.22, "noise")], rustle = function (t) { return [t, hit(4200, 2400, 130, 0.12, "noise")]; };
+  /* a heart under the race, two to a beat and a half; and the air of whatever you go by */
+  function beats() { var a = [], i; for (i = 0; i < 16; i++) { a.push([i * BAR / 4, hit(105, 52, 130, 0.75)]); a.push([(i + 0.375) * BAR / 4, hit(90, 50, 90, 0.35)]); } return a; }
+  var pass = function () { noise({ wave: "noise", from: 300, to: 1100, ms: 420, attack: 190, decay: 220, vol: 0.2 }); };
+  var latch = [0.02, hit(520, 180, 60, 0.22, "noise")], rustle = function (t) { return [t, hit(1500, 800, 140, 0.14, "noise")]; };
   var NOISE = {
-    knock: knocks(KNOCKS), 2017: [latch, rustle(2.3)].concat(many(0.3, 9, 0.17, hit(3200, 2600, 24, 0.14, "noise"))), 2018: [[0.02, hit(420, 160, 50, 0.1, "noise")], rustle(3)],
-    2019: [latch, rustle(2.7)].concat(many(0.4, 3, 0.7, hit(700, 1300, 260, 0.1, "noise"))), 2020: [[0.02, function () { game.ambience("wind", 0.5); }], [1.5, hit(200, 120, 60, 0.3)], [3.2, hit(380, 160, 60, 0.12, "noise")]],
-    2021: [[0, function () { game.ambience(null); }], latch, rustle(3.4)].concat([0, 1, 2, 3, 4, 5].map(function (i) { return [0.3 + i * 0.5, hit(260, 150, 45, 0.3)]; })), 2022: [latch, rustle(2.3)], 2023: [latch, rustle(1.8), [3.3, hit(1900, 1900, 50, 0.12)]],
-    2024: [latch, rustle(2), [0.5, hit(988, 988, 70, 0.12)], [1.75, hit(988, 988, 70, 0.12)], [3, hit(988, 988, 70, 0.12)]], 2025: [latch, rustle(2.1), rustle(2.6)], 2026: [latch, rustle(2.7)],
-    count: knocks([3.75, 4.0625, 4.375]), home: [[0.1, hit(420, 120, 160, 0.3, "noise")]], phone: [[0.8, buzz], [3.8, buzz], [6.8, buzz]]
+    knock: knocks(KNOCKS), 2017: [latch, rustle(2.3)].concat(many(0.3, 9, 0.17, hit(1300, 900, 26, 0.16, "noise"))), 2018: [[0.02, hit(420, 160, 50, 0.1, "noise")], rustle(3)],
+    2019: [latch, rustle(2.7)].concat(many(0.4, 3, 0.7, hit(500, 850, 260, 0.12, "noise"))), 2020: [[0.02, function () { game.ambience("wind", 0.5); }], [1.5, hit(200, 120, 60, 0.3)], [3.2, hit(380, 160, 60, 0.12, "noise")]],
+    2021: [[0, function () { game.ambience(null); }], latch, rustle(3.4)].concat([0, 1, 2, 3, 4, 5].map(function (i) { return [0.3 + i * 0.5, hit(260, 150, 45, 0.3)]; })), 2022: [latch, rustle(2.3)], 2023: [latch, rustle(1.8), [3.3, hit(700, 600, 60, 0.14)]],
+    2024: [latch, rustle(2), [0.5, hit(587, 587, 80, 0.1)], [1.75, hit(587, 587, 80, 0.1)], [3, hit(587, 587, 80, 0.1)]], 2025: [latch, rustle(2.1), rustle(2.6)], 2026: [latch, rustle(2.7)],
+    count: knocks([3.75, 4.0625, 4.375]), race: beats().concat([[1.1, pass], [2.9, pass], [3.9, pass], [4.6, pass], [6.2, pass], [9.2, hit(700, 200, 700, 0.3, "noise")]]), road: [[0, function () { game.ambience("wind", 0.12); }], [9.7, function () { game.ambience(null); }]], phone: [[0.8, buzz], [3.8, buzz], [6.8, buzz]]
   };
-  function buzz() { [0, 0.34].forEach(function (d) { game.after(d, function () { game.sfx({ wave: "square", duty: 1, from: 92, to: 92, ms: 260, attack: 6, decay: 40, vol: 0.2, vibrato: { depth: 1, rate: 20 } }); }); }); }
+  function buzz() { [0, 0.34].forEach(function (d) { game.after(d, function () { noise({ wave: "triangle", from: 98, to: 98, ms: 260, attack: 8, decay: 50, vol: 0.5, vibrato: { depth: 1, rate: 20 } }); }); }); }
 
   /* ---- the running order: [name, how many bars, the picture] ---- */
   var SAID = { 2017: 1.3, 2018: 1.2, 2020: 4.2, 2021: 2.9, 2023: 2.3, 2026: 1.5 };
@@ -386,26 +478,32 @@ var FILM = { LIGHTS: true };
       w = Math.min(ease(t, 0, 0.45), ease(end - t, 0, 0.3)); if (w < 1) { g.rect(0, PY, Math.round(x * (1 - w)), PH, I); x = Math.round(x + (W - x) * w); g.rect(x, PY, W - x, PH, I); }
       g.clip();
     }];
-  })).concat([["count", 2, count], ["home", 4, atHome], ["wide", 4, wide], ["sum", 4, sum], ["cast", 4, cast], ["to", 3, dedication], ["phone", 0, phone]]);
-  FILM.BAR = 2.5; var at = 0;
+  })).concat([["count", 2, count], ["race", 4, race], ["road", 4, open], ["sum", 4, sum], ["cast", 4, cast], ["to", 3, dedication], ["phone", 0, phone]]);
+  var at = 0;
   FILM.shots = ORDER.map(function (o) { var s = { name: String(o[0]), bar: at, bars: o[1], draw: o[2], noise: NOISE[o[0]] || [] }; at += o[1]; return s; }); FILM.bars = at;
   if (at !== SCORE.length) throw new Error("the film and its music are not the same length");
 
   /* ---- playing it. `state`: which shot, how far into it, whether it is stopped. The clock is the wall's, like the music's ---- */
-  FILM.begin = function (i, first) {
-    var s = FILM.shots[i]; if (!s.bars) game.musicStop(); else game.music(FILM.song(s.bar), { loop: false }); game.ambience(null);
-    S.film = { i: i, t: 0, last: Date.now(), heard: 0, stop: false, pick: 0, first: first };
-  };
-  FILM.pause = function () { var f = S.film; if (f.stop || !FILM.shots[f.i].bars) return; f.stop = true; f.pick = 0; game.musicStop(); game.ambience(null); game.sfx("tick"); };
+  var hush = FILM.hush = function () { PIANO.stop(); game.musicStop(); game.ambience(null); };
+  FILM.begin = function (i, first) { hush(); S.film = { i: i, t: 0, last: Date.now(), heard: -1, stop: false, pick: 0, first: first, band: null }; };
+  FILM.pause = function () { var f = S.film; if (f.stop || !FILM.shots[f.i].bars) return; f.stop = true; f.pick = 0; hush(); game.sfx("tick"); };
   /* the shot starts again, and the music from its bar */
   FILM.resume = function () { FILM.begin(S.film.i, S.film.first); };
+  /* the speaker key: off is off for the noises too; on again, the music comes in where the picture is */
+  FILM.sound = function (on) { var f = S.film; SAVE.quiet = on ? 0 : 1; keep(); hush(); if (f) f.band = null; };
+  /* who plays: the piano as soon as its context runs. If no touch has woken it, the chip, and the shot starts over with it */
+  function band(f, s) {
+    if (f.band || SAVE.quiet || !s.bars) return;
+    if (PIANO.ready()) { f.band = "piano"; PIANO.play(FILM.notes(s.bar), f.t); } else if (f.t > 0.4) { f.band = "chip"; f.t = 0; f.heard = -1; game.music(FILM.song(s.bar), { loop: false }); }
+  }
   FILM.tick = function () {
     var f = S.film, now = Date.now(), s = FILM.shots[f.i], d = Math.min(0.25, Math.max(0, now - f.last) / 1000); f.last = now; if (f.stop) return;
-    f.t += d; if (s.bars && f.t >= s.bars * FILM.BAR) { f.t -= s.bars * FILM.BAR; f.i++; f.heard = 0; s = FILM.shots[f.i]; if (s.name === "phone") game.musicStop(); }
-    s.noise.forEach(function (n, k) { if (!(f.heard >> k & 1) && f.t >= n[0]) { f.heard |= 1 << k; n[1](); } });
+    f.t += d; if (s.bars && f.t >= s.bars * BAR) { f.t -= s.bars * BAR; f.i++; f.heard = -1; s = FILM.shots[f.i]; }
+    band(f, s); PIANO.tick();
+    s.noise.forEach(function (n) { if (n[0] > f.heard && n[0] <= f.t && !SAVE.quiet) n[1](); }); f.heard = f.t;
   };
   FILM.draw = function (g) {
-    var f = S.film, s = FILM.shots[f.i]; g.origin(0, 0); g.clip(); s.draw(g, f.t, s.bars * FILM.BAR); g.origin(0, 0); g.clip(); if (!f.stop) return;
+    var f = S.film, s = FILM.shots[f.i]; g.origin(0, 0); g.clip(); s.draw(g, f.t, s.bars * BAR); g.origin(0, 0); g.clip(); if (!f.stop) return;
     g.dither(0, 0, W, H, I, 2); g.origin(0, LOW); g.window(20, 62, 120, 92); g.text(WORDS.rest, 80, 71, { align: "center" }); key(g, REST_ON, T(C.on), !f.pick); key(g, REST_AGAIN, T(C.skip), !!f.pick); g.origin(0, 0);
   };
 })();
