@@ -4,8 +4,8 @@ var game = LoGame.create({ width: W, height: H, fill: true, lang: "zh", bands: p
 var T = game.t, INK = 0, DARK = 1, MID = 2, PAPER = 3;
 var S = null;                 /* the run and everything that only the screen knows about it */
 /* what is kept: the day, the money in the pocket, the bankbook, how far the house is, what these ten days brought so far, whether the
-   bike is yours, a year's end not read yet (`last`), the account of all the days since day `from` (`sum`), how often you were king, the best day, how hot the race is, how many wishes are paid, the last year you read about, and what you bought */
-var SAVE = { v: 4, day: 1, cash: 0, book: 0, house: 0, tens: 0, own: false, last: null, sum: { from: 1, orders: 0, km: 0, earned: 0, cut: 0, crashes: 0, doctor: 0 }, wins: 0, best: 0, heat: 0, goal: 0, year: -1, gear: { guard: 0, helmet: 0, motor: 0, early: 0, food: 0, mood: 0 } };
+   bike is yours, a year's end not read yet (`last`), whether you have seen the film at the end, the account of all the days since day `from` (`sum`), how often you were king, the best day, how hot the race is, how many wishes are paid, the last year you read about, and what you bought */
+var SAVE = { v: 4, day: 1, cash: 0, book: 0, house: 0, tens: 0, own: false, last: null, sum: { from: 1, orders: 0, km: 0, earned: 0, cut: 0, crashes: 0, doctor: 0 }, wins: 0, best: 0, heat: 0, goal: 0, year: -1, gear: { guard: 0, helmet: 0, motor: 0, early: 0, food: 0, mood: 0 }, film: 0 };
 var newer = false;            /* a save from a later version of the game is never written over */
 function keep() { if (newer) return; try { game.save("save", SAVE); } catch (e) { /* a full or closed store costs the record, not the ride */ } }
 
@@ -19,7 +19,7 @@ var WORDS = {
   rush: [T({ zh: "平台：限时减 5 分钟", en: "APP: 5 min less per order" }), T({ zh: "平台：限时再减 5 分钟", en: "APP: 5 min less again" })],
   twice: T({ zh: "最后 30 秒，送到就给双倍！", en: "Last 30 s: double pay!" }), dbl: T({ zh: "双倍", en: "x2" }),
   win: T({ zh: "今日单王是你", en: "You are king today" }), king: T({ zh: "第 {n} 次当单王", en: "King {n} times now" }), lose: T({ zh: "今日单王：{n}", en: "King today: {n}" }), tie: T({ zh: "平手，不分单王", en: "A tie. No king today" }),
-  ladder: T({ zh: "送满 {n} 单，冲单奖升一档", en: "{n} orders: bonus up!" }), nearly: T({ zh: "再送 {n} 单，冲单奖升一档", en: "{n} more for the bonus" }), wish: T({ zh: "心愿", en: "Wish" }), all: T({ zh: "总账", en: "Total" }), pay: T({ zh: "付 ￥{n}", en: "Pay ${n}" }), back: T({ zh: "接着攒", en: "Keep saving" }), good: T({ zh: "好", en: "Good" }), book: T({ zh: "存折 ￥", en: "Bank $" }), paid: T({ zh: "付了 ￥{n}，还剩 ￥{m}", en: "Paid ${n}. ${m} left" }), wait: T({ zh: "先等房子盖好，{n}/6", en: "House first: {n} of 6" }), rematch: T({ zh: "再战都市", en: "Back to the city" }),
+  ladder: T({ zh: "送满 {n} 单，冲单奖升一档", en: "{n} orders: bonus up!" }), nearly: T({ zh: "再送 {n} 单，冲单奖升一档", en: "{n} more for the bonus" }), wish: T({ zh: "心愿", en: "Wish" }), all: T({ zh: "总账", en: "Total" }), pay: T({ zh: "付 ￥{n}", en: "Pay ${n}" }), back: T({ zh: "接着攒", en: "Keep saving" }), good: T({ zh: "好", en: "Good" }), book: T({ zh: "存折 ￥", en: "Bank $" }), paid: T({ zh: "付了 ￥{n}，还剩 ￥{m}", en: "Paid ${n}. ${m} left" }), wait: T({ zh: "先等房子盖好，{n}/6", en: "House first: {n} of 6" }), 
   ready: T({ zh: "钱够了，点心愿看看", en: "Enough for a wish!" }), more: T({ zh: "单王奖涨到 ￥{n}", en: "King's prize: ${n}" }), love: [T({ zh: "恋人", en: "Love" }), T({ zh: "连送更宽", en: "longer runs" })], cityText: T({ zh: "对手：这次不让你了", en: "Rivals: no mercy now" }),
   unsaved: T({ zh: "今天还没骑完，现在走就白跑了", en: "This day isn't over. Leave now and it won't count" }), home: T({ zh: "回出租房", en: "Go home" }), out: T({ zh: "出门，第 {n} 天", en: "Out to day {n}" }), raise: T({ zh: "房东：单王啊？房租涨 3 块", en: "Landlord: a king? Rent +$3" }), welcome: T({ zh: "点一下就买，早点睡", en: "Tap to buy. Sleep well" }),
   poor: T({ zh: "钱不够", en: "Not enough money" }), top: T({ zh: "已经到顶了", en: "That's all there is" }), max: T({ zh: "满", en: "MAX" }),
@@ -73,8 +73,30 @@ function turn(step) {
   var L = SAVE.last; S.wishT = 0; S.lines = 0; S.step = step; S.press = -1;
   if (L && step <= L.built.length) { S.phase = step ? "build" : "year"; return; }
   if (L) { SAVE.last = null; keep(); }
-  S.phase = CK.year(SAVE.day) > SAVE.year ? "news" : "room";
+  if (CK.year(SAVE.day) > SAVE.year) S.phase = "news"; else indoors();
 }
+/* through with reading: the room. Whoever finished the story before there was a film sees it now, once */
+function indoors() { if (!next() && !SAVE.film) film(true); else S.phase = "room"; }
+/* `fin`: the story has just ended; otherwise you asked to see it again */
+function film(fin) { S.phase = "film"; S.fresh = false; S.press = -1; touch = null; FILM.begin(0, fin); }
+function seen() { if (!SAVE.film) { SAVE.film = 1; keep(); } }
+function screening() {
+  var f = S.film, p = game.pointer, last = !FILM.shots[f.i].bars, was = f.stop;
+  FILM.tick(); if (S.film !== f) return; if (last) seen();
+  if (last) {
+    if (f.t < 1) return; if (p.pressed) S.press = 9;
+    if (game.pressed("b")) { game.sfx("tap"); S.phase = "room"; } else if (game.pressed("a") || game.pressed("start") || (p.released && S.press === 9)) { S.press = -1; again(); }
+    return;
+  }
+  if (!was) { if (p.pressed || game.pressed("a") || game.pressed("b") || game.pressed("start")) { S.press = -1; FILM.pause(); } return; }
+  if (p.pressed) S.press = inside(REST_ON) ? 0 : inside(REST_AGAIN) ? 1 : -1;
+  if (game.pressed("up") || game.pressed("down")) { f.pick = 1 - f.pick; game.sfx("move"); }
+  var go = game.pressed("a") ? f.pick : game.pressed("start") || game.pressed("b") ? 0 : p.released && S.press >= 0 && inside(S.press ? REST_AGAIN : REST_ON) ? S.press : -1;
+  if (p.released) S.press = -1; if (go === 1) skip(); else if (go === 0) { game.sfx("tap"); FILM.resume(); }
+}
+/* out of it: the account of the ten years, which it would have shown */
+function skip() { var fin = S.film.first; game.sfx("tap"); game.musicStop(); game.ambience(null); seen(); theEnd(fin); }
+function again() { leave(); S.toast = { text: WORDS.cityText, t: 3 }; }
 /* the names of the streets, small and along them, as on a map: from left to right, or down a road that is steeper than that */
 function plates(M) {
   var out = [];
@@ -262,7 +284,7 @@ function guard() {
   if (typeof PAD !== "undefined" && PAD && typeof PAD.guard === "function") PAD.guard(on ? WORDS.unsaved : null);
 }
 function rest() { if (S.phase === "ride") { S.phase = "rest"; S.pick = 0; S.run.me.braking = false; touch = null; game.sfx("tick"); } }
-if (typeof document !== "undefined") document.addEventListener("visibilitychange", function () { if (document.hidden && S) rest(); });
+if (typeof document !== "undefined") document.addEventListener("visibilitychange", function () { if (document.hidden && S) { rest(); if (S.phase === "film") FILM.pause(); } });
 
 game.scene("street", {
   enter: function () { fresh(); },
@@ -274,9 +296,10 @@ game.scene("street", {
       ["up", "down", "a", "start"].some(function (b) { if (!titleMenu || !game.pressed(b)) return false; titleMenu.press(b); return true; });
       return;
     }
+    if (S.phase === "film") { back(function () { if (S.film.stop) skip(); else if (FILM.shots[S.film.i].bars) FILM.pause(); else S.phase = "room"; }); alive(dt); screening(); return; }
     if (S.phase === "news" || S.phase === "year" || S.phase === "build" || S.phase === "end") { back(S.phase === "end" ? function () { S.phase = "room"; } : null); alive(dt); reading(); return; }
     if (S.phase === "room") { back(null); alive(dt); room(); return; }
-    if (S.phase === "wish") { back(function () { if (S.fresh && !next()) theEnd(true); else if (S.fresh) S.fresh = false; else S.phase = "room"; }); alive(dt); wish(); return; }
+    if (S.phase === "wish") { back(function () { if (S.fresh && !next()) film(true); else if (S.fresh) S.fresh = false; else S.phase = "room"; }); alive(dt); wish(); return; }
     if (S.phase === "ready") { back(null); alive(dt); throttle(dt); return; }
     if (S.phase === "ride") {
       back(rest);
@@ -317,7 +340,7 @@ game.scene("street", {
 var LOW = 8;
 var REST_ON = [30, 92, 100, 24], REST_AGAIN = [30, 122, 100, 24], OVER_AGAIN = [4, 194, 152, 23];
 /* the shelf: six things, two in a row; a press on one buys it */
-var THINGS = ["guard", "helmet", "motor", "early", "food", "mood"], GO = [52, 191, 106, 26], WISHES = [2, 191, 48, 26], PAY = [16, 191, 128, 26];
+var THINGS = ["guard", "helmet", "motor", "early", "food", "mood"], GO = [52, 191, 106, 26], WISHES = [2, 191, 48, 26], PAY = [16, 191, 128, 26], REEL = [4, 191, 74, 26], OUT = [82, 191, 74, 26];
 var SPOTS = THINGS.length;       /* the shelf is 0-5, then the way out, then the wishes */
 function spot(i) { return i < SPOTS ? tile(i) : i === SPOTS ? GO : WISHES; }
 function tile(i) { return [i % 2 ? 81 : 2, 88 + 34 * (i >> 1), 77, 32]; }
@@ -349,9 +372,9 @@ function wish() {
   S.wishT += 1 / 60;
   if (p.pressed) S.press = within(PAY) ? 9 : -1;
   var tap = p.released && S.press === 9 && within(PAY); if (p.released) S.press = -1;
-  if (game.pressed("b")) { game.sfx("tap"); if (S.fresh && !w) theEnd(true); else if (S.fresh) S.fresh = false; else S.phase = "room"; return; }
+  if (game.pressed("b")) { game.sfx("tap"); if (S.fresh && !w) film(true); else if (S.fresh) S.fresh = false; else S.phase = "room"; return; }
   if (S.wishT < 0.3 || !(tap || game.pressed("a") || game.pressed("start"))) return;
-  if (S.fresh) { game.sfx("tap"); S.fresh = false; S.wishT = 0; if (!w) theEnd(true); return; }
+  if (S.fresh) { game.sfx("tap"); S.fresh = false; S.wishT = 0; if (!w) film(true); return; }
   if (!canPay()) { game.sfx("tap"); S.phase = "room"; return; }
   SAVE.cash -= w.price; SAVE.goal++; if (inLove()) SAVE.gear.mood = 1; keep();
   S.fresh = true; S.wishT = 0; game.sfx("win"); game.flash(0.08);
@@ -378,7 +401,7 @@ function accounts(L) {
   return a;
 }
 /* the story is over: ten years in ten lines. `fin`: it has just ended; later the same page stands where the wishes stood, and goes on counting */
-function theEnd(fin) { S.phase = "end"; S.fresh = false; S.fin = fin; S.wishT = 0; S.lines = 0; S.press = -1; }
+function theEnd(fin) { S.phase = "end"; S.pick = 0; S.fresh = false; S.fin = fin; S.wishT = 0; S.lines = 0; S.press = -1; }
 function whole() {
   var a = SAVE.sum, c = WORDS.cash, Y = THEEND;
   function row(k, v) { return [T(Y[k][0]), T(Y[k][1]).replace("{n}", Math.round(v))]; }
@@ -390,13 +413,15 @@ function reading() {
   if (S.lines < all && S.wishT > 0.5 + S.lines * 0.32) { S.lines++; game.sfx(S.lines === all ? "coin" : "tick"); }
   if (S.phase === "build" && was === 0) game.sfx("win");
   if (S.phase === "end" && game.pressed("b")) { game.sfx("tap"); S.phase = "room"; return; }
-  if (p.pressed) S.press = within(PAY) ? 9 : -1;
-  var tap = p.released && S.press === 9 && within(PAY); if (p.released) S.press = -1;
+  /* the account has two keys: the film once more, and the way out */
+  var two = S.phase === "end", reel = two && within(REEL); if (two && (game.pressed("left") || game.pressed("right"))) { S.pick = 1 - S.pick; game.sfx("move"); }
+  if (p.pressed) S.press = two ? reel ? 8 : within(OUT) ? 9 : -1 : within(PAY) ? 9 : -1;
+  var tap = p.released && (S.press === 8 ? reel : S.press === 9 && within(two ? OUT : PAY)), see = two && (tap ? S.press === 8 : S.pick === 1); if (p.released) S.press = -1;
   if (S.wishT < 0.4 || !(tap || game.pressed("a") || game.pressed("start"))) return;
   if (S.lines < all) { S.lines = all; game.sfx("tap"); return; }
   game.sfx("ok");
-  if (S.phase === "end") { leave(); S.toast = { text: WORDS.cityText, t: 3 }; return; }
-  if (S.phase === "news") { SAVE.year = CK.year(SAVE.day); keep(); S.phase = "room"; } else turn(S.step + 1);
+  if (two) { if (see) film(false); else again(); return; }
+  if (S.phase === "news") { SAVE.year = CK.year(SAVE.day); keep(); indoors(); } else turn(S.step + 1);
 }
 function leave() { game.sfx("ok"); fresh(); touch = null; }
 function inside(b) { var x = game.pointer.stageX - game.stage.x, y = game.pointer.stageY - game.stage.y - LOW; return x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]; }
@@ -410,7 +435,8 @@ function paint(g) {
   if (S.phase === "news") { page(g); return; }
   if (S.phase === "year") { ledger(g); return; }
   if (S.phase === "build") { built(g); return; }
-  if (S.phase === "end") { total(g); return; }
+  if (S.phase === "end") { total(g, S.lines); return; }
+  if (S.phase === "film") { FILM.draw(g); return; }
   g.origin(0, TOP); g.clip(0, 0, W, CK.GUOMAO.h);
   g.sprite(S.street, 0, 0);
   S.signs.forEach(function (p) { plate(g, p); });
@@ -633,12 +659,14 @@ function ledger(g) {
   key(g, PAY, L.built.length ? T(YEAREND.see) : WORDS.read, S.lines >= all.length);
 }
 /* the account of all the years, and the two of you at the gate become one line under it */
-function total(g) {
+/* `lines` of it so far; `bare`: inside the film, with nothing to press */
+function total(g, lines, bare) {
   var all = whole(), i, y;
   g.rect(0, 0, W, H, PAPER); g.rect(0, 0, W, TOP, INK); g.text(T(SAVE.sum.from > 1 ? THEEND.since : THEEND.title).replace("{n}", SAVE.sum.from), 80, 2, { align: "center", color: PAPER });
-  for (i = 0; i < all.length && i < S.lines; i++) { y = 22 + i * 13; if (i % 2 === 0) g.rect(4, y, 152, 13, MID); g.text(all[i][0], 8, y); g.text(all[i][1], 152, y, { align: "right" }); }
-  if (S.lines > all.length) { g.text(T(THEEND.road), 80, 157, { align: "center" }); g.text(T(S.fin ? THEEND.home : THEEND.you), 80, 172, { align: "center" }); }
-  key(g, PAY, WORDS.rematch, S.lines > all.length);
+  for (i = 0; i < all.length && i < lines; i++) { y = bare ? 26 + i * 18 : 22 + i * 13; if (i % 2 === 0) g.rect(4, y - (bare ? 2 : 0), 152, bare ? 18 : 13, MID); g.text(all[i][0], 8, y); g.text(all[i][1], 152, y, { align: "right" }); }
+  if (bare) return;
+  if (lines > all.length) { g.text(T(THEEND.road), 80, 157, { align: "center" }); g.text(T(S.fin ? THEEND.home : THEEND.you), 80, 172, { align: "center" }); }
+  key(g, REEL, T(FILM.words.again), S.pick === 1); key(g, OUT, T(FILM.words.out), !S.pick && lines > all.length);
 }
 /* one step of the house, as it stands now */
 function built(g) {
@@ -735,7 +763,7 @@ function wishes(g) {
 /* ---- above and below the street: roofs under the sky, and your own handlebar with a speedometer ---- */
 function paintBands(s, st) {
   var i, y, w = st.w, top = st.y, foot = st.y + st.worldH, room = st.h - foot, v = S && S.phase === "ride" ? S.run.me.v : 0;
-  s.clear(INK);
+  s.clear(INK); if (S && S.phase === "film") return;       /* the lights are out */
   if (st.x > 0) { for (i = 0; i < st.h; i += 6) { s.rect(st.x - 4, i, 1, 3, DARK); s.rect(st.x + st.worldW + 3, i, 1, 3, DARK); } }
   if (top > 6) {
     for (i = 0; i < w; i += 11) { var h = Math.min(top - 2, 6 + (i * i * 5 + i * 3) % 19); s.rect(i, top - h, 10, h, DARK); for (y = top - h + 3; y < top - 2; y += 4) { if ((i + y) % 3) s.rect(i + 2, y, 2, 2, MID); if ((i * 3 + y) % 4) s.rect(i + 6, y, 2, 2, MID); } }
@@ -787,7 +815,7 @@ Promise.resolve(game.load("save")).then(function (d) {
       if (moved || past) { SAVE.cash -= moved; SAVE.last = opened(moved, past); }
       keep();       /* in the new shape at once: the Terminal works on what is stored */
     }
-    if (inLove()) SAVE.gear.mood = 1;
+    if (inLove()) SAVE.gear.mood = 1; SAVE.film = d.film ? 1 : 0;
     /* what a cheat set: it holds until it is set back to off */
     var q = d.test || {}, map = String(q.map).toUpperCase();
     SAVE.test = { map: CK.TOWNS.some(function (t) { return t[0] === map; }) ? map : "", kind: MOODS.indexOf(q.kind) >= 0 ? q.kind : "", secs: q.secs >= 5 && q.secs < CK.TUNE.time ? Math.floor(q.secs) : 0 };

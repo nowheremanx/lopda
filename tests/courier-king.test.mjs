@@ -401,12 +401,12 @@ test("saves: the days and records of the first two shapes become a day and savin
   const cheats = runScript("runtime/cheats.js", {}).LopdaCheats; assert.equal(typeof cheats.apply, "function");
   for (const c of JSON.parse(readFileSync(join(ROOT, DIR, "manifest.json"), "utf8")).cheats) {
     const arg = { year: 2021, map: "bund", weather: "rain", secs: 20, house: 3 }[c.id] || 10;
-    const res = cheats.apply({ save: JSON.parse(JSON.stringify(first.heard.saves[0])) }, c, arg); assert.equal(res.ok, true, JSON.stringify(res));
+    const res = cheats.apply({ save: JSON.parse(JSON.stringify(first.heard.saves[0])) }, c, c.arg ? arg : undefined); assert.equal(res.ok, true, JSON.stringify(res));
     const back = start(331, 473, "zh", res.kv.save); await settle(); const now = back.app.ctx.get("SAVE");
     if (c.id === "year") { assert.equal(now.day, 41); assert.equal(back.S().phase, "news"); assert.equal(back.S().run.day.year, 4); assert.equal(now.test.year, undefined); }
     else if (c.id === "map") assert.equal(back.S().run.G.map.name, "bund"); else if (c.id === "weather") assert.equal(back.S().run.day.kind, "rain"); else if (c.id === "secs") assert.equal(back.S().run.left, 20);
-    else assert.equal(now[{ day: "day", cash: "cash", wish: "goal", tens: "tens", book: "book", house: "house" }[c.id]], arg);
-    if (c.arg.type === "choice") for (const v of c.arg.choices) { const at = start(331, 473, "zh", { ...first.heard.saves[0], test: { [c.id === "map" ? "map" : "kind"]: v } }); await settle(); const d = at.S().run; assert.equal(c.id === "map" ? d.G.map.name : d.day.kind || "off", v === "off" && c.id === "map" ? "guomao" : v); }
+    else assert.equal(now[{ day: "day", cash: "cash", wish: "goal", tens: "tens", book: "book", house: "house", film: "goal" }[c.id]], c.arg ? arg : 13);
+    if (c.arg && c.arg.type === "choice") for (const v of c.arg.choices) { const at = start(331, 473, "zh", { ...first.heard.saves[0], test: { [c.id === "map" ? "map" : "kind"]: v } }); await settle(); const d = at.S().run; assert.equal(c.id === "map" ? d.G.map.name : d.day.kind || "off", v === "off" && c.id === "map" ? "guomao" : v); }
   }
 });
 
@@ -427,12 +427,16 @@ test("the wishes: a roof, a phone, ten suppers for ten thousand, and home once t
       assert.equal(k.goal, i + 1); assert.equal(cash - k.cash, CK.GOALS[i].price); assert.equal(heard.saves.at(-1).goal, i + 1); assert.equal(S().fresh, true);
       key("a"); run(0.5); assert.equal(k.goal, i + 1, "one press pays one"); assert.equal(k.gear.mood, i + 1 >= CK.LOVE ? 1 : 0);
     }
-    /* the last one leads to the account of all the years, and from there out again, for as long as you like */
-    assert.equal(k.cash, 40000 - 13200); assert.equal(S().phase, "end"); assert.equal(S().fin, true); assert.equal(k.goal, n);
+    /* the last one leads to the film; skipped, to the account of all the years, and from there out again, for as long as you like */
+    assert.equal(k.cash, 40000 - 13200); assert.equal(S().phase, "film"); assert.equal(k.film, 0); assert.equal(k.goal, n);
+    key("b"); assert.equal(S().film.stop, true); key("down"); key("a"); assert.equal(S().phase, "end"); assert.equal(S().fin, true); assert.equal(k.film, 1); assert.equal(heard.saves.at(-1).film, 1);
     const g = app.ctx.get("game").g, E = app.ctx.get("THEEND"); k.sum = { from: 1, orders: 99999, km: 199999, earned: 999999, cut: 99999, crashes: 9999, doctor: 99999 }; k.book = 9999999; k.wins = 9999; k.day = 9999;
     for (const r of app.ctx.get("whole")()) assert.ok(g.measure(r[0]) + g.measure(r[1]) <= 140, r.join(" ")); for (const t of ["title", "since", "road", "home", "you"]) assert.ok(g.measure(E[t][lang]) <= 152, t);
-    key("a"); assert.equal(S().phase, "end", "the first press shows all of it"); key("a"); assert.equal(S().phase, "ready"); assert.equal(k.goal, n);
-    app.ctx.get("goHome")(); S().phase = "room"; S().sel = 7; run(0.1); key("a"); assert.equal(S().phase, "end"); assert.equal(S().fin, false); key("b"); assert.equal(S().phase, "room");
+    for (const t of ["again", "out"]) assert.ok(g.measure(app.ctx.get("FILM").words[t][lang]) <= 68, t);
+    run(0.5); key("a"); assert.equal(S().phase, "end", "the first press shows all of it"); key("a"); assert.equal(S().phase, "ready"); assert.equal(k.goal, n);
+    app.ctx.get("inRoom")(); S().sel = 7; run(0.1); key("a"); assert.equal(S().phase, "end"); assert.equal(S().fin, false); key("b"); assert.equal(S().phase, "room");
+    /* the other key on that page plays the film again */
+    key("a"); run(0.5); key("a"); key("left"); key("a"); assert.equal(S().phase, "film"); assert.equal(S().film.first, false);
   }
   assert.equal(CK.warmer(0, 100, 99, true), 2); assert.equal(CK.warmer(0, 10, 99, true), -1);
 });
@@ -594,4 +598,33 @@ test("the cover comes first: one way in, to the street on the first visit and ho
   }
   const { S, app, run } = start(331, 473, "en", null, true); await settle(); run(0.3); const b = app.ctx.get("titleMenu").box(0);
   app.pointerRaw("pointerdown", b.x + b.w / 2, b.y + b.h / 2); app.frame(); app.pointerRaw("pointerup", b.x + b.w / 2, b.y + b.h / 2); run(0.2); assert.equal(S().phase, "ready");
+});
+
+test("the film at the end: a song and pictures of the same length that run by themselves, and stop, go on and skip by touch, keys and the back key", async () => {
+  const chip = runScript("runtime/chip.js", {}).LopdaChip, done = { v: 4, day: 141, cash: 10, wins: 60, goal: 13, house: 6, year: 9, gear: {}, sum: { from: 1, orders: 2380 } };
+  for (const lang of ["zh", "en"]) for (const [w, h] of [[331, 359], [331, 473]]) {
+    /* a save that finished the story before there was a film sees it on the way in */
+    const { S, app, key, run, heard } = start(w, h, lang, done); await settle(); run(0.1); const F = app.ctx.get("FILM"), g = app.ctx.get("game").g, k = app.ctx.get("SAVE"), song = chip.parse(F.song(0));
+    assert.equal(S().phase, "film"); assert.equal(song.error, undefined); assert.equal(song.song.seconds, F.bars * F.BAR); assert.equal(F.bars, 44);
+    for (const c of ["p1", "p2", "tri", "noise"]) assert.equal(chip.parse({ bpm: 96, [c]: F.song(0)[c] }).song.beats, 176, c + ": every bar is four beats");
+    for (const s of F.shots.filter((s) => s.bars)) { const one = chip.parse(F.song(s.bar)); assert.equal(one.error, undefined); assert.equal(one.song.beats, (44 - s.bar) * 4); }
+    for (const d of Object.values(F.doors)) for (const t of [d.news, d.say]) for (const row of t[lang].split("\n")) assert.ok(g.measure(row) <= 158, row);
+    for (const t of [F.words.count, F.words.rode, F.words.to, F.words.warm, F.words.take, ...F.words.rest]) assert.ok(g.measure(t[lang]) <= 156, t[lang]); assert.ok(g.measure(F.words.since[lang].replace("{n}", 9999)) <= 158);
+    /* every shot, from one end to the other */
+    for (const s of F.shots.filter((s) => s.bars)) for (let t = 0; t < s.bars * F.BAR; t += 0.4) { S().film.i = F.shots.indexOf(s); S().film.t = t; S().film.heard = -1; F.draw(g); }
+    if (h === 359) continue;
+    F.begin(0, true); const songs = heard.songs.length; run(5.1); assert.equal(F.shots[S().film.i].name, "2017"); assert.equal(heard.songs.length, songs, "one song all the way");
+    /* a finger stops it, and what goes on is the shot from its start, with the music from there */
+    const st = app.ctx.get("game").stage, tap = (x, y) => { app.pointerRaw("pointerdown", (st.x + x) * st.k, (st.y + y) * st.k); app.frame(); app.pointerRaw("pointerup", (st.x + x) * st.k, (st.y + y) * st.k); app.frame(); };
+    run(2); tap(80, 100); assert.equal(S().film.stop, true); const at = S().film.t; run(3); assert.equal(S().film.t, at);
+    tap(80, 112); assert.equal(S().film.stop, false); assert.ok(S().film.t < 0.2); assert.equal(F.shots[S().film.i].name, "2017"); assert.equal(chip.parse(heard.songs.at(-1)).song.beats, 42 * 4);
+    key("start"); assert.equal(S().film.stop, true); key("start"); assert.equal(S().film.stop, false);
+    /* to the end without a hand on it: the phone waits, and takes you back to the street */
+    assert.equal(k.film, 0); run(107); assert.equal(F.shots[S().film.i].name, "phone"); assert.equal(k.film, 1); run(20); assert.equal(S().phase, "film"); tap(80, 200); assert.equal(S().phase, "ready");
+    /* once: the next evening is an ordinary one; and with a finger again, skipped */
+    app.ctx.get("goHome")(); assert.equal(S().phase, "room"); app.ctx.get("film")(false); run(1); tap(80, 100); tap(80, 142); assert.equal(S().phase, "end"); assert.equal(S().fin, false);
+    tap(40, 204); assert.equal(S().phase, "end", "too soon"); run(0.5); tap(40, 204); run(0.1); tap(40, 204); assert.equal(S().phase, "film");
+    /* a save that counts since some later day says so, and one with nothing counted tells the days */
+    F.begin(F.shots.findIndex((s) => s.name === "count"), true); for (const sum of [{ from: 90, orders: 300 }, { from: 141, orders: 0 }]) { Object.assign(k.sum, sum); run(0.5); }
+  }
 });
