@@ -1,0 +1,164 @@
+{
+  "id": "u4-1",
+  "unit": 4,
+  "title": {
+    "zh": "地铁",
+    "en": "The metro"
+  },
+  "scene": "metro",
+  "cast": {
+    "staff": {
+      "zh": "地铁站工作人员",
+      "en": "Agente"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "fr": "Pour le Louvre, s'il vous plaît ?",
+      "zh": "请问去卢浮宫怎么走？",
+      "en": "How do I get to the Louvre?",
+      "gap": [
+        "Louvre"
+      ]
+    },
+    {
+      "who": "staff",
+      "fr": "Prenez la ligne 1, direction La Défense.",
+      "zh": "坐 1 号线，往 La Défense 方向。",
+      "en": "Take line 1, towards La Défense."
+    },
+    {
+      "who": "you",
+      "fr": "C'est direct ?",
+      "zh": "是直达的吗？",
+      "en": "Is it direct?",
+      "wrong": [
+        {
+          "fr": "C'est gratuit ?",
+          "zh": "是免费的吗？",
+          "en": "Is it free?",
+          "oops": {
+            "who": "staff",
+            "fr": "Gratuit ? Ah non, il faut un ticket !",
+            "zh": "免费？那可不行，要买票！",
+            "en": "Free? Oh no, you need a ticket!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "staff",
+      "fr": "Oui. Descendez à Palais-Royal.",
+      "zh": "是。在 Palais-Royal 下车。",
+      "en": "Yes. Get off at Palais-Royal."
+    },
+    {
+      "who": "you",
+      "fr": "Merci ! C'est combien d'arrêts ?",
+      "zh": "谢谢！坐几站？",
+      "en": "Thanks! How many stops?"
+    },
+    {
+      "who": "staff",
+      "fr": "Cinq arrêts.",
+      "zh": "五站。",
+      "en": "Five stops."
+    },
+    {
+      "who": "you",
+      "fr": "Merci beaucoup !",
+      "zh": "非常感谢！",
+      "en": "Thank you very much!"
+    }
+  ],
+  "phrases": [
+    {
+      "fr": "Pour le Louvre, s'il vous plaît ?",
+      "zh": "请问去卢浮宫怎么走？",
+      "en": "How do I get to the Louvre?",
+      "line": 0
+    },
+    {
+      "fr": "Oui. Descendez à Palais-Royal.",
+      "zh": "是。在 Palais-Royal 下车。",
+      "en": "Yes. Get off at Palais-Royal.",
+      "line": 3
+    },
+    {
+      "fr": "Merci ! C'est combien d'arrêts ?",
+      "zh": "谢谢！坐几站？",
+      "en": "Thanks! How many stops?",
+      "line": 4
+    },
+    {
+      "fr": "Merci beaucoup !",
+      "zh": "非常感谢！",
+      "en": "Thank you very much!",
+      "line": 6
+    }
+  ],
+  "teach": [
+    {
+      "fr": "la ligne",
+      "zh": "线路",
+      "en": "line"
+    },
+    {
+      "fr": "direction",
+      "zh": "方向",
+      "en": "direction"
+    },
+    {
+      "fr": "descendez",
+      "zh": "下车",
+      "en": "get off"
+    },
+    {
+      "fr": "arrêts",
+      "zh": "站",
+      "en": "stops",
+      "hook": {
+        "zh": "阿黑",
+        "en": "ah-REH"
+      }
+    },
+    {
+      "fr": "direct",
+      "zh": "直达",
+      "en": "direct"
+    },
+    {
+      "fr": "prenez",
+      "zh": "坐、乘",
+      "en": "take"
+    }
+  ],
+  "tip": {
+    "zh": "巴黎地铁按终点站认方向：看准“direction + 终点站名”再上车。卢浮宫在 1 号线 Palais-Royal - Musée du Louvre 站。",
+    "en": "Paris metro lines are followed by their terminus: check the direction and the last station before you get on. The Louvre is on line 1, at Palais-Royal - Musée du Louvre.",
+    "src": "https://en.wikipedia.org/wiki/Paris_M%C3%A9tro_Line_1"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 0
+    },
+    {
+      "type": "english",
+      "line": 1
+    },
+    {
+      "type": "fill",
+      "line": 0
+    },
+    {
+      "type": "order",
+      "line": 2
+    },
+    {
+      "type": "listen",
+      "word": "direction"
+    }
+  ]
+}
