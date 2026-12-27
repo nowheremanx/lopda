@@ -115,6 +115,8 @@ tools/          check-app.mjs (also prints each app's size, warns over 450 KB), 
                 gen-lunar.py (one-off generator of the lunar table, needs PyEphem); gen-ecdict.mjs (one-off, ECDICT csv ->
                 vendor/ecdict/) with stardict-write.mjs (StarDict + dictzip writer, also used by tests); lao-zhang-sim.mjs
                 (矿工老张's auto-player: solo haul, target headroom and whole-run difficulty, also used by the tests);
+                courier-film.mjs (the film at the end of 单王 as a 1080 x 1920 video with its own sound, frame by frame from the game's code; --trailer is the cut
+                for those who have not played: real play, the name, where to play it, --date="..." for a date; needs Playwright and ffmpeg; decisions.md section 160);
                 make-cardbox-sample.py with cardbox-sample-art.mjs (Card Box's sample deck from the english-travel course; needs pip anki as a tool);
                 make-theater-intercept.mjs (the theater's second sample from tools/theater-intercept/, --check); make-theater-demo.mjs (the theater's sample story, 雨站 / Rain Station, from tools/theater-demo/*.ink, its pictures drawn by registry/apps/rain-station/src/scenes.js through tests/app-vm.mjs as 160 x 90 four-tone PNGs, its sounds and end song as .mml chip files; --check)
 tests/          node:test suite (no deps): tools, strings, PAD shim, gamepad, app save documents, sensors, speech, platform store, backup, lo-game, negative, develop, notetext, zip, repo rules, petplay, lao-zhang;
@@ -129,7 +131,8 @@ gallery/        the app gallery (index.html, ?app=<id> for one app): the best st
                 gallery.js), media in media/builtin/<id>/ and builtin-icons.js from tools/gallery-builtins.mjs, cut from
                 tools/launch-video.mjs's clips
 site/           the top bar every page of the website shares (site.js writes it and keeps the page language, site.css)
-special/        special projects (index.html lists them): floor-market/ is the character page for 地板夜市, drawing with
+special/        special projects (index.html lists them, newest first): courier/ is the film of 单王 (720p copies of courier-film.mjs --trailer in both
+                languages, with posters); floor-market/ is the character page for 地板夜市, drawing with
                 registry/apps/night-market/src/60-people.js and checking text against sdk/fonts/lopix12.json
 index.html      the landing page at the site root (English markup, Chinese table in its script; no third-party requests); the handheld is runtime/
 SPEC.md         app spec lopda/1 (MIT)

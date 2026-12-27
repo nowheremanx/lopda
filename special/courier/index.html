@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>单王 · 十扇门 / Courier: ten doors</title>
+<meta name="description" content="Courier: ten doors. A two-minute film for the people who bring the food.">
+<link rel="icon" href="../../runtime/icons/icon-192.png">
+<link rel="stylesheet" href="../../site/site.css">
+<style>
+/* The film of 单王 / Courier (registry/apps/courier-king): 720p copies of what tools/courier-film.mjs --trailer writes, one for
+   each language, with a poster. Nothing plays or loads until it is asked to. MIT License, see LICENSE. */
+@font-face{font-family:"VT323";font-display:swap;src:url(../../runtime/fonts/vt323-002.woff2) format("woff2")}
+:root{--case:#171815;--case-2:#22241f;--case-line:#33362e;--mid:#7d8a58;--on-case:#eef0e6;--on-case-dim:#9a9f8c;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--case);color:var(--on-case);font:17px/1.55 -apple-system,"SF Pro Text",system-ui,"Segoe UI",Roboto,"PingFang SC",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:760px;margin:0 auto;padding:28px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(safe-area-inset-left,0px))}
+.eyebrow{font:20px/1 "VT323",ui-monospace,Menlo,monospace;letter-spacing:.08em;color:var(--mid);text-transform:uppercase}
+h1{font:700 clamp(30px,6vw,44px)/1.1 -apple-system,system-ui,sans-serif;letter-spacing:-.02em;margin:6px 0 10px}
+.lede{color:var(--on-case-dim);margin:0 0 24px}
+.film{display:flex;gap:28px;align-items:flex-start;margin-top:22px}
+video{flex:none;width:min(340px,100%);aspect-ratio:9/16;background:#1f2a14;border:1px solid var(--case-line);border-radius:14px}
+.words p{margin:0 0 14px;color:var(--on-case-dim)}
+.words p.big{color:var(--on-case);font-size:20px}
+.go{display:inline-block;min-height:44px;padding:9px 22px;border-radius:12px;background:var(--on-case);color:var(--case);font-weight:600;text-decoration:none}
+.back{display:inline-block;margin-top:26px;color:var(--on-case-dim)}
+@media (max-width:640px){.film{flex-direction:column}video{align-self:center}}
+</style>
+</head>
+<body>
+<script src="../../site/site.js" data-root="../../" data-page="special"></script>
+<main class="wrap">
+  <div class="eyebrow">#2</div>
+  <h1 data-t="title"></h1>
+  <div class="film">
+    <video controls playsinline preload="none"></video>
+    <div class="words">
+      <p class="big" data-t="a"></p>
+      <p data-t="b"></p>
+      <p data-t="c"></p>
+      <a class="go" href="../../runtime/?app=courier-king" data-t="go"></a>
+    </div>
+  </div>
+  <a class="back" href="../" data-t="back"></a>
+</main>
+<script>
+(function () {
+  var T = {
+    zh: { title: "单王 · 十扇门", a: "献给送外卖的人。", b: "从 2017 到 2026，一年一扇门。门上是当年的真新闻，门里开门的人和他们的话是编的。",
+      c: "画面和音乐都出自游戏《单王》：在真实的城市街区里抢单，两分钟一个午高峰，一根拇指就能玩。", go: "玩《单王》", back: "← 特别企划" },
+    en: { title: "Courier: ten doors", a: "For the people who bring the food.", b: "One door for each year from 2017 to 2026. The news over each door is real; the people behind it and their words are made up.",
+      c: "Pictures and music come from the game Courier: real city streets, a lunch rush of two minutes, one thumb.", go: "Play Courier", back: "← Special projects" }
+  };
+  var site = window.LopdaSite || { lang: "zh", onLang: function () {} }, film = document.querySelector("video");
+  function draw(l) {
+    var all = document.querySelectorAll("[data-t]");
+    for (var i = 0; i < all.length; i++) all[i].textContent = T[l][all[i].getAttribute("data-t")];
+    film.src = "courier-" + l + ".mp4"; film.poster = "courier-" + l + ".jpg";
+    document.title = T[l].title + " · Lo-PDA"; document.documentElement.lang = l;
+  }
+  site.onLang(draw); draw(site.lang);
+})();
+</script>
+</body>
+</html>

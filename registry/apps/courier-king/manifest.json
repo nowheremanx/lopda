@@ -4,7 +4,7 @@
   "name": "单王",
   "glyph": "单",
   "category": "simulator",
-  "version": "0.16.0-beta",
+  "version": "0.17.0-beta",
   "description": "从 2017 骑到 2026：一根拇指，两分钟午高峰，在国贸、外滩、华强北、春熙路抢单，扣完抽成和房租，攒钱回老家盖房。",
   "i18n": {
     "en": {
@@ -23,6 +23,7 @@
     { "id": "tens", "zh": "这十天已经挣了 N 元，第十天骑完就年底结算", "en": "N earned in these ten days so far", "arg": { "type": "int", "min": 0, "max": 99999 }, "ops": [{ "op": "set", "path": "save.tens", "value": "$arg" }] },
     { "id": "book", "zh": "存折里有 N 元", "en": "N in the bank", "arg": { "type": "int", "min": 0, "max": 999999 }, "ops": [{ "op": "set", "path": "save.book", "value": "$arg" }] },
     { "id": "house", "zh": "老家的房子盖了 N 步", "en": "N steps of the house are built", "arg": { "type": "int", "min": 0, "max": 6 }, "ops": [{ "op": "set", "path": "save.house", "value": "$arg" }] },
+    { "id": "film", "zh": "下次打开先放一遍片尾，进度不变", "en": "The end film plays once next time; nothing else changes", "ops": [{ "op": "set", "path": "save.test.film", "value": 1 }] },
     { "id": "year", "zh": "跳到某一年的头一天", "en": "Jump to the first day of a year", "arg": { "type": "int", "min": 2017, "max": 2026 }, "ops": [{ "op": "set", "path": "save.test.year", "value": "$arg" }] },
     { "id": "map", "zh": "只在这个街区跑，off 是轮着来", "en": "Always this quarter; off: by turns", "arg": { "type": "choice", "choices": ["off", "guomao", "bund", "wudaokou", "shipai", "wujiao", "jiefang", "zhujiang", "xueyuan", "huaqiang", "chunxi", "hubin", "zhonglou", "wuyi"] }, "ops": [{ "op": "set", "path": "save.test.map", "value": "$arg" }] },
     { "id": "weather", "zh": "天天下雨 rain、堵 jam、大促 sale、催命鬼 nags，或指定公交；off 照常", "en": "Every day this weather, mood or bus; off: as usual", "arg": { "type": "choice", "choices": ["off", "rain", "jam", "sale", "nags", "long", "fast", "pair"] }, "ops": [{ "op": "set", "path": "save.test.kind", "value": "$arg" }] },
