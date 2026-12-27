@@ -177,8 +177,8 @@ The owner chose "加我的座位" on 2026-12-23. The engine is unchanged; the ap
     game comes with the app (`src/showcase.js`, names changed, the owner agreed; 看一局 on the menu) and is the fixed
     position of `tools/werewolf-ai.mjs --position N`: seats 1 and 7 asked for that vote, two calls a trial. Unproven
     until a real model runs it.
-  - **A dropped line is said, not played by a bot.** A seat whose line stops answering (offline, timeout, busy, over
-    budget, off, gone) stops the game: the table says which seat (at night "one AI", unless every card is shown) and
+  - **A dropped line is said, not played by a bot.** A seat whose line stops answering (for any reason
+    since 0.10.14, see the end of this file) stops the game: the table says which seat (at night "one AI", unless every card is shown) and
     the player picks 重连 or 这一轮跳过. Sitting out: no speech, an abstained vote, no potion, no check, no shot; a
     werewolf that sits out leaves the kill to the last one, and with none left there is no kill that night. A model that
     answers but breaks the rules twice is not a drop: the rule bot's move, marked, stands for it. Drops and sit-outs are
@@ -816,3 +816,24 @@ card open their night moves and thoughts are in it too. The page lies over the b
 
 Marks are the player's own guesses, `G.marks` {seat: "wolf" | "good" | "odd" | "seer" | "witch" | "hunter" | "idiot" | "villager"}, saved with the game. Nothing in `src/agents.js` or `src/replay.js` reads them: a test plays one
 game with and one without and compares every prompt. decisions.md section 150.
+
+## Every failed line is a drop, and careless stand-ins (0.10.14)
+
+**Drops.** `call()` in `src/agents.js` listed six codes as drops; the rest (`rate`, `server`, `credit`, `key`, `empty`, `http`) had the seat say the rule bot's canned line, unmarked. `isDrop(G, why)` now goes the other way round:
+
+| what `PAD.ai` answered | the game |
+|---|---|
+| `offline` `timeout` `busy` `over` `off` `noline` `rate` `server` `credit` `key` `empty` `http` `big` `bad`, or a code not known yet | a drop: it stops, says who (at night "one AI") and why, reconnect or sit the turn out |
+| `nokey`, `denied`, no `PAD.ai` | a bot game, as the menu says, as long as no AI has answered in it; after that a drop |
+| `badjson`, an answer that breaks the rules | sent back once; twice, the marked rule bot, or silence for a speech |
+| `stopped` | the app's own pause |
+
+`T.why` has words for each; a test reads the codes from `sdk/pad-shim.js`, so a new one there fails until it has a place and words here. At night the kill, the potions and the check give the same words. One thing a drop can still tell:
+at a table of several lines where one of them is broken for good, the seats on it drop by day by name, so a drop at night points at one of those. The line has to be declared, so this stays.
+
+**Stand-ins.** `carelessChat(habit)` in `tools/werewolf-ai.mjs`: `atonce`, `literal` (only the fields of the format shown last), `long`, `runon` (over the limit in one sentence of commas), `wrong` (the first answer to everything is no good), `mixed`.
+`tests/werewolf-models.test.mjs` plays 54 whole games with them (three boards, three levels, both languages, about 4 s) and wants no turn for a rule bot and no speech lost; `atonce` and `literal` may not even be sent back. On 0.10.12
+`literal` fails all six games with look-ups. By hand: `node tools/werewolf-ai.mjs --fake --habit literal --seats 12 --level 1`.
+
+`runon` found one more: `mend()` keeps whole sentences, so a speech of one sentence over 100 letters, twice, was lost. It is now cut at a comma. The prompts did not change, so a game costs what it did (tools/werewolf-cost.mjs, 20 games).
+**Not tried with a real model.**

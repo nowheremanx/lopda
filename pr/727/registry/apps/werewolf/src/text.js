@@ -37,7 +37,7 @@ var WW_TEXT = {
     cash: { cur: "CNY", small: "不到 1 毛钱", dime: "约 {n} 毛钱", whole: "约 {n} 元" }, byPrice: "按{of}官方价{m}", byPeak: "按{of}高峰价{m}", byFree: "自己电脑上的模型，不花钱",
     usedHit: "，{p}% 命中缓存", usedPrice: "，按{of}官方价{m}", usedFree: "，自己电脑上的模型，没花钱",
     paused: "暂停了，点继续接着打。", thinking: "{name} 在想", retry: "{name} 的线路没回应，重试 {n}/{of}",
-    why: { none: "没有 AI", nokey: "没有线路", off: "线路关了", over: "预算用完", busy: "太忙", offline: "连不上", timeout: "超时", invalid: "回答不合规则", badjson: "回答格式不对", noline: "线路不在了" }
+    why: { none: "没有 AI", nokey: "没有线路", off: "线路关了", over: "预算用完", busy: "太忙", offline: "连不上", timeout: "超时", invalid: "回答不合规则", badjson: "回答格式不对", noline: "线路不在了", rate: "对方限流", server: "对方服务器出错", credit: "账户余额不足", key: "密钥不对或没有权限", empty: "没有回话", http: "对方不接受请求", big: "内容太长", bad: "请求有误", denied: "没有允许用 AI" }
   },
   en: {
     title: "Werewolf", sub: "6, 9 or 12 players: join the AI players with a random role, or spectate an all-AI game.",
@@ -75,6 +75,6 @@ var WW_TEXT = {
     cash: { cur: "USD", small: "under $0.01", whole: "about ${n}" }, byPrice: "{m} at{of}prices", byPeak: "{m},{of}peak price", byFree: "free: runs on your own computer",
     usedHit: ", {p}% read from cache", usedPrice: ", {m} at{of}prices", usedFree: ", free on your own computer",
     paused: "Paused. Tap Resume to continue.", thinking: "{name} is thinking", retry: "{name}'s line did not answer, try {n}/{of}",
-    why: { none: "no AI", nokey: "no line", off: "line off", over: "budget spent", busy: "busy", offline: "offline", timeout: "timed out", invalid: "broke a rule", badjson: "bad format", noline: "line gone" }
+    why: { none: "no AI", nokey: "no line", off: "line off", over: "budget spent", busy: "busy", offline: "offline", timeout: "timed out", invalid: "broke a rule", badjson: "bad format", noline: "line gone", rate: "rate limited", server: "the service had an error", credit: "account out of credit", key: "key refused", empty: "empty answer", http: "the service refused the request", big: "too long", bad: "bad request", denied: "AI not allowed" }
   }
 };
