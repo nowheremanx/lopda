@@ -744,14 +744,14 @@ var WORDS={title:T({zh:"单王",en:"COURIER"}),enter:T({zh:"进入游戏",en:"Pl
 };var WHO={fei:{name:T({zh:"小飞",en:"FEI"}),art:"2",enter:T({zh:"这片归我",en:"My turf."}),steal:[T({zh:"手慢无",en:"Too slow"}),T({zh:"谢了",en:"Thanks"}),T({zh:"先走一步",en:"Mine!"})]},zhou:{name:T({zh:"老周",en:"ZHOU"}),art:"3",enter:T({zh:"慢慢来，稳",en:"Slow is steady"}),steal:[T({zh:"顺路，顺路",en:"On my way"})]},xue:{name:T({zh:"学霸",en:"XUE"}),art:"4",enter:T({zh:"我都算过了",en:"I did the math"}),steal:[T({zh:"果然在这",en:"As computed"})],camp:T({zh:"下一单在这",en:"Next one: here"})}
 };var MOODS=["rain","jam","sale","nags","long","fast","pair"];var first=true;function fresh(){var run=CK.run({day:SAVE.day,heat:SAVE.heat,gear:SAVE.gear,test:SAVE.test,seed:(Date.now()^(Math.random()*1e9))>>>0});run.begin();S={run:run,phase:titleMenu||first?"title":"ready",t:0,pops:[],puffs:[],toast:null,say:null,show:[run.me].concat(run.rivals).map(face),bump:[0,0],day:SAVE.day,street:STREETS[run.G.map.name],signs:plates(run.G.map),lead:false,chainT:0,hint:0,endT:0,slide:{x:0,held:false,auto:false,hop:0,step:0},pick:0};}
 function inRoom(text){fresh();S.phase="room";S.sel=keyed?6:-1;S.toast={text:text||(canPay()?WORDS.ready:WORDS.welcome),t:3};if(text&&canPay())S.later=[WORDS.ready];}
-function enter(){titleDown();first=false;touch=null;fresh();if(SAVE.day>1||SAVE.cash||SAVE.goal)goHome();}
+function enter(){titleDown();first=false;touch=null;fresh();if(SAVE.day>1||SAVE.cash||asked)goHome();}
 function goHome(text){inRoom(text);turn(0);}
 function turn(step){var L=SAVE.last;S.wishT=0;S.lines=0;S.step=step;S.press=-1;if(L&&step<=L.built.length){S.phase=step?"build":"year";return;}
 if(L){SAVE.last=null;keep();}
 if(CK.year(SAVE.day)>SAVE.year)S.phase="news";else indoors();}
-function indoors(){if(!next()&&!SAVE.film)film(true);else S.phase="room";}
+var asked=false;function indoors(){if(asked){asked=false;film(false);}else if(!next()&&!SAVE.film)film(true);else S.phase="room";}
 function film(fin){S.phase="film";S.fresh=false;S.press=-1;touch=null;FILM.begin(0,fin);}
-function seen(){if(!SAVE.film){SAVE.film=1;keep();}}
+function seen(){if(!SAVE.film&&!next()){SAVE.film=1;keep();}}
 function screening(){var f=S.film,p=game.pointer,last=!FILM.shots[f.i].bars,was=f.stop;FILM.tick();if(S.film!==f)return;if(last)seen();if(last){if(f.t<1)return;if(p.pressed)S.press=9;if(game.pressed("b")){game.sfx("tap");S.phase="room";}else if(game.pressed("a")||game.pressed("start")||(p.released&&S.press===9)){S.press=-1;again();}
 return;}
 if(!was){if(p.pressed||game.pressed("a")||game.pressed("b")||game.pressed("start")){S.press=-1;FILM.pause();}return;}
@@ -943,9 +943,10 @@ function n(v,top){return LoGame.clamp(Math.floor(v)||0,0,top);}
 SAVE.sum.from=SAVE.day=Math.max(1,n(d.day,99999));if(d.v>3&&d.sum)["from","orders","km","earned","cut","crashes","doctor"].forEach(function(k){SAVE.sum[k]=LoGame.clamp(+d.sum[k]||0,k==="from"?1:0,1e9);});if(d.v<3){var best=(Array.isArray(d.best)?d.best:[]).map(function(v,i){return d.v>1?n(v,999):i?0:n(v,99)*5;});SAVE.day=d.v===1?(d.day>1?2:1):LoGame.clamp(Math.floor(d.day)||1,1,4)+(d.king?1:0);best.forEach(function(v){SAVE.cash+=v;SAVE.best=Math.max(SAVE.best,v);});}else{SAVE.day=Math.max(1,n(d.day,99999));SAVE.cash=n(d.cash,9999999);SAVE.wins=n(d.wins,99999);SAVE.best=n(d.best,99999);SAVE.goal=n(d.goal,d.v>3?CK.GOALS.length:19);SAVE.year=typeof d.year==="number"?LoGame.clamp(Math.floor(d.year),-1,CK.YEARS.length-1):-1;SAVE.heat=LoGame.clamp(Math.floor(d.heat)||0,CK.HEAT[0],CK.HEAT[1]);THINGS.forEach(function(w){SAVE.gear[w]=n(d.gear&&d.gear[w],CK.SHOP[w].price.length);});if(d.v>3){SAVE.book=n(d.book,9999999);SAVE.house=n(d.house,CK.HOUSE.length);SAVE.tens=LoGame.clamp(Math.floor(d.tens)||0,-99999,99999);SAVE.own=!!d.own;var L=d.last;if(L&&Array.isArray(L.built)&&L.built.every(function(k){return CK.HOUSE[k];})&&(L.open||L.food&&L.rent))SAVE.last=L;}else{SAVE.own=SAVE.gear.motor>=4;SAVE.tens=250*((SAVE.day-1)%CK.YEAR);if(SAVE.goal>CK.LOVE){SAVE.house=Math.min(CK.HOUSE.length,SAVE.goal-CK.LOVE);SAVE.goal=SAVE.goal>18?CK.GOALS.length:CK.LOVE;}
 var spent=CK.HOUSE.slice(0,SAVE.house).reduce(function(a,h){return a+h.price;},0),moved=SAVE.cash>6000?SAVE.cash-3000:0,past=Math.max(0,36000*CK.turn(SAVE.day)-spent);if(moved||past){SAVE.cash-=moved;SAVE.last=opened(moved,past);}
 keep();}
-if(inLove())SAVE.gear.mood=1;SAVE.film=d.film?1:0;var q=d.test||{},map=String(q.map).toUpperCase();SAVE.test={map:CK.TOWNS.some(function(t){return t[0]===map;})?map:"",kind:MOODS.indexOf(q.kind)>=0?q.kind:"",secs:q.secs>=5&&q.secs<CK.TUNE.time?Math.floor(q.secs):0};if(q.year>=CK.FIRST&&q.year<CK.FIRST+CK.YEARS.length){SAVE.day=(Math.floor(q.year)-CK.FIRST)*CK.YEAR+1;SAVE.year=Math.floor(q.year)-CK.FIRST-1;SAVE.tens=SAVE.book=SAVE.house=0;opened(0,36000*(SAVE.year+1));SAVE.last=null;keep();}
+if(inLove())SAVE.gear.mood=1;SAVE.film=d.film?1:0;var q=d.test||{},map=String(q.map).toUpperCase();SAVE.test={map:CK.TOWNS.some(function(t){return t[0]===map;})?map:"",kind:MOODS.indexOf(q.kind)>=0?q.kind:"",secs:q.secs>=5&&q.secs<CK.TUNE.time?Math.floor(q.secs):0};if(q.film){asked=true;keep();}
+if(q.year>=CK.FIRST&&q.year<CK.FIRST+CK.YEARS.length){SAVE.day=(Math.floor(q.year)-CK.FIRST)*CK.YEAR+1;SAVE.year=Math.floor(q.year)-CK.FIRST-1;SAVE.tens=SAVE.book=SAVE.house=0;opened(0,36000*(SAVE.year+1));SAVE.last=null;keep();}
 }
-if(titleMenu)titleMenu.set({note:titleNote()});if(S.phase==="ready"&&(SAVE.day>1||SAVE.cash||SAVE.goal))goHome();else if(S.phase==="ready"&&SAVE.test)fresh();}).catch(function(){});
+if(titleMenu)titleMenu.set({note:titleNote()});if(S.phase==="ready"&&(SAVE.day>1||SAVE.cash||asked))goHome();else if(S.phase==="ready"&&SAVE.test)fresh();}).catch(function(){});
 </script>
 </body>
 </html>

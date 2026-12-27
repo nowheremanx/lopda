@@ -64,7 +64,7 @@ function fresh() {
 /* every evening ends in the rented room: the money is counted, and tomorrow's bike is what you make it */
 function inRoom(text) { fresh(); S.phase = "room"; S.sel = keyed ? 6 : -1; S.toast = { text: text || (canPay() ? WORDS.ready : WORDS.welcome), t: 3 }; if (text && canPay()) S.later = [WORDS.ready]; }
 /* from the cover: a first visit goes straight to the street, everyone else home */
-function enter() { titleDown(); first = false; touch = null; fresh(); if (SAVE.day > 1 || SAVE.cash || SAVE.goal) goHome(); }
+function enter() { titleDown(); first = false; touch = null; fresh(); if (SAVE.day > 1 || SAVE.cash || asked) goHome(); }
 /* a new year is read once, on the way in */
 function goHome(text) { inRoom(text); turn(0); }
 /* what is read on the way in: the year's end line by line, every step of the house it paid for, and the new year. `step`: 0 the
@@ -76,10 +76,11 @@ function turn(step) {
   if (CK.year(SAVE.day) > SAVE.year) S.phase = "news"; else indoors();
 }
 /* through with reading: the room. Whoever finished the story before there was a film sees it now, once */
-function indoors() { if (!next() && !SAVE.film) film(true); else S.phase = "room"; }
+var asked = false;            /* a cheat wants the film, whatever is paid so far: once, and it counts for nothing */
+function indoors() { if (asked) { asked = false; film(false); } else if (!next() && !SAVE.film) film(true); else S.phase = "room"; }
 /* `fin`: the story has just ended; otherwise you asked to see it again */
 function film(fin) { S.phase = "film"; S.fresh = false; S.press = -1; touch = null; FILM.begin(0, fin); }
-function seen() { if (!SAVE.film) { SAVE.film = 1; keep(); } }
+function seen() { if (!SAVE.film && !next()) { SAVE.film = 1; keep(); } }
 function screening() {
   var f = S.film, p = game.pointer, last = !FILM.shots[f.i].bars, was = f.stop;
   FILM.tick(); if (S.film !== f) return; if (last) seen();
@@ -819,8 +820,9 @@ Promise.resolve(game.load("save")).then(function (d) {
     /* what a cheat set: it holds until it is set back to off */
     var q = d.test || {}, map = String(q.map).toUpperCase();
     SAVE.test = { map: CK.TOWNS.some(function (t) { return t[0] === map; }) ? map : "", kind: MOODS.indexOf(q.kind) >= 0 ? q.kind : "", secs: q.secs >= 5 && q.secs < CK.TUNE.time ? Math.floor(q.secs) : 0 };
+    if (q.film) { asked = true; keep(); }
     if (q.year >= CK.FIRST && q.year < CK.FIRST + CK.YEARS.length) { SAVE.day = (Math.floor(q.year) - CK.FIRST) * CK.YEAR + 1; SAVE.year = Math.floor(q.year) - CK.FIRST - 1; SAVE.tens = SAVE.book = SAVE.house = 0; opened(0, 36000 * (SAVE.year + 1)); SAVE.last = null; keep(); }
   }
   if (titleMenu) titleMenu.set({ note: titleNote() });
-  if (S.phase === "ready" && (SAVE.day > 1 || SAVE.cash || SAVE.goal)) goHome(); else if (S.phase === "ready" && SAVE.test) fresh();
+  if (S.phase === "ready" && (SAVE.day > 1 || SAVE.cash || asked)) goHome(); else if (S.phase === "ready" && SAVE.test) fresh();
 }).catch(function () { /* an unreadable save: day one, and it is written over at the next result */ });

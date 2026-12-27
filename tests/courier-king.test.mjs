@@ -404,8 +404,9 @@ test("saves: the days and records of the first two shapes become a day and savin
     const res = cheats.apply({ save: JSON.parse(JSON.stringify(first.heard.saves[0])) }, c, c.arg ? arg : undefined); assert.equal(res.ok, true, JSON.stringify(res));
     const back = start(331, 473, "zh", res.kv.save); await settle(); const now = back.app.ctx.get("SAVE");
     if (c.id === "year") { assert.equal(now.day, 41); assert.equal(back.S().phase, "news"); assert.equal(back.S().run.day.year, 4); assert.equal(now.test.year, undefined); }
+    else if (c.id === "film") { assert.equal(now.goal, 0); assert.equal(back.heard.saves.at(-1).test.film, undefined); back.run(0.5); if (back.S().phase === "news") back.key("a"); assert.equal(back.S().phase, "film"); back.key("b"); back.key("down"); back.key("a"); assert.equal(back.S().phase, "end"); assert.equal(now.film, 0, "it does not count as seen"); }
     else if (c.id === "map") assert.equal(back.S().run.G.map.name, "bund"); else if (c.id === "weather") assert.equal(back.S().run.day.kind, "rain"); else if (c.id === "secs") assert.equal(back.S().run.left, 20);
-    else assert.equal(now[{ day: "day", cash: "cash", wish: "goal", tens: "tens", book: "book", house: "house", film: "goal" }[c.id]], c.arg ? arg : 13);
+    else assert.equal(now[{ day: "day", cash: "cash", wish: "goal", tens: "tens", book: "book", house: "house" }[c.id]], arg);
     if (c.arg && c.arg.type === "choice") for (const v of c.arg.choices) { const at = start(331, 473, "zh", { ...first.heard.saves[0], test: { [c.id === "map" ? "map" : "kind"]: v } }); await settle(); const d = at.S().run; assert.equal(c.id === "map" ? d.G.map.name : d.day.kind || "off", v === "off" && c.id === "map" ? "guomao" : v); }
   }
 });
