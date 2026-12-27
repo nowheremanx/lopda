@@ -168,6 +168,14 @@ test("installed from the store: Settings lists it, new words ask again, its swit
   await (await setting()).click();
   await pick("l2");
   assert.match(await (await setting()).innerText(), /OpenRouter/);
+  const chosen = await use();
+  assert.ok(chosen && chosen.line === "l2" && !chosen.off, "the line is picked and not off");
+  /* allow() only queues LP.put for the ai and budget docs (data/users/local/ai and ai-apps); reload must wait for IndexedDB */
+  await p.waitForFunction(async () => {
+    const [a, b] = await Promise.all([LP.S.db.doc("data/users/local/ai").get(), LP.S.db.doc("data/users/local/ai-apps").get()]);
+    const u = ((a.data() || {}).use || {})["app:ai-diary"] || {}, apps = (b.data() || {}).apps || {};
+    return u.line === "l2" && !u.off && !(apps["ai-diary"] && apps["ai-diary"].off);
+  });
   /* the author says something else now: same code, so nothing to update, and still a new question */
   store.entry = { ...ENTRY, aiSends: { ...ENTRY.aiSends, zh: { ...ENTRY.aiSends.zh, out: "你写的这一句，还有昨天那句。" } } };
   await p.reload(); await p.waitForFunction(() => window.LP && LP.ai && LP.ai._test.state().loaded && LP.S.apps.some((a) => a.aiSends && /昨天/.test(a.aiSends.zh.out)));
