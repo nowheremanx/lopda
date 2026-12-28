@@ -12,11 +12,10 @@ h1{font-size:18px;margin:0 12px 4px} p{margin:8px 12px}
 button,select,input{font:inherit;min-height:44px;border:2px solid #1f2a14;border-radius:0;background:#a3ad7e;color:#1f2a14;padding:0 12px;box-sizing:border-box;touch-action:manipulation}
 input{width:210px} input::placeholder{color:#4a5a32}
 #say{text-align:center;min-height:1.6em}
-#game{display:block;margin:0 auto;width:331px;height:473px;border:2px solid #1f2a14;background:#1f2a14}
+#game{display:block;margin:0 auto;width:100%;max-width:390px;height:557px;box-sizing:border-box;border:2px solid #1f2a14;background:#1f2a14}
 #steps{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:16px 8px 0}
 figure{margin:0;width:160px;text-align:center;font-size:13px;line-height:1.4} canvas{display:block;width:160px;height:180px;border:2px solid #1f2a14;box-sizing:border-box;image-rendering:pixelated}
 a{color:inherit}
-@media (min-width:700px){#game{width:420px;height:600px}}
 </style>
 </head>
 <body>
@@ -45,11 +44,11 @@ a{color:inherit}
 <script src="../../registry/apps/courier-king/src/08-names.js"></script>
 <script src="../../registry/apps/courier-king/src/10-rules.js"></script>
 <!-- v: raise it with every change, or a phone may pair a new page with old scripts for ten minutes -->
-<script src="roads.js?v=2"></script>
-<script src="generate.js?v=2"></script>
-<script src="judge.js?v=2"></script>
-<script src="play.js?v=2"></script>
-<script src="fake-cities.js?v=2"></script>
+<script src="roads.js?v=3"></script>
+<script src="generate.js?v=3"></script>
+<script src="judge.js?v=3"></script>
+<script src="play.js?v=3"></script>
+<script src="fake-cities.js?v=3"></script>
 <script>
 (function () {
 "use strict";
