@@ -149,7 +149,7 @@ fn poi_class(key: &[u8], value: &[u8]) -> Option<usize> {
         | (b"historic", b"castle" | b"fort" | b"monument")
         | (b"leisure", b"stadium")
         | (b"man_made", b"tower" | b"lighthouse")
-        | (b"shop", b"mall" | b"department_store") => Some(SIGHT),
+        | (b"shop", b"mall") => Some(SIGHT),
         (b"amenity", b"theatre" | b"arts_centre" | b"university" | b"hospital" | b"library" | b"townhall") => Some(PUBLIC),
         _ => None,
     }

@@ -51,11 +51,11 @@ a{color:inherit}
 <p>拖动时每一帧都整屏重画，没有缓存，这样才看得出差别。</p>
 </main>
 <!-- v: raise it with every change, or a phone may pair a new page with an old core for ten minutes -->
-<script src="core.js?v=2"></script>
-<script src="wasm.js?v=2"></script>
-<script src="style.js?v=2"></script>
-<script src="font.js?v=2"></script>
-<script src="demo-tile.js?v=2"></script>
+<script src="core.js?v=3"></script>
+<script src="wasm.js?v=3"></script>
+<script src="style.js?v=3"></script>
+<script src="font.js?v=3"></script>
+<script src="demo-tile.js?v=3"></script>
 <script>
 (function () {
 "use strict";
@@ -295,7 +295,7 @@ function got(r) { if (!r.ok) throw new Error("HTTP " + r.status); return r; }
 $("core1").disabled = true;
 var font = fetch("../../sdk/fonts/lopix12.json").then(got).then(function (r) { return r.json(); }).then(packFont)
   .catch(function () { return null; });                    // no letters, still a map
-var rust = fetch("core.wasm?v=2").then(got).then(function (r) { return r.arrayBuffer(); }).then(makeRustCore);
+var rust = fetch("core.wasm?v=3").then(got).then(function (r) { return r.arrayBuffer(); }).then(makeRustCore);
 rust.catch(function (err) { core = 0; trouble = "Rust 核心没装上：" + err.message; }).then(function () { return font; }).then(function (letters) {
   if (letters) cores[0].setFont(letters);
   return rust.then(function (k) { if (letters) k.setFont(letters); cores[1] = k; $("core1").disabled = false; }, function () {});
