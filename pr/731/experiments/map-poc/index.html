@@ -39,6 +39,7 @@ a{color:inherit}
 <div class="row">
   <div class="pair" role="group" aria-label="核心"><button id="core0">JS</button><button id="core1">Rust</button></div>
   <div class="pair" role="group" aria-label="画法"><button id="table0">笨办法</button><button id="table1">边表</button></div>
+  <button id="names" aria-pressed="true">文字</button>
 </div>
 <p id="time"></p>
 <div class="row">
@@ -49,10 +50,12 @@ a{color:inherit}
 <p>笨办法：每画一行，把所有边都问一遍。边表：先按起始行归好类，每行只看用得上的边。</p>
 <p>拖动时每一帧都整屏重画，没有缓存，这样才看得出差别。</p>
 </main>
-<script src="core.js"></script>
-<script src="wasm.js"></script>
-<script src="style.js"></script>
-<script src="demo-tile.js"></script>
+<!-- v: raise it with every change, or a phone may pair a new page with an old core for ten minutes -->
+<script src="core.js?v=2"></script>
+<script src="wasm.js?v=2"></script>
+<script src="style.js?v=2"></script>
+<script src="font.js?v=2"></script>
+<script src="demo-tile.js?v=2"></script>
 <script>
 (function () {
 "use strict";
@@ -66,7 +69,7 @@ var PLACES = [
   { id: "demo", name: "假城市（不联网）", x: 0.5 + 0.5 / 16384, y: 0.5 + 0.5 / 16384, zoom: 14.6 }
 ];
 var view = { x: 0.5, y: 0.5, zoom: 14 }, demo = false;    // x, y: the middle of the screen, 0-1 across the world map
-var cores = [makeJsCore(), null], core = 1, table = 1, busy = false;
+var cores = [makeJsCore(), null], core = 1, table = 1, names = true, busy = false, started = false;
 
 /* ---------- tiles: only what is on the screen is fetched; the browser's own cache keeps it as long as the server says ---------- */
 var tiles = {}, clock = 0, fetchTimer = 0, trouble = "";
@@ -85,7 +88,7 @@ function visible() {
       list.push({ z: z, x: x, y: y, key: keyOf(z, x, y), left: x * size - c.x, top: y * size - c.y, size: size });
   return list;
 }
-function wantTiles() { if (!fetchTimer) fetchTimer = setTimeout(function () { fetchTimer = 0; visible().forEach(load); forget(); }, 120); }
+function wantTiles() { if (started && !fetchTimer) fetchTimer = setTimeout(function () { fetchTimer = 0; visible().forEach(load); forget(); }, 120); }
 function load(t) {
   var key = t.key, old = tiles[key];
   if (old && (!old.failed || Date.now() - old.failed < 8000)) return;
@@ -126,18 +129,18 @@ var little = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
 var TONES = [[31, 42, 20], [74, 90, 50], [125, 138, 88], [163, 173, 126]].map(function (c) {
   return (little ? 255 << 24 | c[2] << 16 | c[1] << 8 | c[0] : c[0] << 24 | c[1] << 16 | c[2] << 8 | 255) >>> 0;
 });
-/* What to paint for this view, the same list for either core: [tile, left, top, size, x0, y0, x1, y1]. */
+/* What to paint for this view, the same list for either core: [tile, left, top, size, x0, y0, x1, y1, not a stand-in]. */
 function plan() {
   function px(v, max) { return Math.max(0, Math.min(max, Math.ceil(v - 0.5))); }
   var jobs = [];
   visible().forEach(function (t) {
-    var z = t.z, x = t.x, y = t.y, left = t.left, top = t.top, size = t.size, e = ready(t.key);
+    var z = t.z, x = t.x, y = t.y, left = t.left, top = t.top, size = t.size, e = ready(t.key), own = !!e;
     while (!e && z > 0 && !demo) {                         // not here yet: a piece of a coarser tile stands in
       if (x & 1) left -= size;
       if (y & 1) top -= size;
       z--; x >>= 1; y >>= 1; size *= 2; e = ready(keyOf(z, x, y));
     }
-    if (e) jobs.push([e, left, top, size, px(t.left, W), px(t.top, H), px(t.left + t.size, W), px(t.top + t.size, H)]);
+    if (e) jobs.push([e, left, top, size, px(t.left, W), px(t.top, H), px(t.left + t.size, W), px(t.top + t.size, H), own]);
   });
   return jobs;
 }
@@ -149,6 +152,12 @@ function draw(c, useTable, jobs, steps) {
     var j = jobs[i];
     k.drawTile(inCore(j[0], c), j[1], j[2], j[3], j[4], j[5], j[6], j[7], useTable);
   }
+  if (names) write(c, jobs);
+}
+function write(c, jobs) {                                  // the names go on last, over all tiles, so that none is cut at an edge
+  cores[c].setLabels(mapLabels(view.zoom));
+  jobs.forEach(function (j) { if (j[8]) cores[c].nameTile(inCore(j[0], c), j[1], j[2], j[3]); });
+  cores[c].drawNames();
 }
 function paste(c) {
   var from = cores[c].pixels();
@@ -159,7 +168,7 @@ var asked = false, recent = [];
 function redraw() { if (!asked) { asked = true; requestAnimationFrame(frame); } }
 function frame() {
   asked = false;
-  if (!cores[core] || busy) return;
+  if (!started || !cores[core] || busy) return;
   var jobs = plan(), steps = mapSteps(view.zoom);
   jobs.forEach(function (j) { inCore(j[0], core); });      // decoding is timed on its own
   var t0 = performance.now();
@@ -194,6 +203,7 @@ function bench() {
   var tests = [], ROUNDS = 7, round = 0;
   [0, 1].forEach(function (c) {
     tests.push({ c: c, name: "decode", ms: [], run: function () { cores[c].freeTile(cores[c].addTile(big.bytes)); } });
+    tests.push({ c: c, name: "names", ms: [], run: function () { write(c, jobs); } });
     tests.push({ c: c, name: "paste", ms: [], run: function () { paste(c); } });
     [0, 1].forEach(function (t) { tests.push({ c: c, name: t, ms: [], run: function () { draw(c, !!t, jobs, steps); } }); });
   });
@@ -214,9 +224,10 @@ function bench() {
 }
 function report(tests, big, different, count) {
   function of(c, name) { return median(tests.filter(function (t) { return t.c === c && t.name === name; })[0].ms); }
-  var info = cores[0].count(inCore(big, 0)), rows = [["画一屏，笨办法", 0], ["画一屏，边表", 1], ["解码最大的一块", "decode"], ["贴屏", "paste"]];
+  var info = cores[0].count(inCore(big, 0)), rows = [["画一屏，笨办法", 0], ["画一屏，边表", 1], ["其中写字", "names"], ["解码最大的一块", "decode"], ["贴屏", "paste"]];
   var html = "<table><tr><th>毫秒</th><th>JS</th><th>Rust</th><th>JS 耗时是 Rust 的</th></tr>";
   rows.forEach(function (r) {
+    if (r[1] === "names" && !names) return;
     var a = of(0, r[1]), b = of(1, r[1]);
     html += "<tr><td>" + r[0] + "</td><td>" + a.toFixed(2) + "</td><td>" + b.toFixed(2) + "</td><td>" + (a / b).toFixed(1) + " 倍</td></tr>";
   });
@@ -258,6 +269,7 @@ function press() {
   [0, 1].forEach(function (i) {
     $("core" + i).setAttribute("aria-pressed", core === i); $("table" + i).setAttribute("aria-pressed", table === i);
   });
+  $("names").setAttribute("aria-pressed", names);
   recent = []; redraw();
 }
 [0, 1].forEach(function (i) {
@@ -266,23 +278,29 @@ function press() {
 });
 function go(p) {
   var s = Math.sin((p.lat || 0) * Math.PI / 180);
-  demo = p.id === "demo"; trouble = "";
+  demo = p.id === "demo";
   view.x = p.x || p.lon / 360 + 0.5; view.y = p.y || 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); view.zoom = p.zoom;
   $("credit").hidden = demo; $("result").textContent = ""; recent = [];
   redraw(); wantTiles();
 }
 PLACES.forEach(function (p) { var o = document.createElement("option"); o.value = p.id; o.textContent = p.name; $("place").appendChild(o); });
 function chosen() { return PLACES.filter(function (p) { return p.id === $("place").value; })[0]; }
-$("place").onchange = function () { go(chosen()); };
+$("place").onchange = function () { trouble = ""; go(chosen()); };
+$("names").onclick = function () { names = !names; press(); };
 var asks = /[?&]place=(\w+)/.exec(location.search);
 if (asks && PLACES.some(function (p) { return p.id === asks[1]; })) $("place").value = asks[1];
 
-press();
+/* The letters first: a tile is decoded together with its names, so a core needs its font before its first tile. */
+function got(r) { if (!r.ok) throw new Error("HTTP " + r.status); return r; }
 $("core1").disabled = true;
-fetch("core.wasm").then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); }).then(makeRustCore)
-  .then(function (k) { cores[1] = k; $("core1").disabled = false; press(); },
-    function (err) { core = 0; trouble = "Rust 核心没装上：" + err.message; press(); });
-go(chosen());
+var font = fetch("../../sdk/fonts/lopix12.json").then(got).then(function (r) { return r.json(); }).then(packFont)
+  .catch(function () { return null; });                    // no letters, still a map
+var rust = fetch("core.wasm?v=2").then(got).then(function (r) { return r.arrayBuffer(); }).then(makeRustCore);
+rust.catch(function (err) { core = 0; trouble = "Rust 核心没装上：" + err.message; }).then(function () { return font; }).then(function (letters) {
+  if (letters) cores[0].setFont(letters);
+  return rust.then(function (k) { if (letters) k.setFont(letters); cores[1] = k; $("core1").disabled = false; }, function () {});
+}).then(function () { started = true; press(); go(chosen()); });
+press();
 })();
 </script>
 </body>

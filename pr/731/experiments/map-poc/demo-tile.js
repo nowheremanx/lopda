@@ -10,7 +10,7 @@ function makeDemoTile() {
   function varint(out, n) { while (n > 127) { out.push(n % 128 + 128); n = Math.floor(n / 128); } out.push(n); }
   function append(out, bytes) { for (var i = 0; i < bytes.length; i++) out.push(bytes[i]); }
   function field(out, number, bytes) { varint(out, number * 8 + 2); varint(out, bytes.length); append(out, bytes); }
-  function str(s) { return s.split("").map(function (c) { return c.charCodeAt(0); }); }
+  function str(s) { return Array.from(new TextEncoder().encode(s)); }
   function geometry(parts, closed) {
     var out = [], x = 0, y = 0;
     function to(p) { var dx = p[0] - x, dy = p[1] - y; varint(out, dx < 0 ? -dx * 2 - 1 : dx * 2); varint(out, dy < 0 ? -dy * 2 - 1 : dy * 2); x = p[0]; y = p[1]; }
@@ -22,20 +22,24 @@ function makeDemoTile() {
     return out;
   }
   var tile = [];
-  function layer(name, type, features) {           // features: [[kind, parts, in a tunnel?], ...]
-    var body = [], names = [];
+  /* features: [{ kind, parts, tunnel, name }, ...]; `key` is what the layer calls its kind */
+  function layer(name, type, features, key) {
+    var body = [], strings = [];
+    function index(s) { var i = strings.indexOf(s); return i < 0 ? strings.push(s) - 1 : i; }
     field(body, 1, str(name));
-    features.forEach(function (f) { if (names.indexOf(f[0]) < 0) names.push(f[0]); });
-    features.forEach(function (f) {
-      var one = [];
-      field(one, 2, [0, names.indexOf(f[0])].concat(f[2] ? [1, names.length] : []));
+    var written = features.map(function (f) {
+      var one = [], tags = [];
+      varint(tags, 0); varint(tags, index(f.kind));
+      if (f.tunnel) { varint(tags, 1); varint(tags, index(true)); }
+      if (f.name) { varint(tags, 2); varint(tags, index(f.name)); }
+      field(one, 2, tags);
       one.push(3 * 8, type);
-      field(one, 4, geometry(f[1], type === 3));
-      field(body, 2, one);
+      field(one, 4, geometry(f.parts, type === 3));
+      return one;
     });
-    field(body, 3, str("kind")); field(body, 3, str("tunnel"));
-    names.forEach(function (k) { var v = []; field(v, 1, str(k)); field(body, 4, v); });
-    field(body, 4, [7 * 8, 1]);                    // the value `true`, after all the names
+    written.forEach(function (one) { field(body, 2, one); });
+    [key || "kind", "tunnel", "name"].forEach(function (k) { field(body, 3, str(k)); });
+    strings.forEach(function (s) { var v = []; if (s === true) v.push(7 * 8, 1); else field(v, 1, str(s)); field(body, 4, v); });
     varint(body, 5 * 8); varint(body, 4096);
     varint(body, 15 * 8); varint(body, 2);
     field(tile, 3, body);
@@ -49,8 +53,8 @@ function makeDemoTile() {
 
   var bank = [], v, u, i;
   for (v = -3000; v <= 6000; v += 120) bank.push(at(river(v), v));
-  layer("water_polygons", 3, [["river", [bank.concat([at(-4000, 6000), at(-4000, -3000)])]]]);
-  layer("land", 3, [["park", [[at(1040, 1020), at(2080, 1020), at(2080, 2380), at(1040, 2380)]]]]);
+  layer("water_polygons", 3, [{ kind: "river", parts: [bank.concat([at(-4000, 6000), at(-4000, -3000)])] }]);
+  layer("land", 3, [{ kind: "park", parts: [[at(1040, 1020), at(2080, 1020), at(2080, 2380), at(1040, 2380)]] }]);
 
   var houses = [];
   for (u = -520; u < 6000; u += AVENUE) for (v = -3000; v < 6000; v += STREET) {
@@ -70,31 +74,41 @@ function makeDemoTile() {
       }
     }
   }
-  layer("buildings", 3, [["", houses]]);
+  layer("buildings", 3, [{ kind: "", parts: houses }]);
 
   var streets = [];
-  function line(kind, a, b, n) {
+  function line(kind, a, b, n, name) {
     var parts = [], run = [];
     for (i = 0; i <= n; i++) {
       var p = at(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n);
       if (inside(p)) run.push(p); else { if (run.length > 1) parts.push(run); run = []; }
     }
     if (run.length > 1) parts.push(run);
-    if (parts.length) streets.push([kind, parts]);
+    if (parts.length) streets.push({ kind: kind, parts: parts, name: name });
   }
+  var row = 0, avenue = 0, AVENUES = ["钟楼路", "Harbor Avenue", "图书馆大街", "Mill Road", "东环路", "Garden Avenue", "学院路", "Station Road", "灯塔路"];
   for (v = -3060; v < 6000; v += STREET) {
-    if (v > 1020 && v < 2300) { line("residential", [-480, v], [1040, v], 24); line("residential", [2080, v], [6000, v], 48); }
-    else line((v + 3060) % (STREET * 8) ? "residential" : "secondary", [-480, v], [6000, v], 80);
+    var called = ++row % 2 ? "第" + row + "街" : "East " + row + " Street";
+    if (v > 1020 && v < 2300) { line("residential", [-480, v], [1040, v], 24, called); line("residential", [2080, v], [6000, v], 48, called); }
+    else line((v + 3060) % (STREET * 8) ? "residential" : "secondary", [-480, v], [6000, v], 80, called);
   }
   for (u = -520 + AVENUE; u < 6000; u += AVENUE) {
-    if (u > 1040 && u < 2080) { line("primary", [u, -3000], [u, 1020], 40); line("primary", [u, 2380], [u, 6000], 40); }
-    else line(u % (AVENUE * 2) ? "primary" : "tertiary", [u, -3000], [u, 6000], 90);
+    called = AVENUES[avenue++ % AVENUES.length];
+    if (u > 1040 && u < 2080) { line("primary", [u, -3000], [u, 1020], 40, called); line("primary", [u, 2380], [u, 6000], 40, called); }
+    else line(u % (AVENUE * 2) ? "primary" : "tertiary", [u, -3000], [u, 6000], 90, called);
   }
-  line("primary", [3200, -3000], [300, 6000], 120);
-  line("motorway", [-440, -3000], [-440, 6000], 90);
+  line("primary", [3200, -3000], [300, 6000], 120, "斜街");
+  line("motorway", [-440, -3000], [-440, 6000], 90, "滨河快速路");
+  var named = streets.slice();
   for (i = 0; i < 9; i++) line("footway", [1040 + random() * 1040, 1020], [1040 + random() * 1040, 2380], 12);
-  streets.push(["trunk", [[at(-1700, 1870), at(-480, 1870)]], true]);
+  streets.push({ kind: "trunk", parts: [[at(-1700, 1870), at(-480, 1870)]], tunnel: true });
   layer("streets", 2, streets);
+  layer("street_labels", 2, named);
+  function spot(kind, name, u, v) { return { kind: kind, name: name, parts: [[at(u, v)]] }; }
+  layer("public_transport", 1, [spot("station", "钟楼站", 0, 1700), spot("station", "Harbor Avenue", 520, 850), spot("station", "公园东门", 2080, 1700), spot("bus_stop", "不该出现", 900, 900)]);
+  layer("pois", 1, [spot("museum", "造船厂旧址博物馆", 300, 400), spot("attraction", "Old Clock Tower", 1560, 1700), spot("museum", "Museum of Unsent Letters", 2400, 500),
+    spot("museum", "\u0e01\u0e02 not in the font", 2500, 1500)], "tourism");
+  layer("place_labels", 1, [spot("suburb", "河滨区", 900, 3000), spot("neighbourhood", "Old Town", 3000, 200)]);
   return new Uint8Array(tile);
 }
 if (typeof module === "object") module.exports = makeDemoTile;
