@@ -50,7 +50,7 @@ function makeJsCore() {
       case "historic": return value === "castle" || value === "fort" || value === "monument" ? SIGHT : SKIP;
       case "leisure": return value === "stadium" ? SIGHT : SKIP;
       case "man_made": return value === "tower" || value === "lighthouse" ? SIGHT : SKIP;
-      case "shop": return value === "mall" || value === "department_store" ? SIGHT : SKIP;
+      case "shop": return value === "mall" ? SIGHT : SKIP;
       case "amenity":
         switch (value) { case "theatre": case "arts_centre": case "university": case "hospital": case "library": case "townhall": return PUBLIC; }
     }
