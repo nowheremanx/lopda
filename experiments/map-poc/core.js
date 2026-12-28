@@ -12,7 +12,7 @@ function makeJsCore() {
 
   // Feature classes, the same numbers as in style.js and lib.rs.
   var GREEN = 0, WATER = 1, RIVER = 2, PIER = 3, BUILDING = 4, PLAZA = 5, PATH = 6, SERVICE = 7, MINOR = 8, MEDIUM = 9,
-      MAJOR = 10, MOTORWAY = 11, RAIL = 12, BORDER = 13, CLASSES = 14, SKIP = -1;
+      MAJOR = 10, MOTORWAY = 11, RAIL = 12, BORDER = 13, TUNNEL = 14, CLASSES = 15, SKIP = -1;
 
   /* ---------- 1. decoding ---------- */
 
@@ -54,6 +54,12 @@ function makeJsCore() {
         return SKIP;
       case "streets":
         if (rail) return tunnel ? SKIP : RAIL;
+        if (tunnel) {
+          switch (kind) {
+            case "motorway": case "trunk": case "primary": case "secondary": case "tertiary": return TUNNEL;
+          }
+          return SKIP;
+        }
         switch (kind) {
           case "motorway": return MOTORWAY;
           case "trunk": case "primary": return MAJOR;

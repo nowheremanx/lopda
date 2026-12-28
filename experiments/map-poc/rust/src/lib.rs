@@ -21,7 +21,8 @@ const MAJOR: usize = 10;
 const MOTORWAY: usize = 11;
 const RAIL: usize = 12;
 const BORDER: usize = 13;
-const CLASSES: usize = 14;
+const TUNNEL: usize = 14;
+const CLASSES: usize = 15;
 
 /* ---------- 1. decoding ---------- */
 
@@ -149,6 +150,10 @@ fn classify(layer: &[u8], p: &Props) -> Option<usize> {
             }
             RAIL
         }
+        b"streets" if p.tunnel => match p.kind {
+            b"motorway" | b"trunk" | b"primary" | b"secondary" | b"tertiary" => TUNNEL,
+            _ => return None,
+        },
         b"streets" => match p.kind {
             b"motorway" => MOTORWAY,
             b"trunk" | b"primary" => MAJOR,

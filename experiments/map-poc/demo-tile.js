@@ -22,19 +22,20 @@ function makeDemoTile() {
     return out;
   }
   var tile = [];
-  function layer(name, type, features) {           // features: [[kind, parts], ...]
-    var body = [], kinds = [];
+  function layer(name, type, features) {           // features: [[kind, parts, in a tunnel?], ...]
+    var body = [], names = [];
     field(body, 1, str(name));
+    features.forEach(function (f) { if (names.indexOf(f[0]) < 0) names.push(f[0]); });
     features.forEach(function (f) {
-      if (kinds.indexOf(f[0]) < 0) kinds.push(f[0]);
       var one = [];
-      field(one, 2, [0, kinds.indexOf(f[0])]);
+      field(one, 2, [0, names.indexOf(f[0])].concat(f[2] ? [1, names.length] : []));
       one.push(3 * 8, type);
       field(one, 4, geometry(f[1], type === 3));
       field(body, 2, one);
     });
-    field(body, 3, str("kind"));
-    kinds.forEach(function (k) { var v = []; field(v, 1, str(k)); field(body, 4, v); });
+    field(body, 3, str("kind")); field(body, 3, str("tunnel"));
+    names.forEach(function (k) { var v = []; field(v, 1, str(k)); field(body, 4, v); });
+    field(body, 4, [7 * 8, 1]);                    // the value `true`, after all the names
     varint(body, 5 * 8); varint(body, 4096);
     varint(body, 15 * 8); varint(body, 2);
     field(tile, 3, body);
@@ -92,6 +93,7 @@ function makeDemoTile() {
   line("primary", [3200, -3000], [300, 6000], 120);
   line("motorway", [-440, -3000], [-440, 6000], 90);
   for (i = 0; i < 9; i++) line("footway", [1040 + random() * 1040, 1020], [1040 + random() * 1040, 2380], 12);
+  streets.push(["trunk", [[at(-1700, 1870), at(-480, 1870)]], true]);
   layer("streets", 2, streets);
   return new Uint8Array(tile);
 }

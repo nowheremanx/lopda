@@ -215,7 +215,7 @@ function bench() {
 function report(tests, big, different, count) {
   function of(c, name) { return median(tests.filter(function (t) { return t.c === c && t.name === name; })[0].ms); }
   var info = cores[0].count(inCore(big, 0)), rows = [["画一屏，笨办法", 0], ["画一屏，边表", 1], ["解码最大的一块", "decode"], ["贴屏", "paste"]];
-  var html = "<table><tr><th>毫秒</th><th>JS</th><th>Rust</th><th>JS 是 Rust 的</th></tr>";
+  var html = "<table><tr><th>毫秒</th><th>JS</th><th>Rust</th><th>JS 耗时是 Rust 的</th></tr>";
   rows.forEach(function (r) {
     var a = of(0, r[1]), b = of(1, r[1]);
     html += "<tr><td>" + r[0] + "</td><td>" + a.toFixed(2) + "</td><td>" + b.toFixed(2) + "</td><td>" + (a / b).toFixed(1) + " 倍</td></tr>";
