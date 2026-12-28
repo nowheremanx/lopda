@@ -5,7 +5,7 @@ function mapSteps(zoom) {
   "use strict";
   // The class numbers are the ones in core.js and lib.rs.
   var GREEN = 0, WATER = 1, RIVER = 2, PIER = 3, BUILDING = 4, PLAZA = 5, PATH = 6, SERVICE = 7, MINOR = 8, MEDIUM = 9,
-      MAJOR = 10, MOTORWAY = 11, RAIL = 12, BORDER = 13;
+      MAJOR = 10, MOTORWAY = 11, RAIL = 12, BORDER = 13, TUNNEL = 14;
   var SOLID = 0xffff, HALF = 0x5a5a, WAVES = 0x0c03, DOTS = 0x0401, KEEP = 255;
   var out = [];
   function step(cls, radius, a, b, mask) { out.push(cls, radius, a, b, mask); }
@@ -19,14 +19,15 @@ function mapSteps(zoom) {
   var roads = [];
 
   step(GREEN, 0, 2, KEEP, DOTS);
-  step(WATER, 0, 1, 2, WAVES);
   step(RIVER, r(0.8, 1.6), 2, KEEP, SOLID);
+  step(WATER, 0, 1, 2, WAVES);
   step(PIER, 0, 3, KEEP, SOLID);
   if (zoom >= 15.5) step(PLAZA, 0, 3, KEEP, SOLID);
   step(BUILDING, 0, 2, KEEP, zoom >= 15.5 ? SOLID : HALF);
   step(BORDER, 0.9, 0, KEEP, SOLID);
   if (zoom >= 15.5) step(PATH, 0.5, 1, KEEP, HALF);
-  if (zoom >= 14.5) step(RAIL, r(0.5, 1.4), 0, KEEP, HALF);
+  if (zoom >= 14.5) step(RAIL, Math.max(1, r(0.5, 1.4)), 0, KEEP, HALF);
+  if (zoom >= 11) step(TUNNEL, Math.max(1, r(1, 1.5)), 0, KEEP, HALF);    // under the ground: a row of dots
   // All the edges first and all the insides after, so that streets run into each other at a crossing.
   if (zoom >= 15) road(SERVICE, r(0.4, 1.6), 1, 3);
   if (zoom >= 13) road(MINOR, r(1.2, 1.7), 1, 3);
