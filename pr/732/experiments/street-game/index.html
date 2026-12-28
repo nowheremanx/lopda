@@ -44,11 +44,11 @@ a{color:inherit}
 <script src="../../registry/apps/courier-king/src/08-names.js"></script>
 <script src="../../registry/apps/courier-king/src/10-rules.js"></script>
 <!-- v: raise it with every change, or a phone may pair a new page with old scripts for ten minutes -->
-<script src="roads.js?v=3"></script>
-<script src="generate.js?v=3"></script>
-<script src="judge.js?v=3"></script>
-<script src="play.js?v=3"></script>
-<script src="fake-cities.js?v=3"></script>
+<script src="roads.js?v=4"></script>
+<script src="generate.js?v=4"></script>
+<script src="judge.js?v=4"></script>
+<script src="play.js?v=4"></script>
+<script src="fake-cities.js?v=4"></script>
 <script>
 (function () {
 "use strict";
@@ -56,8 +56,8 @@ function $(id) { return document.getElementById(id); }
 var PLACES = [
   { id: "guomao", name: "北京国贸", place: ["国贸", "Guomao", "北京", "Beijing"], lat: 39.9087, lon: 116.4610 },
   { id: "bund", name: "上海外滩", place: ["外滩", "The Bund", "上海", "Shanghai"], lat: 31.2370, lon: 121.4840 },
-  { id: "midtown", name: "曼哈顿中城", place: ["中城", "Midtown", "纽约", "New York"], lat: 40.7549, lon: -73.9840 },
-  { id: "paris", name: "巴黎玛黑区", place: ["玛黑", "Le Marais", "巴黎", "Paris"], lat: 48.8590, lon: 2.3600 },
+  { id: "midtown", name: "曼哈顿中城", place: ["中城", "Midtown", "New York", "New York"], lat: 40.7549, lon: -73.9840 },
+  { id: "paris", name: "巴黎玛黑区", place: ["Marais", "Marais", "Paris", "Paris"], lat: 48.8590, lon: 2.3600 },
   { id: "big", name: "假城市 1（不联网）", fake: "big" }, { id: "old", name: "假城市 2（不联网）", fake: "old" }
 ];
 var REACH = 1600, tiles = {}, turn = 0;                      // metres of streets around the middle
@@ -180,7 +180,7 @@ function facts(m, ms, p) {
   var j = judgeMap(CK, m.map), box = $("facts"); box.textContent = "";
   function line(t) { var q = document.createElement("p"); q.textContent = t; box.appendChild(q); }
   line("单王自己的地图检查：" + (j.wrong.length ? "没过，" + j.wrong.slice(0, 3).join("；") : "全过。") + " 机器骑手清醒时和小飞送的单数是 " + j.awake + "，犯困时 " + j.sleepy + "；手画的国贸是 " + byHand.awake + " 和 " + byHand.sleepy + "。");
-  line("取了方圆 " + m.half + " 米（隔 " + m.apart + "，接 " + m.reach + "，分 " + m.score.toFixed(1) + "），算了 " + Math.round(ms) + " 毫秒。" + (m.missing.length ? "游戏字库写不出的路名：" + m.missing.slice(0, 12).join("、") + "。" : ""));
+  line("取了方圆 " + m.half + " 米（隔 " + m.apart + "，接 " + m.reach + "，空 " + m.bare + "，分 " + m.score.toFixed(1) + "），算了 " + Math.round(ms) + " 毫秒。" + (m.missing.length ? "游戏字库写不出的路名：" + m.missing.slice(0, 12).join("、") + "。" : ""));
   if (m.dropped.length) line("为了好骑又去掉了 " + m.dropped.length + " 条路。");
 }
 PLACES.forEach(function (p) { var o = document.createElement("option"); o.value = p.id; o.textContent = p.name; $("place").appendChild(o); });
