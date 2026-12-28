@@ -63,8 +63,11 @@ jobs:
           # The landing page at the site root (index.html, the pictures it shows, its events page, its gallery, the special projects and the top bar they share in site/).
           LANDING=false
           if printf '%s\n' "$CHANGED" | grep -qE '^(index\.html|docs/images/|docs/video/|events/|gallery/|site/|special/)'; then LANDING=true; fi
+          # Test pages (experiments/<name>/index.html): not linked from anywhere, so a changed one gets its own link.
+          LABS=$(printf '%s\n' "$CHANGED" | { grep '^experiments/' || true; } | cut -d/ -f2 | sort -u | while read -r id; do
+            if [ -f "experiments/$id/index.html" ]; then echo "$id"; fi; done)
           # Docs, tests, CI only: nothing a preview could show, so no deploy and no comment.
-          if [ -z "$APPS" ] && [ "$RUNTIME" = false ] && [ "$LANDING" = false ]; then
+          if [ -z "$APPS" ] && [ "$RUNTIME" = false ] && [ "$LANDING" = false ] && [ -z "$LABS" ]; then
             echo "deploy=false" >> "$GITHUB_OUTPUT"
             echo "No app, sdk script or runtime change: skipping the preview."
             exit 0
@@ -73,6 +76,7 @@ jobs:
           echo "runtime=$RUNTIME" >> "$GITHUB_OUTPUT"
           echo "landing=$LANDING" >> "$GITHUB_OUTPUT"
           { echo "apps<<EOF"; echo "$APPS"; echo "EOF"; } >> "$GITHUB_OUTPUT"
+          { echo "labs<<EOF"; echo "$LABS"; echo "EOF"; } >> "$GITHUB_OUTPUT"
 
       - name: Prepare the gh-pages worktree
         if: steps.plan.outputs.deploy == 'true'
@@ -140,6 +144,7 @@ jobs:
         if: steps.plan.outputs.deploy == 'true' && github.event_name == 'pull_request' && github.event.action != 'closed'
         env:
           APPS: ${{ steps.plan.outputs.apps }}
+          LABS: ${{ steps.plan.outputs.labs }}
           LANDING: ${{ steps.plan.outputs.landing }}
           VERSION: ${{ steps.publish.outputs.version }}
         run: |
@@ -152,6 +157,7 @@ jobs:
             # preview installed (decisions.md section 68). The dev harness is a desktop tool: small buttons, a log.
             echo "- runtime: $SITE/pr/$PR/runtime/"
             if [ "$LANDING" = true ]; then echo "- landing page / 落地页: $SITE/pr/$PR/"; echo "- events / 活动: $SITE/pr/$PR/events/"; echo "- gallery / 精选: $SITE/pr/$PR/gallery/"; echo "- special projects / 特别企划: $SITE/pr/$PR/special/"; fi
+            for id in $LABS; do echo "- experiment / 试验页 $id: $SITE/pr/$PR/experiments/$id/"; done
             for id in $APPS; do
               echo "- $id (phone / 手机): $SITE/pr/$PR/runtime/?app=$id"
               echo "- $id (dev harness, desktop / 开发台，电脑上用): $SITE/pr/$PR/sdk/dev.html?app=registry/apps/$id"
