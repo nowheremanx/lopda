@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lo-PDA 试验：真街道变成单王地图</title>
+<style>
+body{margin:0;background:#a3ad7e;color:#1f2a14;font:15px/1.6 system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:12px 0 32px}
+h1{font-size:18px;margin:0 12px 4px} p{margin:8px 12px}
+.row{display:flex;gap:8px;margin:8px 12px;justify-content:center;flex-wrap:wrap}
+button,select,input{font:inherit;min-height:44px;border:2px solid #1f2a14;border-radius:0;background:#a3ad7e;color:#1f2a14;padding:0 12px;box-sizing:border-box;touch-action:manipulation}
+input{width:210px} input::placeholder{color:#4a5a32}
+#say{text-align:center;min-height:1.6em}
+#game{display:block;margin:0 auto;width:331px;height:473px;border:2px solid #1f2a14;background:#1f2a14}
+#steps{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:16px 8px 0}
+figure{margin:0;width:160px;text-align:center;font-size:13px;line-height:1.4} canvas{display:block;width:160px;height:180px;border:2px solid #1f2a14;box-sizing:border-box;image-rendering:pixelated}
+a{color:inherit}
+@media (min-width:700px){#game{width:420px;height:600px}}
+</style>
+</head>
+<body>
+<main>
+<h1>真街道，变成单王的地图</h1>
+<div class="row">
+  <select id="place" aria-label="地点"></select>
+  <input id="at" inputmode="text" placeholder="或贴坐标：39.908, 116.461" aria-label="坐标">
+  <button id="go">生成</button>
+</div>
+<div id="say" role="status"></div>
+<iframe id="game" title="单王" sandbox="allow-scripts"></iframe>
+<div id="steps">
+  <figure><canvas id="c0" width="160" height="180"></canvas>1. 真路网，有名字的路</figure>
+  <figure><canvas id="c1" width="160" height="180"></canvas>2. 留大路，去掉贴在一起的</figure>
+  <figure><canvas id="c2" width="160" height="180"></canvas>3. 只留能绕圈的路口</figure>
+  <figure><canvas id="c3" width="160" height="180"></canvas>4. 拉开街区，放下店铺</figure>
+</div>
+<div id="facts"></div>
+<p>地图是现场算的，每次打开都一样。游戏是商店里那一版单王，只换了地图，存档不保留。</p>
+<p>街道数据 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap 贡献者</a></p>
+</main>
+<script src="../../sdk/pad-shim.js"></script>
+<script src="../../runtime/chip.js"></script>
+<script src="../../registry/apps/courier-king/src/00-map.js"></script>
+<script src="../../registry/apps/courier-king/src/08-names.js"></script>
+<script src="../../registry/apps/courier-king/src/10-rules.js"></script>
+<!-- v: raise it with every change, or a phone may pair a new page with old scripts for ten minutes -->
+<script src="roads.js?v=1"></script>
+<script src="generate.js?v=1"></script>
+<script src="judge.js?v=1"></script>
+<script src="play.js?v=1"></script>
+<script src="fake-cities.js?v=1"></script>
+<script>
+(function () {
+"use strict";
+function $(id) { return document.getElementById(id); }
+var PLACES = [
+  { id: "guomao", name: "北京国贸", place: ["国贸", "Guomao", "北京", "Beijing"], lat: 39.9087, lon: 116.4610 },
+  { id: "bund", name: "上海外滩", place: ["外滩", "The Bund", "上海", "Shanghai"], lat: 31.2370, lon: 121.4840 },
+  { id: "midtown", name: "曼哈顿中城", place: ["中城", "Midtown", "纽约", "New York"], lat: 40.7549, lon: -73.9840 },
+  { id: "paris", name: "巴黎玛黑区", place: ["玛黑", "Le Marais", "巴黎", "Paris"], lat: 48.8590, lon: 2.3600 },
+  { id: "big", name: "假城市 1（不联网）", fake: "big" }, { id: "old", name: "假城市 2（不联网）", fake: "old" }
+];
+var REACH = 1250, tiles = {}, turn = 0;                      // metres of streets around the middle
+
+/* ---- the streets around a place, in metres ---- */
+function mercator(lat, lon) { var s = Math.sin(lat * Math.PI / 180); return [lon / 360 + 0.5, 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)]; }
+function tile(x, y) {
+  var key = x + "/" + y;
+  return tiles[key] = tiles[key] || fetch("https://vector.openstreetmap.org/shortbread_v1/14/" + key + ".mvt").then(function (r) {
+    if (r.status === 404 || r.status === 204) return new ArrayBuffer(0);
+    if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer();
+  }).then(function (b) { return readStreets(new Uint8Array(b)); }).catch(function (e) { delete tiles[key]; throw e; });
+}
+function streetsAt(p) {
+  if (p.fake) return Promise.resolve(fakeCities()[p.fake]);
+  var n = 16384, c = mercator(p.lat, p.lon), metre = 1 / (40075017 * Math.cos(p.lat * Math.PI / 180)), jobs = [];
+  for (var y = Math.floor((c[1] - REACH * metre) * n); y <= Math.floor((c[1] + REACH * metre) * n); y++)
+    for (var x = Math.floor((c[0] - REACH * metre) * n); x <= Math.floor((c[0] + REACH * metre) * n); x++) jobs.push([x, y]);
+  return Promise.all(jobs.map(function (j) {
+    return tile(j[0], j[1]).then(function (list) {
+      /* a tile carries a margin of its neighbours: cut at its edge, so that no street comes twice */
+      var out = [];
+      list.forEach(function (l) {
+        inside(l.points).forEach(function (part) {
+          out.push({ kind: l.kind, name: l.name, points: part.map(function (q) { return [((j[0] + q[0]) / n - c[0]) / metre, ((j[1] + q[1]) / n - c[1]) / metre]; }) });
+        });
+      });
+      return out;
+    });
+  })).then(function (all) { return Array.prototype.concat.apply([], all); });
+}
+/* the parts of a line inside the square 0-1 */
+function inside(p) {
+  var out = [], run = null;
+  for (var i = 1; i < p.length; i++) {
+    var a = p[i - 1], b = p[i], t0 = 0, t1 = 1, ok = true;
+    [0, 1].forEach(function (k) {
+      var d = b[k] - a[k];
+      if (d === 0) { if (a[k] < 0 || a[k] > 1) ok = false; return; }
+      var u = (0 - a[k]) / d, v = (1 - a[k]) / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+    });
+    if (!ok || t0 >= t1) { run = null; continue; }
+    var from = [a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0], to = [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1];
+    if (!run || t0 > 0) { run = [from]; out.push(run); }
+    run.push(to); if (t1 < 1) run = null;
+  }
+  return out;
+}
+
+/* ---- the game ---- */
+var game = $("game"), store = {};
+var html = fetch("../../registry/apps/courier-king/index.html").then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); });
+var AC = window.AudioContext || window.webkitAudioContext, actx = null, master = null;
+var chip = window.LopdaChip && AC ? LopdaChip.host({
+  context: function (make) {
+    if (!actx && make) { try { if (navigator.audioSession) navigator.audioSession.type = "ambient"; } catch (e) {} actx = new AC(); master = actx.createGain(); master.gain.value = 0.25; master.connect(actx.destination); }
+    return actx;
+  },
+  output: function () { return master; }
+}) : null;
+["pointerdown", "touchend", "keydown"].forEach(function (t) { document.addEventListener(t, function () { if (chip) chip.unlock(); }, true); });
+document.addEventListener("visibilitychange", function () { if (chip) { if (document.hidden) chip.pause(); else chip.resume(); } });
+window.addEventListener("message", function (e) {
+  if (e.source !== game.contentWindow) return;
+  var d = e.data; if (!d || !d.pad) return;
+  if (d.op === "load") game.contentWindow.postMessage({ pad: 1, op: "loaded", i: d.i, v: d.k in store ? store[d.k] : null }, "*");
+  else if (d.op === "save") store[d.k] = d.v;
+  else if (d.op === "remove") delete store[d.k];
+  else if (d.op === "info") game.contentWindow.postMessage({ pad: 1, op: "infoed", i: d.i, v: null }, "*");
+  else if (d.op === "error") say("游戏报错：" + d.msg);
+  else if (!chip) return;
+  else if (d.op === "sfx" && d.params) chip.sfx(d.params);
+  else if (d.op === "sfx" && LopdaChip.hasNamed(d.name) && actx) LopdaChip.named(actx, master, d.name);
+  else if (d.op === "music") chip.music(d);
+  else if (d.op === "ambience") chip.ambience(d);
+});
+
+/* ---- pictures of the steps ---- */
+var TONE = ["#1f2a14", "#4a5a32", "#7d8a58", "#a3ad7e"];
+function draw(id, fn) {
+  var g = $(id).getContext("2d"); g.fillStyle = TONE[3]; g.fillRect(0, 0, 160, 180); g.lineCap = g.lineJoin = "round";
+  fn(function (p, wide, tone) { g.strokeStyle = TONE[tone]; g.lineWidth = wide; g.beginPath(); p.forEach(function (q, i) { if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); g.stroke(); },
+     function (x, y, r, tone) { g.fillStyle = TONE[tone]; g.fillRect(Math.round(x - r), Math.round(y - r), r * 2 + 1, r * 2 + 1); });
+}
+function show(m) {
+  draw("c0", function (line) { m.seen.lines.forEach(function (l) { line(l.points, l.rank > 3 ? 1.6 : 0.8, l.rank > 3 ? 0 : 1); }); });
+  draw("c1", function (line) { m.seen.picked.forEach(function (l) { line(l.points, l.rank > 3 ? 3 : 1.6, l.rank > 3 ? 0 : 1); }); });
+  draw("c2", function (line, dot) { var g = m.seen.graph; g.edges.forEach(function (e) { line([g.nodes[e[0]], g.nodes[e[1]]], 1.5, 1); }); g.nodes.forEach(function (n) { dot(n[0], n[1], 2, 0); }); });
+  draw("c3", function (line, dot) {
+    var M = m.map, G = CK.graph(M);
+    M.roads.forEach(function (r) { line([M.nodes[r.a], M.nodes[r.b]], r.ave ? 9 : r.wide ? 7 : 5, r.ave ? 1 : 2); });
+    G.places.forEach(function (p) { if (p.shop) dot(p.x, p.y, 3, 0); });
+  });
+}
+function say(t) { $("say").textContent = t; }
+
+/* ---- */
+function make(p) {
+  var mine = ++turn; say("在读街道…"); $("facts").textContent = "";
+  if (chip) chip.stop();
+  streetsAt(p).then(function (streets) {
+    if (mine !== turn) return;
+    say(streets.length + " 段路，在算地图…");
+    return new Promise(function (done) { setTimeout(done, 30); }).then(function () {
+      var t0 = performance.now(), m = generateMap(streets, { reach: p.fake ? 0 : REACH, place: p.place, glyphs: Object.keys(CK.NAMES) }), ms = performance.now() - t0;
+      if (mine !== turn) return;
+      if (!m) { say("这里的路太少，拼不出一张能骑的地图。换个地方试试。"); return; }
+      show(m);
+      return html.then(function (h) {
+        store = {}; game.srcdoc = lopdaWrapApp(gameWith(h, m.map), { lang: "zh", music: !!chip, ambience: !!chip });
+        say(p.name + "：" + m.map.nodes.length + " 个路口，" + m.map.roads.length + " 条路，" + m.map.shops.length + " 家店" + (m.angle ? "，转正了 " + Math.round(Math.abs(m.angle) * 180 / Math.PI) + " 度" : ""));
+        setTimeout(function () { if (mine === turn) facts(m, ms, p); }, 400);
+      });
+    });
+  }).catch(function (e) { if (mine === turn) say("没做成：" + e.message); });
+}
+var byHand = null;
+function facts(m, ms, p) {
+  byHand = byHand || judgeMap(CK, CK.GUOMAO);
+  var j = judgeMap(CK, m.map), box = $("facts"); box.textContent = "";
+  function line(t) { var q = document.createElement("p"); q.textContent = t; box.appendChild(q); }
+  line("单王自己的地图检查：" + (j.wrong.length ? "没过，" + j.wrong.slice(0, 3).join("；") : "全过。") + " 机器骑手清醒时和小飞送的单数是 " + j.awake + "，犯困时 " + j.sleepy + "；手画的国贸是 " + byHand.awake + " 和 " + byHand.sleepy + "。");
+  line("取了方圆 " + m.half + " 米，算了 " + Math.round(ms) + " 毫秒。" + (m.missing.length ? "游戏字库写不出的路名：" + m.missing.slice(0, 12).join("、") + "。" : ""));
+  if (m.dropped.length) line("为了好骑又去掉了 " + m.dropped.length + " 条路。");
+}
+PLACES.forEach(function (p) { var o = document.createElement("option"); o.value = p.id; o.textContent = p.name; $("place").appendChild(o); });
+function chosen() { return PLACES.filter(function (p) { return p.id === $("place").value; })[0]; }
+function typed() {
+  var m = /(-?\d+(?:\.\d+)?)\s*[,，\s]\s*(-?\d+(?:\.\d+)?)/.exec($("at").value); if (!m) return null;
+  var lat = +m[1], lon = +m[2]; if (Math.abs(lat) > 85 || Math.abs(lon) > 180) return null;
+  return { id: "typed", name: lat.toFixed(4) + ", " + lon.toFixed(4), lat: lat, lon: lon };
+}
+$("place").onchange = function () { $("at").value = ""; make(chosen()); };
+$("go").onclick = function () { var t = typed(); if ($("at").value.trim() && !t) { say("坐标要写成「纬度, 经度」，比如 39.908, 116.461。"); return; } make(t || chosen()); };
+$("at").onkeydown = function (e) { if (e.key === "Enter") $("go").onclick(); };
+var asks = /[?&]place=(\w+)/.exec(location.search), at = /[?&]at=([-\d.]+),([-\d.]+)/.exec(location.search);
+if (asks && PLACES.some(function (p) { return p.id === asks[1]; })) $("place").value = asks[1];
+if (at) $("at").value = at[1] + ", " + at[2];
+make(typed() || chosen());
+})();
+</script>
+</body>
+</html>

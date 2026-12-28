@@ -1,0 +1,19 @@
+// Are generated maps good enough for 单王? The same questions its own test asks of a hand-drawn map, and a scripted rider.
+//   node experiments/street-game/check.mjs
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import vm from "node:vm";
+const require = createRequire(import.meta.url);
+const generateMap = require("./generate.js"), judge = require("./judge.js"), cities = require("./fake-cities.js")();
+const box = { Math }; vm.createContext(box);
+for (const f of ["00-map.js", "10-rules.js"]) vm.runInContext(readFileSync(new URL("../../registry/apps/courier-king/src/" + f, import.meta.url), "utf8"), box);
+let bad = 0;
+const line = (name, j) => console.log(name.padEnd(12), `${j.nodes} corners, ${j.roads} roads, ${j.shops} shops, ${j.doors} doors | awake ${j.awake} sleepy ${j.sleepy} (orders to 小飞's) | ${j.crashes} crashes`, j.wrong.length ? "WRONG: " + j.wrong.slice(0, 3).join("; ") : "");
+for (const k of ["GUOMAO", "BUND", "WUYI"]) line(k + " (hand)", judge(box.CK, box.CK[k]));
+for (const [name, streets] of Object.entries(cities)) {
+  const t = performance.now(), m = generateMap(streets, {});
+  if (!m) { bad++; console.log(name, "no map"); continue; }
+  const j = judge(box.CK, m.map); bad += j.wrong.length;
+  line(name, j); console.log("   ", `half ${m.half} m, apart ${m.apart}, score ${m.score.toFixed(1)}, ${m.map.signs.length} names, ${Math.round(performance.now() - t)} ms`, m.dropped.join(", "), m.notes.join(", "));
+}
+process.exit(bad ? 1 : 0);
