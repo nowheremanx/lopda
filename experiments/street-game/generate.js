@@ -394,12 +394,11 @@ var generateMap = (function () {
     var out = dress(g, o); if (!out) return null;
     /* the hand-drawn maps have 20 to 30 corners and 31 to 45 roads */
     var nn = g.nodes.length, ne = g.edges.length;
-    /* and leave no quarter of the screen bare: sixteen squares, each with a road in it */
-    var full = {}, bare;
-    g.edges.forEach(function (e) { evenly([g.nodes[e.a], g.nodes[e.b]], 4).forEach(function (p) { full[Math.min(3, Math.floor((p[0] - 8) / 36.1)) + "," + Math.min(3, Math.floor((p[1] - 25) / 36.3))] = 1; }); });
-    bare = 16 - Object.keys(full).length;
-    out.score = -bare * 1.2 - Math.max(0, 22 - nn) - Math.max(0, nn - 27) - Math.max(0, 34 - ne) * 0.6 - dropped.length * 0.4 - (reach > 14 ? 1 : 0) - (out.map.avenues.length < 2 ? 5 : 0) - out.notes.length * 2 + Math.min(8, out.map.signs.length) * 0.3;
-    out.seen = seen; out.half = half; out.apart = apart; out.reach = reach; out.dropped = dropped;
+    /* and no wide empty land: on most of the hand-drawn ones no spot is far from a road */
+    var bare = 0;
+    for (var by = 30; by < 170; by += 9) for (var bx = 12; bx < 152; bx += 9) if (!g.edges.some(function (e) { return nearest([g.nodes[e.a], g.nodes[e.b]], [bx, by]).d < 20; })) bare++;
+    out.score = -Math.max(0, bare - 2) * 0.15 - Math.max(0, 22 - nn) - Math.max(0, nn - 27) - Math.max(0, 34 - ne) * 0.6 - dropped.length * 0.4 - (reach > 14 ? 1 : 0) - (out.map.avenues.length < 2 ? 5 : 0) - out.notes.length * 2 + Math.min(8, out.map.signs.length) * 0.3;
+    out.seen = seen; out.bare = bare; out.half = half; out.apart = apart; out.reach = reach; out.dropped = dropped;
     return out;
   }
   return function (streets, o) {
