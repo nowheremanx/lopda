@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>单王 · 十扇门 / Courier: ten doors</title>
+<meta name="description" content="送外卖的十年，2017 到 2026，一年一扇门。Ten years of the people who bring the food, 2017 to 2026, and a short film.">
+<link rel="icon" href="../../runtime/icons/icon-192.png">
+<link rel="stylesheet" href="../../site/site.css">
+<style>
+/* Special project #2, 单王 / Courier (registry/apps/courier-king): ten years of food delivery as a piece of reportage, and the film.
+   Both languages are in the markup and html[lang] (site/site.js) shows one, so the text reads and proofreads as text. Every fact
+   has its source in the list at the foot: change one, change the other (docs/decisions.md has the rules). The pictures are the
+   film's own drawing, about 1 KB each, from tools/special-stills.mjs; the film itself (720p copies of what
+   tools/courier-film.mjs --trailer writes) loads when it is asked for. MIT License, see LICENSE. */
+@font-face{font-family:"VT323";font-display:swap;src:url(../../runtime/fonts/vt323-002.woff2) format("woff2")}
+:root{--case:#171815;--case-2:#22241f;--case-line:#33362e;--ink:#1f2a14;--mid:#7d8a58;--paper:#a3ad7e;--on-case:#eef0e6;--on-case-dim:#9a9f8c;
+  --f:-apple-system,"SF Pro Text",system-ui,"Segoe UI",Roboto,"PingFang SC",sans-serif;--lcd:"VT323",ui-monospace,Menlo,monospace;
+  --gap:clamp(24px,5vw,64px);color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--case);color:var(--on-case);font:17px/1.6 var(--f);-webkit-font-smoothing:antialiased;overflow-wrap:break-word}
+html[lang=zh] body{line-height:1.85}
+html[lang=zh] .en,html[lang=en] .zh{display:none!important}
+.wrap{max-width:1080px;margin:0 auto;padding:0 max(20px,env(safe-area-inset-right,0px)) 0 max(20px,env(safe-area-inset-left,0px))}
+img{display:block;width:100%;height:auto}
+/* 100vw counts a desktop browser's scroll bar: what it sticks out is cut off, or a narrow window scrolls sideways */
+main{overflow-x:hidden;overflow-x:clip}
+p{margin:0 0 1em}
+p:last-child{margin-bottom:0}
+/* the opening: number and title at the top left, the film beside them */
+.top{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:0 var(--gap);padding-top:clamp(24px,4vw,48px);align-items:start}
+.no{font:clamp(56px,9vw,104px)/.8 var(--lcd);color:var(--mid);margin:0}
+h1{font:700 clamp(40px,7vw,84px)/1.08 var(--f);letter-spacing:-.03em;margin:.35em 0 .3em}
+h1 span{display:inline-block}
+.stand{font-size:clamp(20px,2.4vw,26px);line-height:1.45;margin:0 0 1.4em}
+.lead{max-width:36em}
+.film{grid-column:2;grid-row:1/span 2}
+.film button{position:relative;display:block;width:100%;padding:0;border:0;border-radius:14px;overflow:hidden;background:var(--ink);cursor:pointer;color:var(--on-case);font:600 16px/1 var(--f)}
+.film button img{aspect-ratio:4/5;object-fit:cover;object-position:50% 0}
+.film button span{position:absolute;right:14px;bottom:14px;display:inline-flex;align-items:center;gap:9px;padding:13px 18px;border-radius:999px;background:#c4432f;color:#fff;box-shadow:inset 0 -3px 0 rgba(0,0,0,.25)}
+.film button span::before{content:"";border:solid transparent;border-width:6px 0 6px 10px;border-left-color:#fff}
+.film button:focus-visible,a:focus-visible{outline:2px solid var(--paper);outline-offset:3px}
+video{display:block;width:100%;max-width:calc((100vh - 90px)*9/16);aspect-ratio:9/16;margin:0 auto;border-radius:14px;background:var(--ink)}
+[hidden]{display:none!important}
+/* a year: the picture on one side, the words on the other, changing sides */
+.year{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px var(--gap);align-items:center;margin-top:clamp(56px,9vw,112px);scroll-margin-top:80px}
+.year img{border-radius:10px}
+.year:nth-of-type(even) img{order:2}
+.year b,.wide b{display:block;font:clamp(52px,6vw,76px)/.8 var(--lcd);color:var(--mid);letter-spacing:.02em}
+h2{font:700 clamp(24px,2.8vw,32px)/1.25 var(--f);letter-spacing:-.01em;margin:.5em 0 .6em}
+.say{max-width:34em}
+/* 2020 stands alone, in the picture's own dark */
+.wide{background:var(--ink);margin-top:clamp(56px,9vw,112px);scroll-margin-top:52px}
+.wide .wrap{padding-bottom:clamp(44px,7vw,88px)}
+.wide img{max-width:800px;margin:0 auto}
+.wide .say{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:0 var(--gap);margin-top:clamp(28px,4vw,48px)}
+.wide h2{margin-bottom:0}
+.wide .col{columns:2;column-gap:var(--gap)}
+.wide .col p{break-inside:avoid}
+/* the road out, then the film's small print and the sources */
+.road{margin-top:clamp(56px,9vw,112px)}
+.road img{aspect-ratio:2/1;object-fit:cover;object-position:50% 88%;border-radius:10px}
+.after{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:48px var(--gap);padding-top:clamp(36px,5vw,64px);padding-bottom:64px}
+.after h2{font-size:22px;margin-top:0}
+.after p{color:var(--on-case-dim)}
+.go{display:inline-flex;align-items:center;min-height:46px;padding:0 24px;border-radius:999px;background:var(--on-case);color:var(--case);font-weight:600;text-decoration:none;margin-top:6px}
+.src{list-style:none;margin:0;padding:0;font-size:14px;line-height:1.55;color:var(--on-case-dim)}
+.src li{display:grid;grid-template-columns:48px minmax(0,1fr);padding:7px 0;border-top:1px solid var(--case-line)}
+.src i{font:20px/1.1 var(--lcd);color:var(--mid)}
+.src a{color:inherit;display:inline-block;padding:2px 0;text-decoration-color:var(--case-line);text-underline-offset:3px}
+.src a:hover{color:var(--on-case)}
+.back{color:var(--on-case-dim);display:inline-block;padding:10px 0;margin-top:18px}
+@media (max-width:760px){
+  .top,.year,.after,.wide .say{grid-template-columns:minmax(0,1fr)}
+  .film{grid-column:1;grid-row:auto;margin:12px 0 30px}
+  .year:nth-of-type(even) img{order:0}
+  .year img,.wide img,.road img{border-radius:0;width:100vw;max-width:none;margin:0 calc(50% - 50vw)}
+  .wide .col{columns:1;margin-top:14px}
+}
+</style>
+</head>
+<body>
+<script src="../../site/site.js" data-root="../../" data-page="special"></script>
+<main>
+<header class="wrap top">
+  <div>
+    <p class="no">#2</p>
+    <h1><span class="zh"><span>单王 ·</span> <span>十扇门</span></span><span class="en">Courier: ten doors</span></h1>
+    <p class="stand"><span class="zh">十年里送外卖的人，和他们敲过的门。</span><span class="en">Ten years of the people who bring the food, and the doors they knocked on.</span></p>
+  </div>
+  <div class="film">
+    <button type="button" id="play"><img src="courier-zh.jpg" width="720" height="1280" alt=""><span><i class="zh" style="font-style:normal">看片子，近两分钟</i><i class="en" style="font-style:normal">Watch the film, 2 min</i></span></button>
+    <video controls playsinline preload="none" hidden></video>
+  </div>
+  <div class="lead">
+    <p class="zh">敲门，开门，接过袋子，说声谢谢，关门。一顿饭交到手上，用不了几秒。门关上以后，外面的人下楼，去赶下一扇。</p>
+    <p class="zh">这里记的是门外的十年。事情都有出处，列在文末。插图出自片子《十扇门》，图里的人是画出来的。</p>
+    <p class="en">A knock. The door opens, a hand takes the bag, somebody says thanks, the door shuts. Dinner changes hands in a few seconds. Then the one outside goes down the stairs, to make the next door in time.</p>
+    <p class="en">This is ten years from the outside of the door. All of it has been reported, and the sources are at the foot of the page. The pictures come from the film, Ten Doors, and the people in them are drawn, not real.</p>
+  </div>
+</header>
+
+<div class="wrap">
+<section class="year" id="y2017">
+  <img src="art/2017.png" width="640" height="416" alt="">
+  <div class="say"><b>2017</b>
+    <div class="zh"><h2>四十五分钟</h2>
+      <p>三公里，四十五分钟。前一年还给一个小时。这两个数，是一个当过配送站站长的人后来说给记者听的。</p>
+      <p>上海交警也数过一个数。这年上半年，全市送餐的路上出了七十六起有人伤亡的车祸，两天多就有一起。</p></div>
+    <div class="en"><h2>Forty-five minutes</h2>
+      <p>Three kilometres, forty-five minutes. The year before it had been an hour. Both numbers come from a man who used to run a delivery station, and told a reporter later.</p>
+      <p>The Shanghai traffic police had a number of their own. In the first half of the year, food delivery in the city was in seventy-six road accidents that hurt or killed someone: one every two days or so.</p></div>
+  </div>
+</section>
+<section class="year" id="y2018">
+  <img src="art/2018.png" width="640" height="416" alt="" loading="lazy">
+  <div class="say"><b>2018</b>
+    <div class="zh"><h2>三十八分钟</h2>
+      <p>还是三公里，又少了七分钟。</p>
+      <p>路上能快一点，电梯快不了。北京一个骑手后来说，他最怕一家大医院的电梯。外卖、病人、医生、家属挤在一个口子上，等了好几趟才上去，人贴着人，喘不过气。也有人不等，拎着饭爬二十多层。</p></div>
+    <div class="en"><h2>Thirty-eight minutes</h2>
+      <p>The same three kilometres, seven minutes less.</p>
+      <p>A rider can hurry on the road, but not in a lift. One in Beijing said later that what he dreaded most was the lift of a certain big hospital: takeaways, patients, doctors and families at the same doors. He let several go before he got into one, and then nobody in it could breathe. Others did not wait. They carried the food up twenty-odd floors.</p></div>
+  </div>
+</section>
+<section class="year" id="y2019">
+  <img src="art/2019.png" width="640" height="416" alt="" loading="lazy">
+  <div class="say"><b>2019</b>
+    <div class="zh"><h2>车牌</h2>
+      <p>四月十五日，电动自行车的新国标开始实施：最快二十五公里，连电池不超过五十五公斤，按规定上牌。五月，有骑手对记者说，这种车肯定不买，“速度那么慢，还怎么送餐？”</p>
+      <p>十月的一天，北京一个跑了两年的骑手看见一单，两公里，限三十分钟。从前同样的路，最少也给三十二分钟。报道里写，他握着车把的手出汗了。</p></div>
+    <div class="en"><h2>Number plates</h2>
+      <p>On April 15 the new national standard for electric bicycles came in: 25 kilometres an hour at most, 55 kilos with the battery, and a plate. In May a rider told a reporter that buying one was out of the question. "That slow, how am I supposed to deliver food?"</p>
+      <p>One day in October a man who had ridden in Beijing for two years looked at an order: two kilometres, thirty minutes. The least he had ever been given for that distance was thirty-two. His hands, the report says, were sweating on the handlebars.</p></div>
+  </div>
+</section>
+</div>
+
+<section class="wide" id="y2020"><div class="wrap">
+  <img src="art/2020.png" width="640" height="416" alt="" loading="lazy">
+  <div class="say">
+    <div><b>2020</b><h2><span class="zh">放门口</span><span class="en">Leave it at the door</span></h2></div>
+    <div class="col">
+      <p class="zh">一月二十三日，武汉封城。早上十点，武昌一个站点的骑手量过体温，骑进空街。站点周围三公里，原来开着几百家店，这天剩下七家。</p>
+      <p class="zh">订单备注里，越来越多的人写：放门口。</p>
+      <p class="zh">二十六日下雨。一个骑手把饭放在说好的地方，站到一旁，打电话请人出来拿。</p>
+      <p class="zh">那些天他接到过一单，备注写着：“我爸爸是前线医生，这是妈妈做的饭，谢谢小哥给爸爸送去。”</p>
+      <p class="en">On January 23 Wuhan was sealed off. At ten that morning the riders of one station in Wuchang had their temperature taken and rode out into empty streets. Within three kilometres there had been several hundred shops and kitchens. That day seven were open.</p>
+      <p class="en">In the notes under the orders, more and more people wrote: leave it at the door.</p>
+      <p class="en">On the 26th it rained. A rider put the food down where they had agreed, stood off to one side, and rang to say it could be fetched.</p>
+      <p class="en">One of the orders he carried in those days had a note: "My dad is a doctor on the front line. Mum cooked this. Thank you for taking it to him."</p>
+    </div>
+  </div>
+</div></section>
+
+<div class="wrap">
+<section class="year" id="y2021">
+  <img src="art/2021.png" width="640" height="416" alt="" loading="lazy">
+  <div class="say"><b>2021</b>
+    <div class="zh"><h2>四十一块</h2>
+      <p>四月，北京的电视上播了一位副处长送外卖的一天。十二个小时，五单，四十一块。有一单晚了二十分钟，饭凉了。后来他坐在马路牙子上，说觉得很委屈。</p>
+      <p>七月，七个部门发文，不得拿“最严算法”考核送餐的人。九月，一家平台公开了时间是怎么算的：四种算法各算一遍，取最长的那个。顾客写错了地址，时间会自动往后延。</p></div>
+    <div class="en"><h2>Forty-one yuan</h2>
+      <p>In April, Beijing television showed a deputy division chief from a city bureau spending a day as a courier. Twelve hours, five orders, forty-one yuan. One of them came twenty minutes late, and cold. Afterwards he sat on the kerb and said he felt hard done by.</p>
+      <p>In July seven national bodies wrote that riders must not be judged by "the harshest algorithm". In September one platform made public how it works out the time: four ways, and the longest counts. If the customer has given the wrong address, more time is added by itself.</p></div>
+  </div>
+</section>
+<section class="year" id="y2022">
+  <img src="art/2022.png" width="640" height="416" alt="" loading="lazy">
+  <div class="say"><b>2022</b>
+    <div class="zh"><h2>四片布洛芬</h2>
+      <p>七月，北京、上海、江苏、广东、海南、重庆、四川开始试行职业伤害保障，平台按单缴费。后来，南京一个骑手在送餐路上摔断了骨头，领到四万一千九百块。养了四个月，他又回去送。</p>
+      <p>十二月，北京的药不好买。丰台一个站点病倒了二三十个骑手，最少的一天只有一半人能出车。有一单药，隔了快两个小时才送到。收药的人没有怪他，匀出四片布洛芬，非要他带走。</p></div>
+    <div class="en"><h2>Four ibuprofen</h2>
+      <p>In July seven provinces and cities, Beijing and Shanghai among them, began to try out injury cover for this work, paid for by the platforms order by order. Later a rider in Nanjing fell on the way to a customer and broke a bone. He was paid 41,900 yuan. He mended for four months and went back to delivering.</p>
+      <p>In December medicine was hard to find in Beijing. At one station in Fengtai twenty or thirty riders fell ill; on the worst day only half could go out. One order of medicine took nearly two hours to arrive. The customer did not complain. The customer counted out four ibuprofen and would not let him leave without them.</p></div>
+  </div>
+</section>
+<section class="year" id="y2023">
+  <img src="art/2023.png" width="640" height="416" alt="" loading="lazy">
+  <div class="say"><b>2023</b>
+    <div class="zh"><h2>六楼</h2>
+      <p>二月，江苏昆山一个五十多岁的外卖员出了第一本诗集。早先他写在烟盒和旧报纸上，送外卖以后，等餐的工夫记在手机里。</p>
+      <p>传得最广的那首，来自一单送了三回的饭。顾客两次给错地址，他在老楼里爬了三回六楼，另外两单也跟着晚了。</p>
+      <p>这一年，光在一家平台上，就有七百四十五万人靠送外卖拿到过钱。</p></div>
+    <div class="en"><h2>The sixth floor</h2>
+      <p>In February a courier in his fifties, in Kunshan, Jiangsu, had his first book of poems published. He used to write on cigarette packets and old newspapers. Since he began delivering he has kept his lines on his phone, while he waits for the food.</p>
+      <p>The poem that travelled furthest came out of one meal he had to deliver three times. The customer gave the wrong address twice. He climbed to the sixth floor in three old buildings, and two other orders were late because of it.</p>
+      <p>That year, on one platform alone, 7.45 million people earned something by delivering.</p></div>
+  </div>
+</section>
+<section class="year" id="y2024">
+  <img src="art/2024.png" width="640" height="416" alt="" loading="lazy">
+  <div class="say"><b>2024</b>
+    <div class="zh"><h2>一单七块</h2>
+      <p>一个三十三岁的辽宁女人，辞掉商场里卖货的工作出来送外卖，为了给姐姐挣钱治病。前一年她平均一天跑四十五单，这一年是三十到三十五单。一单也从八块左右，降到了七块左右。</p>
+      <p>年一过，新华社的报道里说，全国送外卖的人超过了一千万。</p></div>
+    <div class="en"><h2>Seven yuan an order</h2>
+      <p>A woman of thirty-three from Liaoning had left her job selling in a department store and gone to deliver food, to pay for her sister's treatment. The year before she had averaged forty-five orders a day. This year it was thirty to thirty-five, and each had gone from about eight yuan to about seven.</p>
+      <p>In January the state news agency reported that the country had more than ten million riders.</p></div>
+  </div>
+</section>
+<section class="year" id="y2025">
+  <img src="art/2025.png" width="640" height="416" alt="" loading="lazy">
+  <div class="say"><b>2025</b>
+    <div class="zh"><h2>一亿单</h2>
+      <p>七月五日，星期六，几家平台抢着发券。晚上八点四十五分，一家平台当天的单子过了一亿。十点五十四分，一亿两千万，其中一亿多是饭菜和喝的。那天有的奶茶用了券，不要钱。一个店员说，一天把半年的库存都卖完了。</p>
+      <p>店里做不过来，骑手往往要排四十多分钟。平时一单挣六七块，这时候能挣十几块。</p></div>
+    <div class="en"><h2>A hundred million</h2>
+      <p>On Saturday, July 5, the platforms were at war with coupons. At 8:45 in the evening one platform passed a hundred million orders for the day. At 10:54 it was a hundred and twenty million, more than a hundred million of them food and drink. With a coupon, some of the milk tea cost nothing. One shop worker said they had sold half a year's stock in a day.</p>
+      <p>The shops could not keep up, and riders often queued for more than forty minutes. An order that used to pay six or seven yuan now paid more than ten.</p></div>
+  </div>
+</section>
+<section class="year" id="y2026">
+  <img src="art/2026.png" width="640" height="416" alt="" loading="lazy">
+  <div class="say"><b>2026</b>
+    <div class="zh"><h2>扣分</h2>
+      <p>夏天，外卖大战停了。北京一个骑手把手机给记者看：附近十几个单子，在线的骑手七十五人。</p>
+      <p>十一月，全国总工会在发布会上说，两家大平台已经全面取消超时扣款。钱不扣了，改成扣分。分扣多了，要去培训，或者停止接单。</p>
+      <p>有骑手说，学习要是占了午高峰，也影响收入。</p></div>
+    <div class="en"><h2>Points</h2>
+      <p>In summer the delivery war stopped. A rider in Beijing showed a reporter the screen: a dozen or so orders nearby, seventy-five riders online.</p>
+      <p>In November the national trade union federation told the press that two big platforms no longer take money for being late. They take points. Lose enough of them, and it is a training course, or no orders for a while.</p>
+      <p>If the course falls in the lunch rush, one rider said, that costs money too.</p></div>
+  </div>
+</section>
+</div>
+
+<div class="wrap road"><img src="art/road.png" width="640" height="592" alt="" loading="lazy"></div>
+<div class="wrap after">
+  <section>
+    <div class="zh"><h2>片子和游戏</h2>
+      <p>《十扇门》近两分钟，一年一扇门。门上那行字是当年的真新闻，门里的人和他们说的话是编的。</p>
+      <p>画面和音乐出自 Lo-PDA 平台上的游戏《单王》：在照着真实城市手绘的街区里抢单，两分钟一个午高峰，一根拇指就能玩。</p>
+      <a class="go" href="../../runtime/?app=courier-king">玩《单王》</a></div>
+    <div class="en"><h2>The film and the game</h2>
+      <p>Ten Doors runs for just under two minutes, one door for each year. The line over each door is real news from that year. The people behind the doors, and what they say, are made up.</p>
+      <p>The pictures and the music come from Courier, a game on the Lo-PDA platform: grab orders in city blocks drawn by hand after real ones, one lunch rush of two minutes, one thumb.</p>
+      <a class="go" href="../../runtime/?app=courier-king">Play Courier</a></div>
+    <a class="back" href="../"><span class="zh">← 特别企划</span><span class="en">← Special projects</span></a>
+  </section>
+  <section>
+    <h2><span class="zh">出处</span><span class="en">Sources (in Chinese)</span></h2>
+    <ul class="src" lang="zh">
+      <li><i>2017</i><span><a href="https://www.peopleapp.com/rmharticle/30019329152">《外卖骑手，困在系统里》，人物，2020.09.08</a><br><a href="https://www.nbd.com.cn/articles/2017-08-26/1142378.html">《用生命在狂奔？》，每日经济新闻，2017.08.26</a></span></li>
+      <li><i>2018</i><span>同《外卖骑手，困在系统里》</span></li>
+      <li><i>2019</i><span><a href="https://hznews.hangzhou.com.cn/chengshi/content/2019-03/25/content_7167236_0.htm">《电动自行车新国标 4 月 15 日施行》，杭州网，2019.03.25</a><br><a href="https://finance.sina.cn/2019-05-24/detail-ihvhiqay1092541.d.html">《走，给电动车上牌去》，子弹财经，2019.05.24</a><br>十月的事同《外卖骑手，困在系统里》</span></li>
+      <li><i>2020</i><span><a href="https://m.thepaper.cn/baijiahao_5690543">《穿过疫区的外卖》，锌刻度，2020.01.31</a><br><a href="https://news.qq.com/rain/a/20200217A0R5LG00">《我在外卖员的“封城日记”里，看到了真实的武汉生活》，跳海大院，2020.02.17</a></span></li>
+      <li><i>2021</i><span><a href="https://news.ifeng.com/c/85o2aIX5eeG">《北京一处级干部体验做外卖小哥，12 小时赚 41 元》，红星新闻，2021.04.28</a><br><a href="https://www.xinhuanet.com/politics/2021-07/26/c_1127697443.htm">《七部门联合发文保障外卖小哥合法权益》，新华社，2021.07.26</a><br><a href="https://m.bjnews.com.cn/detail/163125217014472.html">配送时间的算法规则首次公开，新京报，2021.09.10</a></span></li>
+      <li><i>2022</i><span><a href="https://www.chinanews.com.cn/sh/2026/07-02/10651316.shtml">《“新职伤”扩围全国》，中新网，2026.07.02</a><br><a href="https://www.stdaily.com/web/gdxw/2025-01/16/content_286904.html">《超 1000 万！飞奔的外卖骑手》，新华视点，2025.01.16</a><br><a href="https://m.bjnews.com.cn/detail/1672558645169812.html">《北京十二月，外卖骑手打下一场硬仗》，新京报，2023.01.01</a></span></li>
+      <li><i>2023</i><span><a href="https://m.jiemian.com/article/9083716.html">《当一个诗人去送外卖》，界面新闻，2023.03.18</a><br><a href="https://www.chinanews.com.cn/cj/2022/08-06/9821281.shtml">《外卖骑手一首诗获千万网友关注》，扬子晚报，2022.08.06</a><br><a href="https://www.yicai.com/news/102279822.html">745 万名骑手，第一财经，2024.09.19</a></span></li>
+      <li><i>2024</i><span>同《超 1000 万！飞奔的外卖骑手》</span></li>
+      <li><i>2025</i><span><a href="https://m.thepaper.cn/newsDetail_forward_31118877">《“没见过这么大场面”！》，澎湃新闻，2025.07.07</a><br><a href="https://www.nbd.com.cn/articles/2025-07-13/3942282.html">7 月 5 日和 12 日的订单数，每日经济新闻，2025.07.13</a></span></li>
+      <li><i>2026</i><span><a href="https://www.nbd.com.cn/articles/2026-07-28/4524384.html">《外卖大战“停火”，今夏无“爆单”》，每日经济新闻，2026.07.28</a><br><a href="https://www.thepaper.cn/newsDetail_forward_34601696">《取消超时罚款后》，澎湃号·媒体，2026.12.01</a></span></li>
+    </ul>
+  </section>
+</div>
+</main>
+<script>
+(function () {
+  var site = window.LopdaSite || { lang: "zh", onLang: function () {} }, film = document.querySelector("video"), play = document.getElementById("play");
+  function draw(l) {
+    var on = !film.hidden; if (on) film.pause();
+    play.firstChild.src = film.poster = "courier-" + l + ".jpg"; film.src = "courier-" + l + ".mp4";
+    play.setAttribute("aria-label", l === "zh" ? "播放《十扇门》" : "Play Ten Doors");
+    document.title = (l === "zh" ? "单王 · 十扇门" : "Courier: ten doors") + " · Lo-PDA";
+  }
+  /* the picture gives its place to the film, which starts loading now */
+  play.addEventListener("click", function () { play.hidden = true; film.hidden = false; film.play().catch(function () {}); film.focus(); });
+  site.onLang(draw); draw(site.lang);
+})();
+</script>
+</body>
+</html>
