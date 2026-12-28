@@ -121,8 +121,14 @@ var FILM = { LIGHTS: true };
       g.circle(20, 78, 13, M, true); g.circle(20, 78, 6, P, true);
       g.rect(44, PY, 1, 22, I); g.rect(33, 80, 23, 1, I); [[34, 0], [44, 5], [54, 1]].forEach(function (q, i) { g.rect(q[0], 81, 1, 6 + q[1], I); if (i === 1) heart(g, q[0] - 2, 92, P); else g.circle(q[0], 89 + q[1], 2, M, true); });
       g.rect(8, 116, 58, 3, I); g.rect(8, 116, 3, 34, I); g.rect(63, 116, 3, 34, I); g.rect(8, 140, 58, 3, I);
-      g.rect(12, 128, 50, 12, M); g.rect(12, 127, 50, 1, I); g.circle(23, 125, 5, I, true); g.circle(23, 125, 4, P, true); g.rect(21, 125, 2, 1, I); g.rect(25, 125, 2, 1, I); g.rect(30, 121, 30, 7, I); g.rect(31, 122, 28, 6, P);
-      for (var i = 0; i < 9; i++) g.rect(13 + i * 6, 119, 1, 21, I);
+      g.rect(12, 128, 50, 12, M); g.rect(12, 127, 50, 1, I);
+      /* pillow, blanket, then the head drawn over the blanket's near edge so head and body are one shape */
+      g.rect(13, 128, 20, 4, I); g.rect(14, 129, 18, 2, P);
+      g.rect(26, 124, 30, 7, I); g.rect(27, 125, 28, 5, P);
+      g.circle(25, 125, 5, I, true); g.circle(25, 125, 4, P, true);
+      g.rect(25, 125, 2, 1, I); g.rect(25, 126, 2, 1, M); g.rect(24, 121, 2, 1, I);
+      /* the front bars stay in front, 8 apart: the face and the neck (23..29) sit in the one bay between x=22 and x=30 */
+      for (var i = 0; i < 6; i++) g.rect(14 + i * 8, 119, 1, 21, I);
       /* one finger on the lips, and the other hand for the bag */
       hands(g, t, { x: 80, arm: 5, low: 13, at: 2.9, draw: function (x, y, p) {
         /* the near arm does it all: hangs, goes up with one finger to the lips, comes down and takes the bag */
