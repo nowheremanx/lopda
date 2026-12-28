@@ -1,0 +1,33 @@
+/* Three made-up cities as named streets in metres, for trying the generator with no network. They only have the shape of the
+   real thing (two carriageways, side roads, small streets, a crooked old town); no map data was copied. */
+function fakeCities() {
+  "use strict";
+  var seed = 7; function rnd() { seed = seed * 16807 % 2147483647; return seed / 2147483647; }
+  function bend(a, b, wobble) {
+    var p = [], n = Math.max(2, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 90)), i;
+    for (i = 0; i <= n; i++) p.push([a[0] + (b[0] - a[0]) * i / n + (i && i < n ? (rnd() - 0.5) * wobble : 0), a[1] + (b[1] - a[1]) * i / n + (i && i < n ? (rnd() - 0.5) * wobble : 0)]);
+    return p;
+  }
+  /* cut into pieces, as the data comes */
+  function add(out, kind, name, p) { for (var i = 0; i + 1 < p.length; i += 2) out.push({ kind: kind, name: name, points: p.slice(i, i + 3) }); }
+  function road(out, kind, name, a, b, gap, wobble) {
+    var l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l, p = bend(a, b, wobble || 0);
+    (gap ? [-gap / 2, gap / 2] : [0]).forEach(function (g) { var q = p.map(function (c) { return [c[0] + nx * g, c[1] + ny * g]; }); if (g > 0) q.reverse(); add(out, kind, name, q); });
+  }
+  var big = [], grid = [], old = [], i, a, b;
+  /* wide blocks, a ring road with side roads, small streets inside */
+  [["trunk", "东三环", 0, 34], ["trunk", "东三环", 10, 90], ["primary", "西大望路", 1150, 26], ["secondary", "金桐东路", 430, 0], ["tertiary", "光华路", 760, 0], ["secondary", "东大桥路", -760, 18], ["primary", "建国门外大街", -1700, 30]].forEach(function (r) { road(big, r[0], r[1], [r[2] - 40, -2000], [r[2] + 30, 2000], r[3], 14); });
+  [["primary", "朝阳路", -1000, 28], ["secondary", "光华路", -470, 12], ["primary", "建国路", 40, 40], ["primary", "建国路", 50, 95], ["trunk", "通惠河北路", 620, 30], ["secondary", "广庄路", 1300, 14], ["primary", "朝阳北路", -1650, 24]].forEach(function (r) { road(big, r[0], r[1], [-2200, r[2] + 20], [2200, r[2] - 15], r[3], 16); });
+  for (i = 0; i < 60; i++) { a = (rnd() - 0.5) * 3200; b = (rnd() - 0.5) * 3000; if (rnd() < 0.5) road(big, "residential", "小街" + i, [a, b], [a + 260 + rnd() * 200, b + rnd() * 30], 0, 10); else road(big, "residential", "小巷" + i, [a, b], [a + rnd() * 30, b + 240 + rnd() * 200], 0, 10); }
+  /* a tight turned grid with one road across it */
+  var C = Math.cos(0.5), S = Math.sin(0.5); function turn(x, y) { return [x * C - y * S, x * S + y * C]; }
+  for (i = -12; i <= 12; i++) road(grid, i % 4 ? "secondary" : "primary", "Avenue " + (i + 13), turn(i * 270, -2600), turn(i * 270, 2600), 0, 0);
+  for (i = -34; i <= 34; i++) road(grid, i % 8 ? "residential" : "primary", "Street " + (i + 35), turn(-3000, i * 80), turn(3000, i * 80), 0, 0);
+  road(grid, "secondary", "Broadway", turn(500, -2600), turn(-600, 2600), 0, 30);
+  /* an old town: rings and spokes, nothing straight */
+  for (i = 0; i < 11; i++) { a = i * Math.PI * 2 / 11 + rnd() * 0.25; road(old, i % 3 ? "tertiary" : "primary", "Spoke " + i, [Math.cos(a) * 60, Math.sin(a) * 60], [Math.cos(a + 0.2) * 1900, Math.sin(a + 0.2) * 1900], i % 3 ? 0 : 18, 60); }
+  [140, 330, 560, 820, 1150, 1500].forEach(function (r, k) { var p = []; for (var t = 0; t <= 40; t++) { var w = t * Math.PI / 20; p.push([Math.cos(w) * r * (1 + 0.08 * Math.sin(3 * w + k)), Math.sin(w) * r * (1 + 0.06 * Math.cos(2 * w + k))]); } add(old, k % 2 ? "secondary" : "residential", "Ring " + k, p); });
+  for (i = 0; i < 70; i++) { a = rnd() * 6.28; b = 200 + rnd() * 1200; road(old, "residential", "Lane " + i, [Math.cos(a) * b, Math.sin(a) * b], [Math.cos(a) * b + (rnd() - 0.5) * 420, Math.sin(a) * b + (rnd() - 0.5) * 420], 0, 30); }
+  return { big: big, grid: grid, old: old };
+}
+if (typeof module === "object") module.exports = fakeCities;
