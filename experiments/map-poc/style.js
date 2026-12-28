@@ -37,4 +37,25 @@ function mapSteps(zoom) {
   for (var i = 0; i < roads.length; i++) step(roads[i][0], roads[i][1], roads[i][2], KEEP, SOLID);
   return new Float64Array(out);
 }
-if (typeof module === "object") module.exports = mapSteps;
+
+/* Which names to write at a zoom, the most wanted first: a name is left out where one before it already stands.
+   Three numbers a class: [class, mark, apart]. mark: 0 none, 1 a square, 2 a diamond. The same name is not written again
+   closer than `apart` pixels; along a street it comes back about that often. */
+function mapLabels(zoom) {
+  "use strict";
+  var CITY = 15, TOWN = 16, AREA = 17, STATION = 18, SIGHT = 19, PUBLIC = 20, WATER = 21, MAJOR = 22, MEDIUM = 23, MINOR = 24;
+  var out = [];
+  function label(from, to, cls, mark, apart) { if (zoom >= from && zoom < to) out.push(cls, mark, apart); }
+  label(3, 12, CITY, 0, 200);
+  label(8, 13.5, TOWN, 0, 200);
+  label(13, 19, STATION, 1, 120);
+  label(12.5, 19, MAJOR, 0, 230);
+  label(14.3, 19, SIGHT, 2, 120);
+  label(11, 15.5, AREA, 0, 200);
+  label(13.5, 19, MEDIUM, 0, 210);
+  label(11, 19, WATER, 0, 250);
+  label(15.3, 19, PUBLIC, 2, 120);
+  label(14.5, 19, MINOR, 0, 210);
+  return new Float64Array(out);
+}
+if (typeof module === "object") module.exports = { mapSteps: mapSteps, mapLabels: mapLabels };

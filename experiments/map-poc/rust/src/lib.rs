@@ -2,7 +2,7 @@
 //! order, so the two can be read side by side and their timings compared.
 //!
 //! No crates and no `unsafe`, apart from the `#[unsafe(no_mangle)]` that gives each function at the end its plain name.
-//! The file reads top to bottom: 1. decoding, 2. painting, 3. what the page calls.
+//! The file reads top to bottom: 1. decoding, 2. painting, 3. names, 4. what the page calls.
 
 use std::cell::RefCell;
 
@@ -22,7 +22,18 @@ const MOTORWAY: usize = 11;
 const RAIL: usize = 12;
 const BORDER: usize = 13;
 const TUNNEL: usize = 14;
-const CLASSES: usize = 15;
+// From here on, names.
+const CITY: usize = 15;
+const TOWN: usize = 16;
+const AREA: usize = 17;
+const STATION: usize = 18;
+const SIGHT: usize = 19;
+const PUBLIC: usize = 20;
+const WATER_NAME: usize = 21;
+const MAJOR_NAME: usize = 22;
+const MEDIUM_NAME: usize = 23;
+const MINOR_NAME: usize = 24;
+const CLASSES: usize = 25;
 
 /* ---------- 1. decoding ---------- */
 
@@ -126,6 +137,22 @@ struct Props<'a> {
     rail: bool,
     level: u64,
     maritime: bool,
+    poi: Option<usize>,
+    name: &'a [u8],
+    name_en: &'a [u8],
+}
+
+/// A named point worth showing: something to see, or something to go to.
+fn poi_class(key: &[u8], value: &[u8]) -> Option<usize> {
+    match (key, value) {
+        (b"tourism", b"attraction" | b"museum" | b"gallery" | b"zoo" | b"theme_park" | b"viewpoint")
+        | (b"historic", b"castle" | b"fort" | b"monument")
+        | (b"leisure", b"stadium")
+        | (b"man_made", b"tower" | b"lighthouse")
+        | (b"shop", b"mall" | b"department_store") => Some(SIGHT),
+        (b"amenity", b"theatre" | b"arts_centre" | b"university" | b"hospital" | b"library" | b"townhall") => Some(PUBLIC),
+        _ => None,
+    }
 }
 
 /// `None` is a feature this map does not show.
@@ -138,6 +165,24 @@ fn classify(layer: &[u8], p: &Props) -> Option<usize> {
         b"buildings" => BUILDING,
         b"street_polygons" if !p.tunnel => PLAZA,
         b"boundaries" if p.level == 2 && !p.maritime => BORDER,
+        b"pois" => return p.poi,
+        b"water_polygons_labels" => WATER_NAME,
+        b"public_transport" => match p.kind {
+            b"station" | b"halt" | b"aerodrome" => STATION,
+            _ => return None,
+        },
+        b"place_labels" => match p.kind {
+            b"capital" | b"state_capital" | b"city" => CITY,
+            b"town" => TOWN,
+            b"suburb" | b"quarter" | b"neighbourhood" | b"village" | b"hamlet" | b"island" => AREA,
+            _ => return None,
+        },
+        b"street_labels" => match p.kind {
+            b"motorway" | b"trunk" | b"primary" => MAJOR_NAME,
+            b"secondary" | b"tertiary" => MEDIUM_NAME,
+            b"unclassified" | b"residential" | b"living_street" | b"pedestrian" => MINOR_NAME,
+            _ => return None,
+        },
         b"land" => match p.kind {
             b"forest" | b"grass" | b"meadow" | b"orchard" | b"vineyard" | b"allotments" | b"village_green"
             | b"recreation_ground" | b"heath" | b"scrub" | b"grassland" | b"golf_course" | b"park" | b"garden"
@@ -172,7 +217,8 @@ fn wanted(layer: &[u8]) -> bool {
     matches!(
         layer,
         b"ocean" | b"water_polygons" | b"water_lines" | b"pier_polygons" | b"buildings" | b"street_polygons"
-            | b"boundaries" | b"land" | b"streets"
+            | b"boundaries" | b"land" | b"streets" | b"street_labels" | b"public_transport" | b"pois"
+            | b"place_labels" | b"water_polygons_labels"
     )
 }
 
@@ -184,6 +230,7 @@ struct Point {
 
 /// A feature is a run of parts (rings or lines), and a part is a run of points; both live in the tile's long lists.
 struct Feature {
+    name: Option<Name>,
     extent: f64,
     first_point: usize,
     first_part: usize,
@@ -200,14 +247,14 @@ struct Tile {
 }
 
 impl Tile {
-    fn decode(bytes: &[u8]) -> Tile {
+    fn decode(bytes: &[u8], font: &Font) -> Tile {
         let mut tile = Tile { points: Vec::new(), part_ends: Vec::new(), by_class: Default::default() };
         // A point takes at least two bytes, so the list never has to grow.
         tile.points.reserve(bytes.len() / 2);
         let mut r = Reader::new(bytes);
         while r.more() {
             match r.tag() {
-                (3, _) => tile.decode_layer(r.chunk()),
+                (3, _) => tile.decode_layer(r.chunk(), font),
                 (_, wire) => r.skip(wire),
             }
         }
@@ -216,7 +263,7 @@ impl Tile {
     }
 
     /// The keys and values a feature refers to come after the features, so a layer is read twice: first where things are.
-    fn decode_layer(&mut self, bytes: &[u8]) {
+    fn decode_layer(&mut self, bytes: &[u8], font: &Font) {
         let mut name: &[u8] = b"";
         let (mut features, mut keys, mut values) = (Vec::new(), Vec::new(), Vec::new());
         let mut extent = 4096;
@@ -237,11 +284,13 @@ impl Tile {
             }
         }
         for feature in features {
-            self.decode_feature(feature, name, &keys, &values, extent as f64);
+            self.decode_feature(feature, name, &keys, &values, extent as f64, font);
         }
     }
 
-    fn decode_feature(&mut self, bytes: &[u8], layer: &[u8], keys: &[&[u8]], values: &[Value], extent: f64) {
+    fn decode_feature(
+        &mut self, bytes: &[u8], layer: &[u8], keys: &[&[u8]], values: &[Value], extent: f64, font: &Font,
+    ) {
         let mut props = Props::default();
         let mut geometry: &[u8] = b"";
         let mut r = Reader::new(bytes);
@@ -258,6 +307,9 @@ impl Tile {
                             b"rail" => props.rail = value.is_true(),
                             b"admin_level" => props.level = value.number(),
                             b"maritime" => props.maritime = value.is_true(),
+                            b"name" => props.name = value.text(),
+                            b"name_en" => props.name_en = value.text(),
+                            _ if layer == b"pois" && props.poi.is_none() => props.poi = poi_class(key, value.text()),
                             _ => {}
                         }
                     }
@@ -267,9 +319,18 @@ impl Tile {
             }
         }
         let Some(class) = classify(layer, &props) else { return };
+        // The local name, if the font can write it.
+        let name = match class {
+            CITY.. => Name::read(props.name, font).or_else(|| Name::read(props.name_en, font)),
+            _ => None,
+        };
+        if class >= CITY && name.is_none() {
+            return;
+        }
 
         let first_point = self.points.len();
         let mut f = Feature {
+            name,
             extent,
             first_point,
             first_part: self.part_ends.len(),
@@ -581,7 +642,369 @@ fn stroke(tile: &Tile, f: &Feature, at: Place, canvas: &mut Canvas, ink: Ink, r:
     }
 }
 
-/* ---------- 3. what the page calls ---------- */
+/* ---------- 3. names ---------- */
+
+const LINE: i32 = 13;
+const WIDEST: i32 = 78;
+const MARK: i32 = 4;
+
+/// One letter of the pixel font: 14 rows of dots, the leftmost in the lowest bit.
+struct Letter {
+    code: u32,
+    width: i32,
+    rows: [u16; 14],
+}
+
+impl Letter {
+    fn is_wide(&self) -> bool {
+        self.code >= 0x2e80 // Chinese, kana and their like
+    }
+}
+
+#[derive(Default)]
+struct Font {
+    letters: Vec<Letter>,
+}
+
+impl Font {
+    /// 32 bytes a letter, in order of letter (see font.js).
+    fn read(bytes: &[u8]) -> Font {
+        let letter = |b: &[u8]| {
+            let head = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+            let rows = std::array::from_fn(|y| u16::from_le_bytes([b[4 + y * 2], b[5 + y * 2]]));
+            Letter { code: head >> 8, width: (head & 255) as i32, rows }
+        };
+        Font { letters: bytes.chunks_exact(32).map(letter).collect() }
+    }
+    fn find(&self, code: u32) -> Option<usize> {
+        self.letters.binary_search_by_key(&code, |l| l.code).ok()
+    }
+}
+
+/// A name is turned into letters of the font once, when its tile is decoded: `letters` are places in the font. For names
+/// that stand on a point it is also cut into lines.
+struct Name {
+    letters: Vec<usize>,
+    width: i32,
+    lines: Vec<Line>,
+}
+
+struct Line {
+    from: usize,
+    to: usize,
+    width: i32,
+}
+
+impl Name {
+    /// `None` if it is empty or the font cannot write it.
+    fn read(bytes: &[u8], font: &Font) -> Option<Name> {
+        if bytes.is_empty() {
+            return None;
+        }
+        let text = String::from_utf8_lossy(bytes);
+        let letters = text.chars().map(|c| font.find(c as u32)).collect::<Option<Vec<usize>>>()?;
+        let width = Name::width_of(&letters, font);
+        let lines = Name::cut_lines(&letters, font);
+        Some(Name { letters, width, lines })
+    }
+    fn width_of(letters: &[usize], font: &Font) -> i32 {
+        letters.iter().map(|&l| font.letters[l].width).sum()
+    }
+    fn cut_lines(letters: &[usize], font: &Font) -> Vec<Line> {
+        let letter = |i: usize| &font.letters[letters[i]];
+        let line = |from, to| Line { from, to, width: Name::width_of(&letters[from..to], font) };
+        let is_space = |i: usize| letter(i).code == 32;
+        let (mut lines, mut start, mut cut, mut width) = (Vec::new(), 0, None, 0);
+        for i in 0..letters.len() {
+            if is_space(i) || (i > start && (letter(i).is_wide() || letter(i - 1).is_wide())) {
+                cut = Some(i);
+            }
+            if let Some(at) = cut
+                && width + letter(i).width > WIDEST
+                && at > start
+            {
+                lines.push(line(start, at));
+                start = if is_space(at) { at + 1 } else { at };
+                cut = None;
+                width = if start < i { Name::width_of(&letters[start..i], font) } else { 0 };
+            }
+            width += letter(i).width;
+        }
+        if start < letters.len() {
+            lines.push(line(start, letters.len()));
+        }
+        lines
+    }
+}
+
+fn nearest(v: f64) -> i32 {
+    (v + 0.5).floor() as i32
+}
+
+#[derive(Clone, Copy)]
+struct Area {
+    x0: i32,
+    y0: i32,
+    x1: i32,
+    y1: i32,
+}
+
+/// Which names to write, from style.js: a class, a mark (0 none, 1 a square, 2 a diamond), and how far apart the same
+/// name must be.
+struct Label {
+    class: usize,
+    mark: i32,
+    apart: f64,
+}
+
+/// A name already on the map: whose letters, and where.
+struct Written {
+    letters: Vec<usize>,
+    x: f64,
+    y: f64,
+}
+
+/// Every name is tried in the order of the label list, and written only where it covers none written before.
+#[derive(Default)]
+struct Writer {
+    /// The room taken so far.
+    areas: Vec<Area>,
+    /// What stands where, so that no name comes twice nearby.
+    written: Vec<Written>,
+    /// Used again from name to name: the room this one wants, its letters' corners, and the street it follows.
+    mine: Vec<Area>,
+    spots: Vec<(i32, i32)>,
+    path: Path,
+}
+
+impl Writer {
+    fn is_repeat(&self, letters: &[usize], x: f64, y: f64, apart: f64) -> bool {
+        self.written.iter().any(|o| {
+            let (dx, dy) = (o.x - x, o.y - y);
+            dx * dx + dy * dy < apart * apart && o.letters == letters
+        })
+    }
+    /// Is all of `mine` free, and at least some of it on the screen?
+    fn is_free(&self, canvas: &Canvas) -> bool {
+        let (w, h) = (canvas.width as i32, canvas.height as i32);
+        let free = |a: &Area| !self.areas.iter().any(|b| a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0);
+        self.mine.iter().any(|a| a.x0 < w && a.x1 > 0 && a.y0 < h && a.y1 > 0) && self.mine.iter().all(free)
+    }
+    fn take(&mut self, letters: &[usize], x: f64, y: f64) {
+        self.areas.extend_from_slice(&self.mine);
+        self.written.push(Written { letters: letters.to_vec(), x, y });
+    }
+
+    /// A name on a point: under it, or else above, right or left of it. mark 0: no mark, the name stands on the point.
+    fn name_on_point(&mut self, name: &Name, at: (f64, f64), label: &Label, font: &Font, canvas: &mut Canvas) {
+        let (x, y) = (nearest(at.0), nearest(at.1));
+        if name.lines.len() > 3 || self.is_repeat(&name.letters, x.into(), y.into(), label.apart) {
+            return;
+        }
+        let w = name.lines.iter().map(|l| l.width).max().unwrap_or(0);
+        let h = name.lines.len() as i32 * LINE;
+        let gap = MARK + 2;
+        let around = [
+            (x - w / 2, y + gap),
+            (x - w / 2, y - gap - h),
+            (x + gap, y - h / 2),
+            (x - gap - w, y - h / 2),
+        ];
+        let on_it = [(x - w / 2, y - h / 2)];
+        let corners = if label.mark > 0 { &around[..] } else { &on_it[..] };
+        for &(left, top) in corners {
+            self.mine.clear();
+            self.mine.push(Area { x0: left - 1, y0: top - 1, x1: left + w + 1, y1: top + h });
+            if label.mark > 0 {
+                self.mine.push(Area { x0: x - MARK, y0: y - MARK, x1: x + MARK + 1, y1: y + MARK + 1 });
+            }
+            if !self.is_free(canvas) {
+                continue;
+            }
+            self.take(&name.letters, x.into(), y.into());
+            for halo in [true, false] {
+                for (line, top) in name.lines.iter().zip((top..).step_by(LINE as usize)) {
+                    let mut at = left + (w - line.width) / 2;
+                    for &l in &name.letters[line.from..line.to] {
+                        canvas.letter(&font.letters[l], at, top, false, halo);
+                        at += font.letters[l].width;
+                    }
+                }
+            }
+            if label.mark > 0 {
+                canvas.mark(label.mark, x, y);
+            }
+            return;
+        }
+    }
+
+    /// A name along a street. The letters stand upright (or all lie on their back when the street is steep) and only step
+    /// up and down with it: a turned pixel letter would be a smudge. Chinese goes down a steep street letter by letter.
+    fn name_street(
+        &mut self, tile: &Tile, f: &Feature, name: &Name, at: Place, apart: f64, font: &Font, canvas: &mut Canvas,
+    ) {
+        let width = f64::from(name.width);
+        for line in parts(tile, f) {
+            self.path.set(line.iter().map(|&p| at.on_screen(p)));
+            let length = self.path.length();
+            if length < width {
+                continue;
+            }
+            // In the middle, and again every `apart` pixels both ways: places that stay put when the map is dragged.
+            let each = ((length - width) / 2.0 / apart).floor() as i32;
+            for j in -each..=each {
+                self.name_along(name, length / 2.0 + f64::from(j) * apart, apart, font, canvas);
+            }
+        }
+    }
+
+    fn name_along(&mut self, name: &Name, middle: f64, apart: f64, font: &Font, canvas: &mut Canvas) {
+        let letters = &name.letters;
+        let reach = f64::from(name.width);
+        let (mx, my) = self.path.point_at(middle);
+        if mx < -reach || mx > canvas.width as f64 + reach || my < -reach || my > canvas.height as f64 + reach {
+            return;
+        }
+        let a = self.path.point_at(middle - reach / 2.0);
+        let b = self.path.point_at(middle + reach / 2.0);
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let chord = (dx * dx + dy * dy).sqrt();
+        if chord < reach * 0.94 {
+            return; // too much of a bend
+        }
+        let steep = dy.abs() > dx.abs();
+        let stacked = steep && font.letters[letters[0]].is_wide();
+        let turned = steep && !stacked;
+        let total = if stacked { letters.len() as i32 * LINE } else { name.width };
+        let half = f64::from(total) / 2.0;
+        let stretch = chord / dx.abs().max(dy.abs());
+        if f64::from(total) * stretch / 2.0 > middle.min(self.path.length() - middle)
+            || self.is_repeat(letters, mx, my, apart * 0.9)
+        {
+            return;
+        }
+        // Read left to right, top to bottom, or from the bottom up.
+        let forward = if stacked { dy > 0.0 } else if turned { dy < 0.0 } else { dx > 0.0 };
+        let way = if forward { 1.0 } else { -1.0 };
+        let x0 = nearest(mx - half);
+        let y0 = nearest(if turned { my + half } else { my - half });
+        let mut done = 0;
+        self.mine.clear();
+        self.spots.clear();
+        for &l in letters {
+            let w = font.letters[l].width;
+            let step = if stacked { LINE } else { w };
+            let (px, py) = self.path.point_at(middle + way * (f64::from(done) + f64::from(step) / 2.0 - half) * stretch);
+            let (x, y) = if stacked {
+                (nearest(px - f64::from(w) / 2.0), y0 + done)
+            } else if turned {
+                (nearest(px - 6.0), y0 - done - w)
+            } else {
+                (x0 + done, nearest(py - 6.0))
+            };
+            let (wide, high) = if turned { (13, w + 1) } else { (w + 1, 13) };
+            self.spots.push((x, y));
+            self.mine.push(Area { x0: x - 1, y0: y - 1, x1: x + wide, y1: y + high });
+            done += step;
+        }
+        if !self.is_free(canvas) {
+            return;
+        }
+        self.take(letters, mx, my);
+        for halo in [true, false] {
+            for (&l, &(x, y)) in letters.iter().zip(&self.spots) {
+                canvas.letter(&font.letters[l], x, y, turned, halo);
+            }
+        }
+    }
+}
+
+/// A street on the screen, and how far along it each of its points is.
+#[derive(Default)]
+struct Path {
+    points: Vec<(f64, f64, f64)>,
+}
+
+impl Path {
+    fn set(&mut self, points: impl Iterator<Item = (f64, f64)>) {
+        self.points.clear();
+        let mut length = 0.0;
+        for (x, y) in points {
+            if let Some(&(px, py, _)) = self.points.last() {
+                let (dx, dy) = (x - px, y - py);
+                let piece = (dx * dx + dy * dy).sqrt();
+                if piece == 0.0 {
+                    continue;
+                }
+                length += piece;
+            }
+            self.points.push((x, y, length));
+        }
+    }
+    fn length(&self) -> f64 {
+        self.points.last().map_or(0.0, |p| p.2)
+    }
+    /// The point d pixels along the path. Needs at least two points.
+    fn point_at(&self, d: f64) -> (f64, f64) {
+        let mut i = 1;
+        while i < self.points.len() - 1 && self.points[i].2 < d {
+            i += 1;
+        }
+        let ((ax, ay, a), (bx, by, b)) = (self.points[i - 1], self.points[i]);
+        let t = (d - a) / (b - a);
+        (ax + (bx - ax) * t, ay + (by - ay) * t)
+    }
+}
+
+impl Canvas {
+    fn dot(&mut self, x: i32, y: i32, tone: u8) {
+        if x >= 0 && (x as usize) < self.width && y >= 0 && (y as usize) < self.height {
+            self.out[y as usize * self.width + x as usize] = tone;
+        }
+    }
+
+    /// One letter with its corner at x, y; turned: lying on its back, read from the bottom up. halo paints the paper-
+    /// coloured edge around it instead of the letter: its dots, spread by one in every direction.
+    fn letter(&mut self, letter: &Letter, x: i32, y: i32, turned: bool, halo: bool) {
+        let tone = if halo { 3 } else { 0 };
+        // Bit 0 is one dot left of the letter.
+        let row = |y: i32| if (0..14).contains(&y) { u32::from(letter.rows[y as usize]) << 1 } else { 0 };
+        for gy in -1..=14 {
+            let mut bits = row(gy);
+            if halo {
+                bits |= row(gy - 1) | row(gy + 1);
+                bits |= bits << 1 | bits >> 1;
+            }
+            let mut gx = -1;
+            while bits != 0 {
+                if bits & 1 == 1 {
+                    if turned {
+                        self.dot(x + gy, y + letter.width - 1 - gx, tone);
+                    } else {
+                        self.dot(x + gx, y + gy, tone);
+                    }
+                }
+                gx += 1;
+                bits >>= 1;
+            }
+        }
+    }
+
+    fn mark(&mut self, mark: i32, x: i32, y: i32) {
+        for dy in -MARK..=MARK {
+            for dx in -MARK..=MARK {
+                let (ax, ay) = (dx.abs(), dy.abs());
+                let far = if mark == 1 { ax.max(ay) } else { ax + ay }; // 1 a square, 2 a diamond
+                if far <= MARK {
+                    let paper = far == MARK || (mark == 1 && far == 1);
+                    self.dot(x + dx, y + dy, if paper { 3 } else { 0 });
+                }
+            }
+        }
+    }
+}
+
+/* ---------- 4. what the page calls ---------- */
 
 #[derive(Default)]
 struct Core {
@@ -593,6 +1016,11 @@ struct Core {
     steps: Vec<Step>,
     canvas: Canvas,
     filler: Filler,
+    font: Font,
+    labels: Vec<Label>,
+    /// The tiles whose names are wanted: which, and left, top and size.
+    named: Vec<(usize, f64, f64, f64)>,
+    writer: Writer,
 }
 
 thread_local! {
@@ -604,7 +1032,7 @@ fn with<T>(f: impl FnOnce(&mut Core) -> T) -> T {
     CORE.with_borrow_mut(f)
 }
 
-/// Room for `len` bytes of a tile; answers the address to write them to.
+/// Room for `len` bytes of a tile or the font; answers the address to write them to.
 #[unsafe(no_mangle)]
 pub extern "C" fn inbox(len: usize) -> *mut u8 {
     with(|core| {
@@ -616,7 +1044,7 @@ pub extern "C" fn inbox(len: usize) -> *mut u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn add_tile() -> usize {
     with(|core| {
-        core.tiles.push(Some(Tile::decode(&core.inbox)));
+        core.tiles.push(Some(Tile::decode(&core.inbox, &core.font)));
         core.tiles.len() - 1
     })
 }
@@ -682,6 +1110,57 @@ pub extern "C" fn draw_tile(
                 }
             }
         }
+    });
+}
+
+/// The font is in the inbox.
+#[unsafe(no_mangle)]
+pub extern "C" fn set_font() {
+    with(|core| core.font = Font::read(&core.inbox));
+}
+
+/// The label list is in `numbers`, 3 a label.
+#[unsafe(no_mangle)]
+pub extern "C" fn set_labels() {
+    with(|core| {
+        let label = |n: &[f64]| Label { class: n[0] as usize, mark: n[1] as i32, apart: n[2] };
+        core.labels.clear();
+        core.labels.extend(core.numbers.chunks_exact(3).map(label));
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn name_tile(id: usize, left: f64, top: f64, size: f64) {
+    with(|core| core.named.push((id, left, top, size)));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn draw_names() {
+    const MARGIN: f64 = 100.0;
+    with(|core| {
+        let (font, writer, canvas) = (&core.font, &mut core.writer, &mut core.canvas);
+        let (w, h) = (canvas.width as f64 + MARGIN, canvas.height as f64 + MARGIN);
+        writer.areas.clear();
+        writer.written.clear();
+        for label in &core.labels {
+            for &(id, left, top, size) in &core.named {
+                let Some(tile) = &core.tiles[id] else { continue };
+                for f in &tile.by_class[label.class] {
+                    let Some(name) = &f.name else { continue };
+                    let at = Place { left, top, scale: size / f.extent };
+                    let (min, max) = (at.on_screen(f.min), at.on_screen(f.max));
+                    if max.0 < -MARGIN || min.0 > w || max.1 < -MARGIN || min.1 > h {
+                        continue;
+                    }
+                    if label.class >= MAJOR_NAME {
+                        writer.name_street(tile, f, name, at, label.apart, font, canvas);
+                    } else {
+                        writer.name_on_point(name, at.on_screen(tile.points[f.first_point]), label, font, canvas);
+                    }
+                }
+            }
+        }
+        core.named.clear();
     });
 }
 

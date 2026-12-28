@@ -16,11 +16,12 @@ experiments/map-poc/rust/build.sh           # after a change to the Rust: rebuil
 | `core.js` | the JS core: decode a tile, fill, draw lines |
 | `rust/src/lib.rs` | the Rust core, same steps and names in the same order; no crates |
 | `wasm.js` | the glue, no wasm-bindgen: copy bytes in, call, look at the pixels in place |
-| `style.js` | the look, as a list of steps both cores are given |
+| `style.js` | the look, as lists both cores are given: what to paint, and which names to write |
+| `font.js` | packs `sdk/fonts/lopix12.json` (12 dots, OFL) for the cores |
 | `demo-tile.js` | a made-up city as a vector tile, written from scratch, no OSM data |
 | `index.html` | tiles, dragging, the switches, the bench |
 
-**What is timed.** Draw: handing over the style, clearing, painting every tile on the screen; for Rust the copy of the style
+**What is timed.** Draw: handing over the style, clearing, painting every tile on the screen, writing the names; for Rust the copy of the style
 numbers is inside. Decode: bytes to lists, with the copy into wasm memory inside. Paste: one byte a pixel to colours to
 the canvas, JS for both. The bench lets the ways take turns, warms up once and reports the median of seven rounds.
 
@@ -31,7 +32,11 @@ must match pixel for pixel. The bench checks it on the view shown, `check.mjs` o
 [usage policy](https://operations.osmfoundation.org/policies/vector/): fetch only what is looked at, keep the cache headers,
 show the credit, no bulk or offline download. So no OSM tile is in this repo.
 
-**Left out.** No names on the map. No cache of the drawn picture (dragging repaints everything, on purpose). Bad tiles are
+**Names.** Both cores place and write them: streets, stations, sights, quarters, in the order `mapLabels` gives, each only
+where it covers none written before. Letters are never turned freely, only stepped along the street, stacked, or laid on
+their back. The local name is used if the font can write it, else the English one, else none.
+
+**Left out.** No building names: the tiles have none. No cache of the drawn picture (dragging repaints everything, on purpose). Bad tiles are
 not handled: they stop the core.
 
 **To try next in Rust.** Fill without sorting: for each edge and row add its direction to a counter at the pixel where it
