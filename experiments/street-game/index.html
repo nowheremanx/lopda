@@ -45,11 +45,11 @@ a{color:inherit}
 <script src="../../registry/apps/courier-king/src/08-names.js"></script>
 <script src="../../registry/apps/courier-king/src/10-rules.js"></script>
 <!-- v: raise it with every change, or a phone may pair a new page with old scripts for ten minutes -->
-<script src="roads.js?v=1"></script>
-<script src="generate.js?v=1"></script>
-<script src="judge.js?v=1"></script>
-<script src="play.js?v=1"></script>
-<script src="fake-cities.js?v=1"></script>
+<script src="roads.js?v=2"></script>
+<script src="generate.js?v=2"></script>
+<script src="judge.js?v=2"></script>
+<script src="play.js?v=2"></script>
+<script src="fake-cities.js?v=2"></script>
 <script>
 (function () {
 "use strict";
@@ -61,7 +61,7 @@ var PLACES = [
   { id: "paris", name: "巴黎玛黑区", place: ["玛黑", "Le Marais", "巴黎", "Paris"], lat: 48.8590, lon: 2.3600 },
   { id: "big", name: "假城市 1（不联网）", fake: "big" }, { id: "old", name: "假城市 2（不联网）", fake: "old" }
 ];
-var REACH = 1250, tiles = {}, turn = 0;                      // metres of streets around the middle
+var REACH = 1600, tiles = {}, turn = 0;                      // metres of streets around the middle
 
 /* ---- the streets around a place, in metres ---- */
 function mercator(lat, lon) { var s = Math.sin(lat * Math.PI / 180); return [lon / 360 + 0.5, 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)]; }
@@ -163,7 +163,7 @@ function make(p) {
     if (mine !== turn) return;
     say(streets.length + " 段路，在算地图…");
     return new Promise(function (done) { setTimeout(done, 30); }).then(function () {
-      var t0 = performance.now(), m = generateMap(streets, { reach: p.fake ? 0 : REACH, place: p.place, glyphs: Object.keys(CK.NAMES) }), ms = performance.now() - t0;
+      var t0 = performance.now(), m = generateMap(streets, { half: +(/[?&]half=(\d+)/.exec(location.search) || [])[1], apart: +(/[?&]apart=(\d+)/.exec(location.search) || [])[1], reach: p.fake ? 0 : REACH, place: p.place, glyphs: Object.keys(CK.NAMES) }), ms = performance.now() - t0;
       if (mine !== turn) return;
       if (!m) { say("这里的路太少，拼不出一张能骑的地图。换个地方试试。"); return; }
       show(m);
@@ -181,7 +181,7 @@ function facts(m, ms, p) {
   var j = judgeMap(CK, m.map), box = $("facts"); box.textContent = "";
   function line(t) { var q = document.createElement("p"); q.textContent = t; box.appendChild(q); }
   line("单王自己的地图检查：" + (j.wrong.length ? "没过，" + j.wrong.slice(0, 3).join("；") : "全过。") + " 机器骑手清醒时和小飞送的单数是 " + j.awake + "，犯困时 " + j.sleepy + "；手画的国贸是 " + byHand.awake + " 和 " + byHand.sleepy + "。");
-  line("取了方圆 " + m.half + " 米，算了 " + Math.round(ms) + " 毫秒。" + (m.missing.length ? "游戏字库写不出的路名：" + m.missing.slice(0, 12).join("、") + "。" : ""));
+  line("取了方圆 " + m.half + " 米（隔 " + m.apart + "，接 " + m.reach + "，分 " + m.score.toFixed(1) + "），算了 " + Math.round(ms) + " 毫秒。" + (m.missing.length ? "游戏字库写不出的路名：" + m.missing.slice(0, 12).join("、") + "。" : ""));
   if (m.dropped.length) line("为了好骑又去掉了 " + m.dropped.length + " 条路。");
 }
 PLACES.forEach(function (p) { var o = document.createElement("option"); o.value = p.id; o.textContent = p.name; $("place").appendChild(o); });

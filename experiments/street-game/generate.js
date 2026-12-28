@@ -376,10 +376,10 @@ var generateMap = (function () {
     return { map: map, notes: notes, missing: Object.keys(missing) };
   }
 
-  function once(streets, half, apart, o) {
+  function once(streets, half, apart, reach, o) {
     var lines = cut(streets, half), joined = join(lines), picked = pick(joined, apart);
     var seen = { lines: lines, picked: picked.map(function (s) { return { points: s.points.slice(), rank: s.rank }; }) };
-    var g = tidy(meet(picked, 14)), dropped = [], bad;
+    var g = tidy(meet(picked, reach)), dropped = [], bad;
     if (g.edges.length < 6) return null;
     seen.graph = { nodes: g.nodes.map(function (p) { return p.slice(); }), edges: g.edges.map(function (e) { return [e.a, e.b]; }) };
     for (var round = 0; round < 25; round++) {
@@ -394,15 +394,18 @@ var generateMap = (function () {
     var out = dress(g, o); if (!out) return null;
     /* the hand-drawn maps have 20 to 30 corners and 31 to 45 roads */
     var nn = g.nodes.length, ne = g.edges.length;
-    out.score = -Math.max(0, 22 - nn) - Math.max(0, nn - 27) - Math.max(0, 34 - ne) * 0.6 - dropped.length * 0.4 - (out.map.avenues.length < 2 ? 5 : 0) - out.notes.length * 2 + Math.min(8, out.map.signs.length) * 0.3;
-    out.seen = seen; out.half = half; out.apart = apart; out.dropped = dropped;
+    out.score = -Math.max(0, 22 - nn) - Math.max(0, nn - 27) - Math.max(0, 34 - ne) * 0.6 - dropped.length * 0.4 - (reach > 14 ? 1 : 0) - (out.map.avenues.length < 2 ? 5 : 0) - out.notes.length * 2 + Math.min(8, out.map.signs.length) * 0.3;
+    out.seen = seen; out.half = half; out.apart = apart; out.reach = reach; out.dropped = dropped;
     return out;
   }
   return function (streets, o) {
     o = o || {}; var best = null, angle = crooked(streets);
     streets = turned(streets, angle);
-    (o.half ? [o.half] : [450, 600, 800, 1000, 1250, 1500].filter(function (h) { return !o.reach || h * (angle ? 1.4 : 1) <= o.reach; })).forEach(function (half) {
-      (o.apart ? [o.apart] : [17, 21, 25]).forEach(function (apart) { var m = once(streets, half, apart, o); if (m && (!best || m.score > best.score)) best = m; });
+    (o.half ? [o.half] : [450, 600, 800, 1000, 1250, 1600].filter(function (h) { return !o.reach || h * (angle ? 1.4 : 1) <= o.reach; })).forEach(function (half) {
+      (o.apart ? [o.apart] : [17, 21, 25]).forEach(function (apart) {
+        /* the second time a street may run on further than it does, to the next one: more roads, a little less true */
+        [14, 28].forEach(function (reach) { var m = once(streets, half, apart, reach, o); if (m && (!best || m.score > best.score)) best = m; });
+      });
     });
     if (best) best.angle = angle;
     return best;
