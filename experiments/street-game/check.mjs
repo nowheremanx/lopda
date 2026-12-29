@@ -14,6 +14,6 @@ for (const [name, city] of Object.entries(cities)) {
   const t = performance.now(), m = generateMap(city, {});
   if (!m) { bad++; console.log(name, "no map"); continue; }
   const j = judge(box.CK, m.map); bad += j.wrong.length;
-  line(name, j); console.log("   ", `half ${m.half} m, apart ${m.apart}, score ${m.score.toFixed(1)}, ${m.map.signs.length} names, ${m.bridges} bridges, water ${m.map.waters.length ? "named" : m.map.wet ? "yes" : "none"}, marks ${m.map.marks.map((k) => k.art).join(" ") || "none"}, bare ${m.bare}, ${Math.round(performance.now() - t)} ms`, m.dropped.join(", "), m.notes.join(", "));
+  line(name, j); console.log("   ", `half ${m.half} m, apart ${m.apart}, score ${m.score.toFixed(1)}, ${m.map.signs.length} names, ${m.bridges} bridges, water ${m.map.waters.length ? "named" : m.map.wet ? "yes" : "none"}, marks ${m.map.marks.map((k) => k.art).join(" ") || "none"}, bare ${m.bare}, small ${m.small.toFixed(1)}, skew ${m.skew.toFixed(2)}, ${Math.round(performance.now() - t)} ms`, m.dropped.join(", "), m.notes.join(", "));
 }
 process.exit(bad ? 1 : 0);
