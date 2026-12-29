@@ -30,9 +30,6 @@ a{color:inherit}
   <select id="zoom" aria-label="范围">
     <option value="auto">范围：自动</option><option value="near">近：小街也有</option><option value="mid">中</option><option value="far">远：只剩大路</option>
   </select>
-  <select id="font" aria-label="路名字体">
-    <option value="pixel">路名：像素字</option><option value="system">路名：系统字（试验）</option>
-  </select>
   <input id="at" inputmode="text" placeholder="或贴坐标：39.908, 116.461" aria-label="坐标">
   <button id="here">我的位置</button>
   <button id="go">生成</button>
@@ -53,7 +50,6 @@ a{color:inherit}
 </div>
 <div id="facts"></div>
 <p>地图是现场算的，每次打开都一样。游戏是商店里那一版单王，只换了地图，存档不保留。这一页试玩时口袋里先放 ￥1000，小飞、老周、学霸都在路上（连同你 4 个骑手）。</p>
-<p>「路名：系统字」是一种试验：路名不切成一格一格的像素字，而是让浏览器用设备自己的字体（拉丁、简体、繁体、日文都由系统挑）把整个名字画出来，再剪成一色像素、按原来的四个色阶放进地图。和游戏自带的像素字对照着看，哪个更好认。</p>
 <p>街道和地址搜索 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap 贡献者</a>；搜索用 OSM 的 <a href="https://nominatim.openstreetmap.org/" target="_blank" rel="noopener">Nominatim</a>，只在点「搜索」或回车时问一次。「我的位置」用浏览器的定位，四舍五入到约 100 米再用。</p>
 </main>
 <script src="../../sdk/pad-shim.js"></script>
@@ -62,15 +58,15 @@ a{color:inherit}
 <script src="../../registry/apps/courier-king/src/10-rules.js"></script>
 <!-- v: raise it with every change, or a phone may pair a new page with old scripts for ten minutes -->
 <script src="../../runtime/streets.js"></script>
-<script src="tiles.js?v=25"></script>
-<script src="land.js?v=25"></script>
-<script src="letters.js?v=25"></script>
-<script src="marks.js?v=25"></script>
-<script src="generate.js?v=25"></script>
-<script src="slopes.js?v=25"></script>
-<script src="judge.js?v=25"></script>
-<script src="play.js?v=25"></script>
-<script src="fake-cities.js?v=25"></script>
+<script src="tiles.js?v=24"></script>
+<script src="land.js?v=24"></script>
+<script src="letters.js?v=24"></script>
+<script src="marks.js?v=24"></script>
+<script src="generate.js?v=24"></script>
+<script src="slopes.js?v=24"></script>
+<script src="judge.js?v=24"></script>
+<script src="play.js?v=24"></script>
+<script src="fake-cities.js?v=24"></script>
 <script>
 (function () {
 "use strict";
@@ -85,11 +81,8 @@ var PLACES = [
 ];
 /* half the width of the area in metres. Where the streets are few, `auto` looks further by itself */
 var SIZES = { auto: [450, 600, 800, 1000, 1250, 1600], near: [350, 450, 550], mid: [800, 1000, 1200], far: [1700, 2100, 2500], more: [1700, 2000, 2400] };
-var tiles = {}, turn = 0, last = null;
+var tiles = {}, turn = 0;
 withSlopes(CK);
-/* the test page's font experiment: ?font=system draws street names with the browser's own fonts; ?fs= (height), ?fw= (weight), ?ft= (cut-off), ?ss= (over-sampling), ?slab (a backing under every name) tune it */
-var sysFont = /[?&]font=system/.test(location.search);
-function num(name, def) { var m = new RegExp("[?&]" + name + "=(\\d+(?:\\.\\d+)?)").exec(location.search); return m ? +m[1] : def; }
 
 /* ---- the streets around a place, in metres ---- */
 function mercator(lat, lon) { var s = Math.sin(lat * Math.PI / 180); return [lon / 360 + 0.5, 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)]; }
@@ -191,7 +184,7 @@ function say(t) { $("say").textContent = t; }
 
 /* ---- */
 function make(p) {
-  var mine = ++turn; last = p; say("在读街道…"); $("facts").textContent = ""; $("copy").disabled = true;
+  var mine = ++turn; say("在读街道…"); $("facts").textContent = ""; $("copy").disabled = true;
   if (chip) chip.stop();
   var zoom = $("zoom").value, wide = zoom === "far", ms = 0;
   function build(halves, reach) {
@@ -199,7 +192,7 @@ function make(p) {
       if (mine !== turn) return null;
       say(world.streets.length + " 段路，在算地图…");
       return new Promise(function (done) { setTimeout(done, 30); }).then(function () {
-        var t0 = performance.now(), m = generateMap(world, { half: +(/[?&]half=(\d+)/.exec(location.search) || [])[1], apart: +(/[?&]apart=(\d+)/.exec(location.search) || [])[1], north: /[?&]north/.test(location.search), halves: halves, reach: p.fake ? 0 : reach, place: p.place, look: p.look || "new", foreign: sysFont,
+        var t0 = performance.now(), m = generateMap(world, { half: +(/[?&]half=(\d+)/.exec(location.search) || [])[1], apart: +(/[?&]apart=(\d+)/.exec(location.search) || [])[1], north: /[?&]north/.test(location.search), halves: halves, reach: p.fake ? 0 : reach, place: p.place, look: p.look || "new",
           ride: function (map) { return judgeMap(CK, map, true).awake.split(":").map(Number); } });
         ms += performance.now() - t0; return m;
       });
@@ -215,7 +208,7 @@ function make(p) {
       if (!m) { say("这里的路太少，拼不出一张能骑的地图。换个地方试试。"); return; }
       show(m); address(p, zoom);
       return html.then(function (h) {
-        store = {}; game.srcdoc = lopdaWrapApp(gameWith(h, m.map, MARKS, { font: sysFont ? "system" : "pixel", size: num("fs", 10), weight: num("fw", 600), threshold: num("ft", 0.45), ss: num("ss", 3), slab: /[?&]slab/.test(location.search) }), { lang: "zh", music: !!chip, ambience: !!chip });
+        store = {}; game.srcdoc = lopdaWrapApp(gameWith(h, m.map, MARKS), { lang: "zh", music: !!chip, ambience: !!chip });
         say(p.name + "：" + m.map.nodes.length + " 个路口，" + m.map.roads.length + " 条路，" + m.map.shops.length + " 家店" + "，约 " + (m.half * 2 / 1000).toFixed(1) + " 公里见方" + (m.bridges ? "，" + m.bridges + " 座桥" : "") + (m.angle ? "，转正了 " + Math.round(Math.abs(m.angle) * 180 / Math.PI) + " 度" : ""));
         setTimeout(function () { if (mine === turn) facts(m, ms, p); }, 400);
       });
@@ -257,10 +250,9 @@ PLACES.forEach(function (p) { var o = document.createElement("option"); o.value 
 /* the page's own address says which map this is, so that it can be passed on: the place, how much of it, and nothing else.
    half, apart and north change the map too, so they stay when they were asked for */
 function address(p, zoom) {
-  var q = [p.id === "typed" ? "at=" + p.lat + "," + p.lon : "place=" + p.id], kept = (location.search.match(/[?&](half=\d+|apart=\d+|north)(?=&|$)/g) || []).map(function (k) { return k.slice(1); });
+  var q = [p.id === "typed" ? "at=" + p.lat + "," + p.lon : "place=" + p.id], kept = location.search.match(/[?&](half=\d+|apart=\d+|north)(?=&|$)/g) || [];
   if (zoom !== "auto") q.push("zoom=" + zoom);
-  if (sysFont) { kept.push("font=system"); (location.search.match(/[?&](fs=[\d.]+|fw=\d+|ft=[\d.]+|ss=\d+|slab)(?=&|$)/g) || []).forEach(function (k) { kept.push(k.slice(1)); }); }
-  history.replaceState(null, "", "?" + q.concat(kept).join("&"));
+  history.replaceState(null, "", "?" + q.concat(kept.map(function (k) { return k.slice(1); })).join("&"));
   $("copy").disabled = false;
 }
 $("copy").onclick = function () {
@@ -334,17 +326,12 @@ function find() {
 $("find").onclick = find;
 $("q").onkeydown = function (e) { if (e.key === "Enter") { find(); e.preventDefault(); } };
 $("zoom").onchange = function () { $("go").onclick(); };
-$("font").onchange = function () {
-  sysFont = this.value === "system";
-  if (last) { address(last, $("zoom").value); make(last); }
-};
 $("place").onchange = function () { acted = true; $("at").value = ""; clearResults(); make(chosen()); };
 $("go").onclick = function () { acted = true; var t = typed(); if ($("at").value.trim() && !t) { say("坐标要写成「纬度, 经度」，比如 39.908, 116.461。"); return; } clearResults(); make(t || chosen()); };
 $("at").onkeydown = function (e) { if (e.key === "Enter") $("go").onclick(); };
 var asks = /[?&]place=(\w+)/.exec(location.search), at = /[?&]at=([-\d.]+),([-\d.]+)/.exec(location.search);
 if (asks && PLACES.some(function (p) { return p.id === asks[1]; })) $("place").value = asks[1];
 var size = /[?&]zoom=(near|mid|far)/.exec(location.search); if (size) $("zoom").value = size[1];
-if (sysFont) $("font").value = "system";
 if (at) $("at").value = at[1] + ", " + at[2];
 /* the address names no place: start from where the phone says you are, and fall back to the chosen place if it will not say */
 if (/[?&](place=\w+|at=[-\d.]+,[-\d.]+)/.test(location.search)) make(typed() || chosen());
