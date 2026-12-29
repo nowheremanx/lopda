@@ -40,7 +40,7 @@ function readTile(bytes) {
       var tags = [], shape = null, p = {}, x = 0, y = 0, parts = [], part = null;
       fields(f, function (field) { if (field === 2) tags = chunk(); else if (field === 4) shape = chunk(); else return false; return true; });
       for (pos = tags[0]; pos < tags[1];) { var k = varint(), v = varint(), back = pos; p[keys[k]] = value(values[v]); pos = back; }
-      if (!shape || p.tunnel === true) return;
+      if (!shape || p.tunnel === true || name === "street_labels" && /(隧道|[Tt]unnel)$/.test(p.name || "")) return;       // the data does not always say that a tunnel is one
       var what = name === "land" ? GREEN[p.kind] : name === "pois" ? sort(p) : name === "public_transport" ? p.kind === "station" : name === "water_polygons" ? p.kind !== "glacier" : true;
       if (!what) return;
       for (pos = shape[0]; pos < shape[1];) {
