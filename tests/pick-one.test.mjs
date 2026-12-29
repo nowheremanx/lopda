@@ -35,8 +35,8 @@ test("pick-one: the local bag gives every option once, then reshuffles without s
 });
 
 test("pick-one: an AI answer is checked before it can reach the screen, including its hint", () => {
-  const ok = M.cleanPick({ pick: "一局卡坦岛", hint: "两人 / 半小时" }, []);
-  assert.equal(ok.pick, "一局卡坦岛");
+  const ok = M.cleanPick({ pick: "一局两人对弈的棋类", hint: "两人 / 半小时" }, []);
+  assert.equal(ok.pick, "一局两人对弈的棋类");
   assert.equal(ok.hint, "两人 / 半小时");
   assert.equal(M.cleanPick({ pick: "面", hint: "x".repeat(40) }, []).hint, "");
   assert.equal(M.cleanPick({ pick: "面", hint: 3 }, []).hint, "");
@@ -96,6 +96,10 @@ test("pick-one: both languages carry 27 scenes with relevant hints and clean off
     assert.match(lang.scenes.find((x) => x.id === "lunch").hint, /微辣|spicy/);
     assert.ok(lang.ask("午饭吃什么？", ["只有一块钱", "不要蛋"], []).includes("只有一块钱"));
     assert.ok(lang.ask("午饭吃什么？", ["只有一块钱", "不要蛋"], []).includes("不要蛋"));
+    assert.match(lang.sys, /不编造|never invent/i);
+    assert.match(lang.badPick, /不编造|nothing invented/i);
+    const all = Object.values(lang.bank).flat().join(" | ");
+    assert.doesNotMatch(all, /卡坦|狼人|UNO|Catan|werewolf|wand toy|逗猫棒/i);
   }
 });
 
