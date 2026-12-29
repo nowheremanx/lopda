@@ -462,8 +462,8 @@ var generateMap = (function () {
     function stand(m, most, island) {
       var size = MARK.size(m.what), best = null, d = most * most, f = -1, near = 1e9, x, y, q; if (!size) return false;
       for (y = 0; y < H; y += 2) for (x = 0; x < W; x += 2) { q = land.back(x, y); var e = (q[0] - m.at[0]) * (q[0] - m.at[0]) + (q[1] - m.at[1]) * (q[1] - m.at[1]); if (e < near) { near = e; f = y * W + x; } }
-      /* what stands a little way off, over the water, is still in the view: at the edge, on the water */
-      var away = near > 30; if (f < 0 || away && !(m.famous && near < 90 * 90 && land.wet[f])) return null;
+      /* what stands a little way off, over the water, or just off the picture, is still in the view: at its edge */
+      var away = near > 30; if (f < 0 || away && !(m.famous && near < 90 * 90 && land.face[f] < 0)) return null;
       if (away) { if (!island) return false; most = 60; }
       var tx = f % W, ty = (f - tx) / W, block = land.face[f];
       for (y = Math.max(1, ty - 50); y < ty + 50; y++) for (x = Math.max(0, tx - 50); x < tx + 50; x++) {
