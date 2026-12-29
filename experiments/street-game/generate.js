@@ -6,15 +6,18 @@
                carriageway and the side roads in one go
      3. meet   find where they cross, and keep only what can be ridden round: no dead ends
      4. pull   pull the blocks apart until a shop fits in and a thumb can ride them, keeping the lean of every street
-     5. dress  choose shops, two bus roads, names, and where everyone starts
+     5. ground carry the rivers, parks and landmarks along with the streets they lie between (land.js)
+     6. dress  choose shops, two bus roads, names, and where everyone starts
 
-   generateMap(streets, o) -> { map, seen: what each step left, score, notes }
-   streets: [{ kind, name, points: [[x, y], ...] }] in metres from the middle, y down. o.half: half the width of the area in
-   metres; without it several are tried and the best map is kept. o.reach: how far the data goes, in metres. o.glyphs: the characters the game can write. */
+   generateMap(world, o) -> { map, seen: what each step left, score, notes }
+   world: { streets: [{ kind, name, points: [[x, y], ...] }], lines: [{ name, points }] rivers, water and green: [{ rings }],
+   lakes: [{ name, at }], marks: [{ what, name, at, famous }] }, in metres from the middle, y down; or only its streets. o.half: half the width of the area in
+   metres; without it several are tried and the best map is kept. o.reach: how far the data goes, in metres. */
 var generateMap = (function () {
   "use strict";
+  var node = typeof module === "object", under = node ? require("./land.js") : landUnder, MARK = node ? require("./marks.js") : MARKS, LETTERS = node ? require("./letters.js") : STREET_LETTERS;
   var W = 160, H = 180, BOX = { x0: 8, y0: 25, x1: 152, y1: 170 };
-  var RANK = { motorway: 6, trunk: 6, primary: 5, secondary: 4, tertiary: 3, unclassified: 2, residential: 2, living_street: 1.5, pedestrian: 1.5 };
+  var RANK = { motorway: 6, trunk: 6, primary: 5, secondary: 4, tertiary: 3, unclassified: 2, residential: 2, living_street: 1.5, pedestrian: 3 };
 
   function dist(a, b) { var x = a[0] - b[0], y = a[1] - b[1]; return Math.sqrt(x * x + y * y); }
   function unit(a, b) { var l = dist(a, b) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }
@@ -115,8 +118,13 @@ var generateMap = (function () {
 
   function boxOf(p) { var b = [1e9, 1e9, -1e9, -1e9]; p.forEach(function (q) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); }); return b; }
 
+  /* is there water between two points? A river keeps the streets on its banks apart, however near they are */
+  function over(wet, p, q) { var n = Math.ceil(dist(p, q) * 2); for (var i = 1; i < n; i++) if (wet(p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n)) return true; return false; }
+
+  function deep(wet, p, q) { var n = Math.ceil(dist(p, q) * 2), w = 0; for (var i = 1; i < n; i++) if (wet(p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n)) w += 0.5; return w; }
+
   /* ---- 2. pick ---- */
-  function pick(streets, apart) {
+  function pick(streets, apart, wet) {
     var picked = [];
     streets.sort(function (a, b) { return b.rank * 22 + Math.min(150, b.long) - a.rank * 22 - Math.min(150, a.long); }).forEach(function (s) {
       if (s.long < 24) return;
@@ -125,7 +133,7 @@ var generateMap = (function () {
       p.forEach(function (q, i) {
         var close = picked.filter(function (o) { return q[0] > o.box[0] - apart && q[0] < o.box[2] + apart && q[1] > o.box[1] - apart && q[1] < o.box[3] + apart; });
         var u = unit(p[Math.max(0, i - 3)], p[Math.min(p.length - 1, i + 3)]);
-        var beside = close.some(function (o) { var n = nearest(o.points, q); return n.d < apart && (Math.abs(dot(n.dir, u)) > 0.75 || n.d < 4 && Math.abs(dot(n.dir, u)) > 0.5); });
+        var beside = close.some(function (o) { var n = nearest(o.points, q); return n.d < apart && (Math.abs(dot(n.dir, u)) > 0.75 || n.d < 4 && Math.abs(dot(n.dir, u)) > 0.5) && !(n.d > 2 && over(wet, q, n.at)); });
         if (!beside) run.push(q); else { if (run.length) runs.push(run); run = []; }
       });
       if (run.length) runs.push(run);
@@ -138,7 +146,7 @@ var generateMap = (function () {
   }
 
   /* ---- 3. meet ---- */
-  function meet(picked, reach) {
+  function meet(picked, reach, wet) {
     /* a loose end goes on to the street it nearly touches */
     picked.forEach(function (s) {
       [0, 1].forEach(function (end) {
@@ -146,7 +154,7 @@ var generateMap = (function () {
         picked.forEach(function (o) {
           if (o === s) return;
           var n = nearest(o.points, q); if (n.d < 0.01) return;
-          if (n.d <= reach && (n.d < 5 || dot(unit(q, n.at), u) > 0.3) && (!best || n.d < best.d)) best = n;
+          if (n.d <= reach && !(n.d > 2 && over(wet, q, n.at)) && (n.d < 5 || dot(unit(q, n.at), u) > 0.3) && (!best || n.d < best.d)) best = n;
         });
         if (best) { var more = [best.at[0] + (best.at[0] - q[0]) / best.d * 0.4, best.at[1] + (best.at[1] - q[1]) / best.d * 0.4]; if (end) p.push(more); else p.unshift(more); }
       });
@@ -154,7 +162,7 @@ var generateMap = (function () {
     var hits = picked.map(function () { return []; }), nodes = [];
     function node(q) {
       var best = -1, d = 9;                                     // crossings of a big junction are one crossing
-      nodes.forEach(function (n, i) { var e = dist(n.at, q); if (e < d) { d = e; best = i; } });
+      nodes.forEach(function (n, i) { var e = dist(n.at, q); if (e < d && !(e > 1.5 && over(wet, n.at, q))) { d = e; best = i; } });
       if (best < 0) { nodes.push({ at: q.slice(), n: 1 }); return nodes.length - 1; }
       var n = nodes[best]; n.at = [(n.at[0] * n.n + q[0]) / (n.n + 1), (n.at[1] * n.n + q[1]) / (n.n + 1)]; n.n++; return best;
     }
@@ -186,6 +194,7 @@ var generateMap = (function () {
         known[key] = 1; edges.push({ a: a[1], b: b[1], street: id, rank: s.rank, walk: s.walk, name: nameOf(s, a[0], b[0]) });
       }
     });
+    edges.forEach(function (e) { var p = nodes[e.a].at, q = nodes[e.b].at; e.bridge = !wet(p[0], p[1]) && !wet(q[0], q[1]) ? deep(wet, p, q) : 0; });
     return { nodes: nodes.map(function (n) { return n.at; }), edges: edges };
   }
   /* the name most of this stretch has */
@@ -216,7 +225,7 @@ var generateMap = (function () {
       var at = g.edges.filter(function (e) { return e.a === i || e.b === i; }); if (at.length !== 2) continue;
       var p = at[0].a === i ? at[0].b : at[0].a, q = at[1].a === i ? at[1].b : at[1].a;
       if (p === q || dot(unit(g.nodes[i], g.nodes[p]), unit(g.nodes[i], g.nodes[q])) > -0.88 || linked(g, p, q)) continue;
-      if (dist(g.nodes[p], g.nodes[q]) > 62) continue;
+      if (dist(g.nodes[p], g.nodes[q]) > 62 || !at[0].bridge !== !at[1].bridge) continue;
       g.edges.splice(g.edges.indexOf(at[1]), 1); at[0].a = p; at[0].b = q; at[0].name = at[0].name || at[1].name;
     }
     var used = {}, to = {}, nodes = []; g.edges.forEach(function (e) { used[e.a] = used[e.b] = 1; });
@@ -227,29 +236,29 @@ var generateMap = (function () {
   function linked(g, p, q) { return g.edges.some(function (e) { return e.a === p && e.b === q || e.a === q && e.b === p; }); }
 
   /* ---- 4. pull ---- */
-  function pull(g) {
+  function pull(g, box) {
     var n = g.nodes, first = n.map(function (p) { return p.slice(); });
     var want = g.edges.map(function (e) {
       var dx = first[e.b][0] - first[e.a][0], dy = first[e.b][1] - first[e.a][1], l = Math.hypot(dx, dy) || 1, a = Math.atan2(dy, dx);
       var axis = Math.round(a / (Math.PI / 2)) * Math.PI / 2, off = a - axis;
       if (Math.abs(off) < 0.3) a = axis + off * 0.4;            // nearly straight up or along: nearly as easy for the thumb
-      l = Math.max(33, Math.min(50, l));
+      l = Math.max(33 + Math.min(18, e.bridge * 1.9), Math.min(e.bridge ? 60 : 50, l));      // a river has to be wide enough to be one
       return [Math.cos(a) * l, Math.sin(a) * l];
     });
     function fit(how) {
       var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
       n.forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
       n.forEach(function (p) {
-        p[0] += (BOX.x0 + (p[0] - x0) / (x1 - x0 || 1) * (BOX.x1 - BOX.x0) - p[0]) * how;
-        p[1] += (BOX.y0 + (p[1] - y0) / (y1 - y0 || 1) * (BOX.y1 - BOX.y0) - p[1]) * how;
+        p[0] += (box.x0 + (p[0] - x0) / (x1 - x0 || 1) * (box.x1 - box.x0) - p[0]) * how;
+        p[1] += (box.y0 + (p[1] - y0) / (y1 - y0 || 1) * (box.y1 - box.y0) - p[1]) * how;
       });
     }
     fit(1);
     for (var round = 0; round < 700; round++) {
       var k = round < 500 ? 0.12 : 0.05;
       g.edges.forEach(function (e, i) {
-        var a = n[e.a], b = n[e.b], ex = want[i][0] - (b[0] - a[0]), ey = want[i][1] - (b[1] - a[1]);
-        a[0] -= ex * k; a[1] -= ey * k; b[0] += ex * k; b[1] += ey * k;
+        var a = n[e.a], b = n[e.b], ex = want[i][0] - (b[0] - a[0]), ey = want[i][1] - (b[1] - a[1]), f = e.bridge > 3 ? k * 2.6 : k;
+        a[0] -= ex * f; a[1] -= ey * f; b[0] += ex * f; b[1] += ey * f;
       });
       for (var i = 0; i < n.length; i++) for (var j = i + 1; j < n.length; j++) {
         var dx = n[j][0] - n[i][0], dy = n[j][1] - n[i][1], d = Math.hypot(dx, dy) || 0.1; if (d >= 30) continue;
@@ -258,7 +267,9 @@ var generateMap = (function () {
       g.edges.forEach(function (e) {                            // nobody lives on somebody else's road
         for (var i = 0; i < n.length; i++) {
           if (i === e.a || i === e.b) continue;
-          var m = nearest([n[e.a], n[e.b]], n[i]); if (m.d >= 23 || m.d < 1e-6) continue;
+          var p = n[e.a], q = n[e.b], o = n[i];
+          if (o[0] < Math.min(p[0], q[0]) - 23 || o[0] > Math.max(p[0], q[0]) + 23 || o[1] < Math.min(p[1], q[1]) - 23 || o[1] > Math.max(p[1], q[1]) + 23) continue;
+          var m = nearest([p, q], o); if (m.d >= 23 || m.d < 1e-6) continue;
           var ux = (n[i][0] - m.at[0]) / m.d, uy = (n[i][1] - m.at[1]) / m.d, f = (23 - m.d) * 0.22;
           n[i][0] += ux * f; n[i][1] += uy * f; n[e.a][0] -= ux * f / 2; n[e.a][1] -= uy * f / 2; n[e.b][0] -= ux * f / 2; n[e.b][1] -= uy * f / 2;
         }
@@ -298,9 +309,54 @@ var generateMap = (function () {
   function side(a, b, c) { return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); }
   function cross(a, b, c, d) { return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0; }
 
-  /* ---- 5. dress ---- */
-  function dress(g, o) {
-    var n = g.nodes, notes = [];
+  /* water beyond the last street on a side is part of the place: leave it a strip of the picture */
+  function shore(g, wet) {
+    var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, box = { x0: BOX.x0, y0: BOX.y0, x1: BOX.x1, y1: BOX.y1 };
+    g.nodes.forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+    function part(ax, ay, bx, by) { var n = 0, w = 0; for (var i = 0; i <= 12; i++) for (var j = 0; j <= 12; j++) { n++; w += wet(ax + (bx - ax) * i / 12, ay + (by - ay) * j / 12); } return w / n; }
+    if (part(x1 + 3, y0, x1 + 21, y1) > 0.4) box.x1 -= 24; if (part(x0 - 21, y0, x0 - 3, y1) > 0.4) box.x0 += 24;
+    if (part(x0, y1 + 3, x1, y1 + 17) > 0.4) box.y1 -= 12;
+    return box;
+  }
+
+  /* ---- 6. dress ---- */
+  /* a name in letters the game can write, eight dots each: Chinese as it stands, Latin in a small hand, two letters to a square */
+  var TINY = { A: "25755", B: "65656", C: "34443", D: "65556", E: "74647", F: "74644", G: "34553", H: "55755", I: "72227", J: "11152", K: "55655", L: "44447", M: "57755", N: "65555", O: "25552", P: "65644", Q: "25563", R: "65655", S: "34216", T: "72222", U: "55557", V: "55552", W: "55775", X: "55255", Y: "55222", Z: "71247",
+    0: "75557", 1: "26227", 2: "61247", 3: "61216", 4: "55711", 5: "74616", 6: "34757", 7: "71222", 8: "75757", 9: "75716", "-": "00700", " ": "00000" };
+  var dots = null;
+  function letter(c) {
+    if (!dots) { dots = { at: {}, raw: typeof atob === "function" ? atob(LETTERS.dots) : "" }; Array.from(LETTERS.chars).forEach(function (k, i) { dots.at[k] = i; }); }
+    var i = dots.at[c], h = ""; if (i == null) return "";
+    for (var k = 0; k < 8; k++) h += (256 + dots.raw.charCodeAt(i * 8 + k)).toString(16).slice(1);
+    return h;
+  }
+  function short(name) {
+    if (/[\u4e00-\u9fff]/.test(name)) return name.replace(/(.{2,3})门(内|外)大街$/, function (m, a, b) { return a.charAt(0) + b + "大街"; }).replace(/^(.{2,4}路).{2,}段$/, "$1");
+    name = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\u2019']/g, " ").toUpperCase();
+    [["STREET", "ST"], ["AVENUE", "AV"], ["BOULEVARD", "BD"], ["ROAD", "RD"], ["SQUARE", "SQ"], ["PLACE", "PL"], ["WEST", "W"], ["EAST", "E"], ["NORTH", "N"], ["SOUTH", "S"], ["RUE", "R"], ["SAINT", "ST"], ["QUAI", "Q"], ["PONT", "PT"]].forEach(function (p) { name = name.replace(new RegExp("\\b" + p[0] + "\\b", "g"), p[1]); });
+    return name.replace(/\b(DE|DU|DES|LA|LE|LES|L|D|OF|THE)\b/g, " ").replace(/[^A-Z0-9 -]/g, "").replace(/(\d)(TH|ST|ND|RD)\b/g, "$1").replace(/\s+/g, " ").trim();
+  }
+  /* -> the characters to write it with, or null; `letters` gets the dots of each */
+  function spell(name, letters) {
+    name = short(name); if (!name) return null;
+    if (/[\u4e00-\u9fff]/.test(name)) {
+      var ok = Array.from(name).every(function (c) { var h = letter(c); if (h) letters[c] = h; return h; });
+      return ok ? name : null;
+    }
+    if (name.length > 14) name = name.split(" ").filter(function (w, i, all) { return i === 0 && w.length < 4 || i === all.length - 1; }).join(" ");
+    if (name.length % 2) name += " ";
+    var out = "";
+    for (var i = 0; i < name.length; i += 2) {
+      var pair = name.substr(i, 2), a = TINY[pair[0]], b = TINY[pair[1]], h = "00"; if (!a || !b) return null;
+      for (var k = 0; k < 5; k++) h += (256 + (+a[k] << 5) + (+b[k] << 1)).toString(16).slice(1);
+      var key = String.fromCharCode(0xE000 + "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789- ".indexOf(pair[0]) * 38 + "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789- ".indexOf(pair[1]));
+      letters[key] = h + "0000"; out += key;
+    }
+    return out;
+  }
+
+  function dress(g, o, land, marks, world) {
+    var n = g.nodes, notes = [], letters = {};
     function flat(e) { var u = unit(n[e.a], n[e.b]); return Math.abs(u[1]) < 0.45; }
     function mid(e) { return [(n[e.a][0] + n[e.b][0]) / 2, (n[e.a][1] + n[e.b][1]) / 2]; }
     /* the straight ways through the map, corner by corner */
@@ -324,16 +380,20 @@ var generateMap = (function () {
       });
       return ways.sort(function (p, q) { return q.good - p.good; });
     }
+    /* walking is for a street or two, not for a quarter */
+    var foot = g.edges.filter(function (e) { return e.walk; }).slice(0, 3); g.edges.forEach(function (e) { if (e.walk && foot.indexOf(e) < 0) e.walk = false; });
     var along = through(true), down = through(false), avenues = [along[0], down[0]].filter(function (w) { return w && w.nodes.length > 2; });
     avenues.forEach(function (w) { w.edges.forEach(function (e) { e.ave = true; }); });
-    var ranks = g.edges.filter(function (e) { return !e.ave; }).map(function (e) { return e.rank; }).sort(function (p, q) { return q - p; }), broad = ranks[Math.floor(ranks.length / 5)] || 9;
-    g.edges.forEach(function (e) { if (!e.ave && !e.walk && e.rank >= broad && e.rank >= 4) e.wide = true; });
+    var ranks = g.edges.filter(function (e) { return !e.ave; }).map(function (e) { return e.rank; }).sort(function (p, q) { return q - p; }), broad = ranks[Math.floor(ranks.length / 4)] || 9;
+    g.edges.forEach(function (e) { if (e.ave || e.walk) return; if (e.rank >= broad && e.rank >= 3.5) e.wide = true; else if (e.rank < 2.4) e.lane = true; });
 
     /* a first order that needs no corner: three roads in a row, the shop on the second, the door on the third */
     var start = null;
+    function drawn(e) { var q = mid(e), w = 0; for (var y = -20; y < -6; y += 2) for (var x = -7; x < 9; x += 2) w += soaked(q[0] + x, q[1] + y); return w < 12; }         // room for a shop that is not in a river
+    function soaked(x, y) { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < W && y < H ? land.wet[y * W + x] : 0; }
     along.concat(down).some(function (w) {
       var quiet = !w.edges[0].ave;
-      for (var i = 0; i + 2 < w.edges.length; i++) if (quiet && flat(w.edges[i + 1])) {
+      for (var i = 0; i + 2 < w.edges.length; i++) if (quiet && flat(w.edges[i + 1]) && drawn(w.edges[i + 1])) {
         var u = unit(n[w.nodes[i]], n[w.nodes[i + 1]]), v = unit(n[w.nodes[i + 1]], n[w.nodes[i + 2]]), x = unit(n[w.nodes[i + 2]], n[w.nodes[i + 3]]);
         if (dot(u, v) > 0.9 && dot(v, x) > 0.9) { start = { nodes: w.nodes.slice(i, i + 4), edges: w.edges.slice(i, i + 3) }; return true; }
       }
@@ -342,74 +402,159 @@ var generateMap = (function () {
     if (!start) { var w = along.filter(function (w) { return w.edges.length > 2; })[0] || down.filter(function (w) { return w.edges.length > 2; })[0]; if (w) { start = { nodes: w.nodes.slice(0, 4), edges: w.edges.slice(0, 3) }; notes.push("the first order lies on a bus road"); } }
     if (!start) return null;
 
+    /* what is taken: roads, water, and the pictures as they come. A famous building chooses before the shops do */
+    var used = new Uint8Array(W * H), x, y, put = [];
+    function half(e) { return e.ave ? 9 : e.walk || e.lane ? 3 : e.wide ? 7 : 5; }
+    function road(p, q, r) { for (var y = Math.max(0, Math.floor(Math.min(p[1], q[1]) - r)); y < Math.min(H, Math.max(p[1], q[1]) + r + 1); y++) for (var x = Math.max(0, Math.floor(Math.min(p[0], q[0]) - r)); x < Math.min(W, Math.max(p[0], q[0]) + r + 1); x++) if (nearest([p, q], [x, y]).d <= r) used[y * W + x] = 1; }
+    g.edges.forEach(function (e) { road(n[e.a], n[e.b], half(e) + 1); });
+    avenues.forEach(function (w) { [[0, 1], [w.nodes.length - 1, w.nodes.length - 2]].forEach(function (k) { var p = n[w.nodes[k[0]]], u = unit(n[w.nodes[k[1]]], p); road(p, [p[0] + u[0] * 60, p[1] + u[1] * 60], 10); }); });
+    var roads = used.slice();
+    for (y = 0; y < W * H; y++) if (land.wet[y]) used[y] = 1;
+    function free(px, x, y, w, h) { if (x < 0 || y < 1 || x + w > W || y + h > H) return false; for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) if (px[(y + j) * W + x + i]) return false; return true; }
+    function take(x, y, w, h) { for (var j = Math.max(0, y); j < Math.min(H, y + h); j++) for (var i = Math.max(0, x); i < Math.min(W, x + w); i++) used[j * W + i] = roads[j * W + i] = 1; }
+    function shopAt(e) { var q = mid(e); return [Math.round(q[0]) - 9, Math.round(q[1]) - (e.ave ? 27 : e.wide ? 25 : 23), 19, 18]; }
+    function stand(m, most, island) {
+      var size = MARK.size(m.what), best = null, d = most * most, f = -1, near = 1e9, x, y, q; if (!size) return false;
+      for (y = 0; y < H; y += 2) for (x = 0; x < W; x += 2) { q = land.back(x, y); var e = (q[0] - m.at[0]) * (q[0] - m.at[0]) + (q[1] - m.at[1]) * (q[1] - m.at[1]); if (e < near) { near = e; f = y * W + x; } }
+      if (f < 0 || near > 30) return false;
+      var tx = f % W, ty = (f - tx) / W, block = land.face[f];
+      for (y = Math.max(1, ty - 34); y < ty + 30; y++) for (x = Math.max(0, tx - 34); x < tx + 30; x++) {
+        var cx = x + (size[0] >> 1), cy = y + (size[1] >> 1), e2 = (cx - tx) * (cx - tx) + (cy - ty) * (cy - ty);
+        if (e2 < d && cx < W && cy < H && (land.face[cy * W + cx] === block || island) && free(island ? roads : used, x, y, size[0], size[1])) { d = e2; best = [x, y]; }
+      }
+      if (!best) return false;
+      take(best[0] - 1, best[1] - 1, size[0] + 2, size[1] + 2); put.push({ art: m.what, name: m.name, x: best[0], y: best[1], famous: !!m.famous }); return true;
+    }
+    take.apply(null, shopAt(start.edges[1]));
+    var lost = []; marks.filter(function (m) { return m.famous; }).forEach(function (m) { if (!stand(m, 30) && !stand(m, 34, true)) lost.push(m.name); });
+
     /* shops on level roads, as far from each other as they go; a quarter of all the roads */
     var shops = [start.edges[1]], most = Math.max(7, Math.round(g.edges.length * 0.27));
-    var level = g.edges.filter(function (e) { return flat(e) && !e.walk && e !== start.edges[2] && dist(n[e.a], n[e.b]) >= 26 && mid(e)[1] >= 24; });
+    function clear(e) { var q = shopAt(e); return !put.some(function (p) { var s = MARK.size(p.art); return q[0] < p.x + s[0] && p.x < q[0] + q[2] && q[1] < p.y + s[1] && p.y < q[1] + q[3]; }); }
+    var level = g.edges.filter(function (e) { return flat(e) && !e.walk && e !== start.edges[2] && dist(n[e.a], n[e.b]) >= 26 && mid(e)[1] >= 24 && drawn(e) && clear(e); });
     while (shops.length < most) {
       var best = null, top = 20;
       level.forEach(function (e) { if (shops.indexOf(e) >= 0) return; var d = Math.min.apply(null, shops.map(function (s) { return dist(mid(s), mid(e)); })); if (d > top) { top = d; best = e; } });
-      if (!best) break; shops.push(best);
+      if (!best) break; shops.push(best); take.apply(null, shopAt(best));
     }
-    /* names the game has the characters for, each once, where they fit */
+    var seen = {};
+    marks.filter(function (m) { return !m.famous && (seen[m.what] = (seen[m.what] || 0) + 1) <= 3; }).some(function (m) { stand(m, 16); return put.length > 7; });
+
+    /* the names, each once, where they fit: along one road, or along two that carry the same one */
     var signs = [], said = {}, missing = {};
+    function run(e) {
+      var best = [e.a, e.b], u = unit(n[e.a], n[e.b]);
+      g.edges.forEach(function (x) { if (x === e || x.name !== e.name) return; [[e.b, e.a, 1], [e.a, e.b, -1]].forEach(function (k) { var to = x.a === k[0] ? x.b : x.b === k[0] ? x.a : -1; if (to < 0) return; var v = unit(n[k[0]], n[to]); if ((u[0] * v[0] + u[1] * v[1]) * k[2] > 0.95) best = [k[1], k[0], to]; }); });
+      return best;
+    }
     g.edges.slice().sort(function (p, q) { return q.rank - p.rank || dist(n[q.a], n[q.b]) - dist(n[p.a], n[p.b]); }).forEach(function (e) {
       if (!e.name || said[e.name]) return;
-      var chars = Array.from(e.name);
-      if (o.glyphs && chars.some(function (c) { return o.glyphs.indexOf(c) < 0; })) { missing[e.name] = 1; return; }
-      if (chars.length * 8 > dist(n[e.a], n[e.b]) + 2) return;
-      said[e.name] = 1; signs.push([e.name, [e.a, e.b]]);
+      var own = {}, text = spell(e.name, own); if (!text) { missing[e.name] = 1; return; }
+      var way = [e.a, e.b], room = dist(n[e.a], n[e.b]); if (text.length * 8 > room + 2) { way = run(e); room = dist(n[way[0]], n[way[way.length - 1]]); }
+      if (text.length * 8 > room + 2) { missing[e.name] = 1; return; }
+      /* the game spreads the characters over the road: a Latin word would fall apart, so blanks go round it */
+      if (text.charCodeAt(0) >= 0xE000) while (text.length * 8 < room - 10) { var gap = String.fromCharCode(0xE000 + 37 * 38 + 37); own[gap] = "0000000000000000"; text = text.length % 2 ? gap + text : text + gap; }
+      said[e.name] = 1; for (var k in own) letters[k] = own[k]; signs.push([text, way]);
     });
+    /* the names on the water, along or down, where nothing covers it */
+    var waters = [], rivers = {};
+    world.lines.forEach(function (l) { if (l.name) rivers[l.name] = (rivers[l.name] || []).concat(l.points); }); world.lakes.forEach(function (l) { rivers[l.name] = rivers[l.name] || [l.at]; });
+    Object.keys(rivers).forEach(function (name) {
+      var own = {}, text = spell(name, own), best = null, top = 60; if (!text || waters.length > 2) return;
+      [[8, 0], [1, 9]].forEach(function (step) {
+        var l = text.length, w = step[0] * (l - 1) + 9, h = step[1] * (l - 1) + 9;
+        for (var y = 4; y + h < H; y += 2) for (var x = 1; x + w < W; x += 2) {
+          var dry = 0; for (var i = 0; i < l && dry < 7 * l; i++) for (var v = 0; v < 8; v += 2) for (var u = 0; u < 8; u += 2) { var k = (y + i * step[1] + v) * W + x + i * step[0] + u; if (!land.wet[k]) dry += 2; if (roads[k]) dry += 9; }
+          if (dry >= l * 6) continue;
+          var q = land.back(Math.round(x + w / 2), Math.round(y + h / 2)), d = 1e9; rivers[name].forEach(function (p) { d = Math.min(d, dist(p, q)); });
+          if (d + dry < top) { top = d + dry; best = [text, x + w / 2 - 1, y + h / 2 - 1, step[0], step[1]]; }
+        }
+      });
+      if (best) { waters.push(best); for (var k in own) letters[k] = own[k]; take(Math.round(best[1] - best[3] * text.length / 2) - 5, Math.round(best[2] - best[4] * text.length / 2) - 5, best[3] * text.length + 10, best[4] * text.length + 10); }
+    });
+    /* a boat, where there is water for one */
+    for (y = 20, x = 0; y < H - 12 && x >= 0; y += 3) for (x = 1; x < W - 8; x += 3) { var ok = free(roads, x - 1, y - 1, 8, 11); for (var j = 0; ok && j < 9; j += 2) for (var i = 0; i < 6; i++) if (!land.wet[(y + j) * W + x + i]) { ok = false; break; } if (ok) { put.push({ art: "boat", x: x, y: y }); x = -9; break; } }
+
     /* the others wait at the far corners */
     var from = n[start.nodes[0]], far = [];
     while (far.length < 3) {
       var pickOne = null, reach = -1;
-      g.edges.forEach(function (e) { if (far.indexOf(e) >= 0 || start.edges.indexOf(e) >= 0) return; var d = Math.min.apply(null, [dist(from, mid(e))].concat(far.map(function (f) { return dist(mid(f), mid(e)); }))); if (d > reach) { reach = d; pickOne = e; } });
+      g.edges.forEach(function (e) { if (e.walk || far.indexOf(e) >= 0 || start.edges.indexOf(e) >= 0) return; var d = Math.min.apply(null, [dist(from, mid(e))].concat(far.map(function (f) { return dist(mid(f), mid(e)); }))); if (d > reach) { reach = d; pickOne = e; } });
       far.push(pickOne || g.edges[0]);
     }
-    var map = {
-      w: W, h: H, name: "gen", place: o.place || ["这里", "Here", "", ""], rivers: [], waters: [], nodes: n,
-      roads: g.edges.map(function (e) { var r = { a: e.a, b: e.b }; if (e.ave) r.ave = 1; else if (e.walk) r.walk = 1; else if (e.wide) r.wide = 1; return r; }),
+    function bits(px) { var s = ""; for (var i = 0; i < px.length; i += 4) s += (px[i] * 8 + px[i + 1] * 4 + px[i + 2] * 2 + px[i + 3]).toString(16); return s; }
+    var some = land.wet.some(Boolean), map = {
+      w: W, h: H, name: "gen", place: o.place || ["这里", "Here", "", ""], rivers: some ? [[1, [-99, -99], [-98, -99], [-97, -99]]] : [], waters: waters, nodes: n,
+      roads: g.edges.map(function (e) { var r = { a: e.a, b: e.b }; if (e.ave) r.ave = 1; else if (e.walk) r.walk = r.path = 1; else if (e.wide) r.wide = 1; else if (e.lane) r.path = 1; return r; }),
       shops: shops.map(function (e) { return [e.a, e.b]; }), avenues: avenues.map(function (w) { return { nodes: w.nodes }; }), signs: signs,
-      start: { from: start.nodes[0], to: start.nodes[1], at: 4, shop: [start.edges[1].a, start.edges[1].b], home: [start.edges[2].a, start.edges[2].b] }
+      start: { from: start.nodes[0], to: start.nodes[1], at: 4, shop: [start.edges[1].a, start.edges[1].b], home: [start.edges[2].a, start.edges[2].b] },
+      look: o.look || "new", letters: letters, marks: put, wet: some ? bits(land.wet) : "", green: land.green.some(Boolean) ? bits(land.green) : ""
     };
     ["rival", "rival2", "rival3"].forEach(function (k, i) { map[k] = { from: far[i].a, to: far[i].b }; });
-    return { map: map, notes: notes, missing: Object.keys(missing) };
+    return { map: map, notes: notes, missing: Object.keys(missing), lost: lost, roads: roads };
   }
 
-  function once(streets, half, apart, reach, o) {
-    var lines = cut(streets, half), joined = join(lines), picked = pick(joined, apart);
+  /* the world in the frame of the map, for one size of it */
+  function frame(world, half) {
+    var s = (BOX.x1 - BOX.x0) / 2 / half, mx = (BOX.x0 + BOX.x1) / 2, my = (BOX.y0 + BOX.y1) / 2;
+    function to(p) { return [mx + p[0] * s, my + p[1] * s]; }
+    function area(l) { return l.map(function (a) { return { rings: a.rings.map(function (r) { return r.map(to); }) }; }); }
+    var f = { lines: world.lines.map(function (l) { return { name: l.name, points: l.points.map(to) }; }), water: area(world.water), green: area(world.green), lakes: world.lakes.map(function (l) { return { name: l.name, at: to(l.at) }; }), marks: world.marks.map(function (m) { return { what: m.what, name: m.name, famous: m.famous, at: to(m.at) }; }) };
+    f.sheets = under.paint(f, W, H);
+    return f;
+  }
+
+  function once(lines, chosen, half, apart, reach, world) {
+    var wet = world.sheets.wet, picked = chosen.map(function (s) { var c = {}; for (var k in s) c[k] = s[k]; c.points = s.points.slice(); return c; });
     var seen = { lines: lines, picked: picked.map(function (s) { return { points: s.points.slice(), rank: s.rank }; }) };
-    var g = tidy(meet(picked, reach)), dropped = [], bad;
+    var g = tidy(meet(picked, reach, wet)), dropped = [], bad, real;
     if (g.edges.length < 6) return null;
     seen.graph = { nodes: g.nodes.map(function (p) { return p.slice(); }), edges: g.edges.map(function (e) { return [e.a, e.b]; }) };
     for (var round = 0; round < 25; round++) {
-      var real = g.nodes.map(function (p) { return p.slice(); });
-      pull(g); bad = faults(g);
+      real = g.nodes.map(function (p) { return p.slice(); });
+      pull(g, shore(g, wet)); bad = faults(g);
       if (!bad.length) break;
       dropped.push(bad[0].why); g.nodes = real;
       g.edges.splice(g.edges.indexOf(bad[0].edge), 1); tidy(g);
       if (g.edges.length < 6) return null;
     }
     if (bad.length) return null;
-    var out = dress(g, o); if (!out) return null;
     /* the hand-drawn maps have 20 to 30 corners and 31 to 45 roads */
-    var nn = g.nodes.length, ne = g.edges.length;
-    /* and no wide empty land: on most of the hand-drawn ones no spot is far from a road */
-    var bare = 0;
-    for (var by = 30; by < 170; by += 9) for (var bx = 12; bx < 152; bx += 9) if (!g.edges.some(function (e) { return nearest([g.nodes[e.a], g.nodes[e.b]], [bx, by]).d < 20; })) bare++;
-    out.score = -Math.max(0, bare - 2) * 0.15 - Math.max(0, 22 - nn) - Math.max(0, nn - 27) - Math.max(0, 34 - ne) * 0.6 - dropped.length * 0.4 - (reach > 14 ? 1 : 0) - (out.map.avenues.length < 2 ? 5 : 0) - out.notes.length * 2 + Math.min(8, out.map.signs.length) * 0.3;
-    out.seen = seen; out.bare = bare; out.half = half; out.apart = apart; out.reach = reach; out.dropped = dropped;
-    return out;
+    var nn = g.nodes.length, ne = g.edges.length, bridges = g.edges.filter(function (e) { return e.bridge; }).length, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    real.forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+    var known = world.marks.filter(function (m) { return m.famous && m.at[0] > x0 - 8 && m.at[0] < x1 + 8 && m.at[1] > y0 - 8 && m.at[1] < y1 + 8; }).length;
+    var score = -Math.max(0, 23 - nn) - Math.max(0, nn - 28) - Math.max(0, 38 - ne) * 0.6 - dropped.length * 0.4 - (reach > 14 ? 1 : 0);
+    /* what a place is known for should be on its map: its river with a bridge or more, its buildings */
+    score += Math.min(4, bridges) * 0.7 + (bridges > 1 ? 1 : 0) + Math.min(3, known) * 1.2;
+    return { g: g, real: real, world: world, seen: seen, half: half, apart: apart, reach: reach, dropped: dropped, bridges: bridges, score: score };
   }
-  return function (streets, o) {
-    o = o || {}; var best = null, angle = crooked(streets);
-    streets = turned(streets, angle);
+  function finish(m, o) {
+    var g = m.g, land = under(m.real, g.nodes, g.edges, m.world.sheets, W, H), out = dress(g, o, land, m.world.marks, m.world); if (!out) return null;
+    /* and no wide empty land: on most of the hand-drawn ones no spot is far from a road. Water and grass are not empty */
+    var bare = 0;
+    for (var by = 30; by < 170; by += 9) for (var bx = 12; bx < 152; bx += 9) { var i = by * W + bx; if (!land.wet[i] && !g.edges.some(function (e) { return nearest([g.nodes[e.a], g.nodes[e.b]], [bx, by]).d < 20; })) bare += land.green[i] ? 0.4 : 1; }
+    m.map = out.map; m.notes = out.notes; m.missing = out.missing; m.lost = out.lost; m.bare = Math.round(bare);
+    m.score += -Math.max(0, bare - 2) * 0.15 - (out.map.avenues.length < 2 ? 5 : 0) - out.notes.length * 2 + Math.min(8, out.map.signs.length) * 0.2 - out.lost.length * 0.8;
+    return m;
+  }
+  return function (world, o) {
+    if (Array.isArray(world)) world = { streets: world };
+    world = { streets: world.streets, lines: world.lines || [], water: world.water || [], green: world.green || [], lakes: world.lakes || [], marks: world.marks || [] };
+    o = o || {}; var angle = crooked(world.streets), list = [], best = null;
+    if (angle) {
+      var c = Math.cos(-angle), s = Math.sin(-angle), spin = function (p) { return [p[0] * c - p[1] * s, p[0] * s + p[1] * c]; }, area = function (l) { return l.map(function (a) { return { rings: a.rings.map(function (r) { return r.map(spin); }) }; }); };
+      world = { streets: turned(world.streets, angle), lines: world.lines.map(function (l) { return { name: l.name, points: l.points.map(spin) }; }), water: area(world.water), green: area(world.green), lakes: world.lakes.map(function (l) { return { name: l.name, at: spin(l.at) }; }), marks: world.marks.map(function (m) { return { what: m.what, name: m.name, famous: m.famous, at: spin(m.at) }; }) };
+    }
     (o.half ? [o.half] : [450, 600, 800, 1000, 1250, 1600].filter(function (h) { return !o.reach || h * (angle ? 1.4 : 1) <= o.reach; })).forEach(function (half) {
+      var f = frame(world, half), lines = cut(world.streets, half), joined = join(lines);
       (o.apart ? [o.apart] : [17, 21, 25]).forEach(function (apart) {
         /* the second time a street may run on further than it does, to the next one: more roads, a little less true */
-        [14, 28].forEach(function (reach) { var m = once(streets, half, apart, reach, o); if (m && (!best || m.score > best.score)) best = m; });
+        var chosen = pick(joined, apart, f.sheets.wet);
+        [14, 28].forEach(function (reach) { var m = once(lines, chosen, half, apart, reach, f); if (m) list.push(m); });
       });
     });
+    /* the ground is worked out only for those that may win */
+    list.sort(function (p, q) { return q.score - p.score; }).slice(0, 6).forEach(function (m) { m = finish(m, o); if (m && (!best || m.score > best.score)) best = m; });
     if (best) best.angle = angle;
     return best;
   };

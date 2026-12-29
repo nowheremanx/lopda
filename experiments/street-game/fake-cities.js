@@ -28,6 +28,16 @@ function fakeCities() {
   for (i = 0; i < 11; i++) { a = i * Math.PI * 2 / 11 + rnd() * 0.25; road(old, i % 3 ? "tertiary" : "primary", "Spoke " + i, [Math.cos(a) * 60, Math.sin(a) * 60], [Math.cos(a + 0.2) * 1900, Math.sin(a + 0.2) * 1900], i % 3 ? 0 : 18, 60); }
   [140, 330, 560, 820, 1150, 1500].forEach(function (r, k) { var p = []; for (var t = 0; t <= 40; t++) { var w = t * Math.PI / 20; p.push([Math.cos(w) * r * (1 + 0.08 * Math.sin(3 * w + k)), Math.sin(w) * r * (1 + 0.06 * Math.cos(2 * w + k))]); } add(old, k % 2 ? "secondary" : "residential", "Ring " + k, p); });
   for (i = 0; i < 70; i++) { a = rnd() * 6.28; b = 200 + rnd() * 1200; road(old, "residential", "Lane " + i, [Math.cos(a) * b, Math.sin(a) * b], [Math.cos(a) * b + (rnd() - 0.5) * 420, Math.sin(a) * b + (rnd() - 0.5) * 420], 0, 30); }
-  return { big: big, grid: grid, old: old };
+  /* a canal and two parks for the first; for the old town a wide river that bends, with a road on either bank */
+  function band(at, wide, bend) { var up = [], low = []; for (var x = -2400; x <= 2400; x += 100) { var y = at + bend * Math.sin(x / 700); up.push([x, y - wide / 2]); low.unshift([x, y + wide / 2]); } return up.concat(low); }
+  function middle(at, bend) { var p = []; for (var x = -2400; x <= 2400; x += 100) p.push([x, at + bend * Math.sin(x / 700)]); return p; }
+  [-85, 85].forEach(function (d) { add(old, "primary", d < 0 ? "Quai Nord" : "Quai Sud", middle(230 + d, 90)); });
+  function park(x, y, w, h) { return { rings: [[[x, y], [x + w, y], [x + w, y + h], [x, y + h]]] }; }
+  return {
+    big: { streets: big, lines: [{ name: "通惠河", points: middle(960, 20) }], water: [{ rings: [band(960, 34, 20)] }], green: [park(460, -960, 420, 440), park(-700, 80, 330, 330)], lakes: [],
+      marks: [{ what: "loop", name: "A", at: [250, -600], famous: true }, { what: "vase", name: "B", at: [230, -200], famous: true }, { what: "station", name: "C", at: [-60, 90] }, { what: "museum", name: "D", at: [700, 300] }, { what: "temple", name: "E", at: [-1000, -700] }] },
+    grid: { streets: grid, green: [{ rings: [[turn(270, 240), turn(540, 240), turn(540, 640), turn(270, 640)]] }], marks: [{ what: "spire", name: "F", at: turn(130, -100), famous: true }] },
+    old: { streets: old, lines: [{ name: "La Seine", points: middle(230, 90) }], water: [{ rings: [band(230, 130, 90)] }], marks: [{ what: "twins", name: "G", at: [120, 380], famous: true }, { what: "church", name: "H", at: [-200, -200] }] }
+  };
 }
 if (typeof module === "object") module.exports = fakeCities;

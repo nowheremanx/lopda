@@ -11,8 +11,11 @@ node experiments/street-game/check.mjs         # the made-up cities against the 
 
 | File | What |
 | --- | --- |
-| `roads.js` | the named streets of a vector tile |
+| `tiles.js` | what a game map needs of a vector tile: streets, water, parks, points of interest |
 | `generate.js` | the generator: join, pick, meet, pull, dress (its header says how) |
+| `land.js` | carries rivers and parks along with the pulled streets, so that every bridge stays a bridge |
+| `marks.js` | pictures of buildings, and where the famous ones stand |
+| `letters.js` | 8-dot characters for street names, made by `tools/street-letters.py` |
 | `judge.js` | the questions the game's own test asks of a map, and a scripted rider |
 | `play.js` | the game's page with the map put in; the game itself is not changed |
 | `fake-cities.js` | three made-up cities to try it on |
@@ -20,4 +23,4 @@ node experiments/street-game/check.mjs         # the made-up cities against the 
 Tiles come from `vector.openstreetmap.org` for the place being looked at, at most a few at a time, with the credit on the
 page ([policy](https://operations.osmfoundation.org/policies/vector/)); no map data is in the repo.
 
-**Not there yet.** Water, landmarks, stairs and one-way streets. Street names only where the game's small font has every character.
+**Not there yet.** Stairs, one-way streets, railways. A street name that is longer than its road is left out.

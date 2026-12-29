@@ -10,10 +10,10 @@ for (const f of ["00-map.js", "10-rules.js"]) vm.runInContext(readFileSync(new U
 let bad = 0;
 const line = (name, j) => console.log(name.padEnd(12), `${j.nodes} corners, ${j.roads} roads, ${j.shops} shops, ${j.doors} doors | awake ${j.awake} sleepy ${j.sleepy} (orders to 小飞's) | ${j.crashes} crashes`, j.wrong.length ? "WRONG: " + j.wrong.slice(0, 3).join("; ") : "");
 for (const k of ["GUOMAO", "BUND", "WUYI"]) line(k + " (hand)", judge(box.CK, box.CK[k]));
-for (const [name, streets] of Object.entries(cities)) {
-  const t = performance.now(), m = generateMap(streets, {});
+for (const [name, city] of Object.entries(cities)) {
+  const t = performance.now(), m = generateMap(city, {});
   if (!m) { bad++; console.log(name, "no map"); continue; }
   const j = judge(box.CK, m.map); bad += j.wrong.length;
-  line(name, j); console.log("   ", `half ${m.half} m, apart ${m.apart}, score ${m.score.toFixed(1)}, ${m.map.signs.length} names, ${Math.round(performance.now() - t)} ms`, m.dropped.join(", "), m.notes.join(", "));
+  line(name, j); console.log("   ", `half ${m.half} m, apart ${m.apart}, score ${m.score.toFixed(1)}, ${m.map.signs.length} names, ${m.bridges} bridges, water ${m.map.waters.length ? "named" : m.map.wet ? "yes" : "none"}, marks ${m.map.marks.map((k) => k.art).join(" ") || "none"}, bare ${m.bare}, ${Math.round(performance.now() - t)} ms`, m.dropped.join(", "), m.notes.join(", "));
 }
 process.exit(bad ? 1 : 0);
