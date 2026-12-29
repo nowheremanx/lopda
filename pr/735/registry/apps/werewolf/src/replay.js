@@ -109,6 +109,8 @@ var WWR = (function () {
       var c = { at: at, s: m.s, k: str(m.k, 20), via: ["ai", "human", "kept", "drop", "skip"].indexOf(m.via) >= 0 ? m.via : "fallback" };
       if (m.ph === "night" || m.ph === "day") c.ph = m.ph;
       if (m.think) c.think = str(m.think, MAX_THINK);
+      if (ROLES[m.as] || m.as === "good") c.as = m.as; /* the part it played, and its note on it */
+      if (c.as && m.story) c.story = str(m.story, 240);
       if (Array.isArray(m.looks)) { /* what the seat looked up first */
         var lk = m.looks.slice(0, 5).map(function (q) { var s = q && ["player", "votes", "suppose"].indexOf(q.k) >= 0 ? seatList(q.s) : null; return s && s.length ? { k: q.k, s: s } : null; }).filter(Boolean);
         if (lk.length) c.looks = lk;

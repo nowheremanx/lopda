@@ -525,9 +525,11 @@ export async function playAI(ctx, { seed, lang = "zh", chat, log = () => {}, sea
   const read = WWAI.readRate(w);
   const claims = w.events.filter((e) => e.claim).map((e) => ({ d: e.d, s: e.s, role: w.roles[e.s] }));
   const firstSeerClaim = claims.find((c) => c.role === "seer");
+  /* seats that let the table take them for something else (0.11.0): in their own field, and in words that were not true */
+  const parts = new Set(G.minds.filter((m) => m.as && m.as !== "good" && m.as !== w.roles[m.s]).map((m) => m.s)), lies = ctx.WWRef && ctx.WWRef.cards ? ctx.WWRef.cards(w).filter((c) => c.said.some((o) => o.r !== w.roles[c.s])).map((c) => w.roles[c.s] + " as " + c.said.map((o) => o.r).join(" then ")) : [];
   const fallbacks = G.minds.filter((m) => m.via !== "ai").length;
   return { G, winner: w.winner, days: w.day, read, tok, claims, seerClaimDay: firstSeerClaim ? firstSeerClaim.d : null,
-    fakeClaim: claims.some((c) => c.role === "wolf"), witchSave1: w.events.some((e) => e.k === "witch" && e.d === 1 && e.save), fallbacks };
+    fakeClaim: claims.some((c) => c.role === "wolf"), parts: parts.size, lies, witchSave1: w.events.some((e) => e.k === "witch" && e.d === 1 && e.save), fallbacks };
 }
 
 /* a key typed at a hidden prompt: nothing echoed, nothing kept */
@@ -713,7 +715,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       writeFileSync(join(out, `game-${seed}${compare ? "-" + (k ? "new" : "old") : ""}.json`), JSON.stringify({ seed, lang, prompts: name, roles: r.G.w.roles, names: r.G.names, events: r.G.w.events, minds: r.G.minds, tok: r.tok }, null, 1));
       const cost = pin || pout ? `  ¥${((r.tok.in * pin + r.tok.out * pout) / 1e6).toFixed(2)}` : "";
       console.log(`${name} game ${seed}: ${r.winner} wins, day ${r.days}, read ${r.read.hit}/${r.read.votes}, seer claimed ${r.seerClaimDay ?? "never"}, ` +
-        `fake claim ${r.fakeClaim ? "yes" : "no"}, witch saved night 1 ${r.witchSave1 ? "yes" : "no"}, calls ${r.tok.calls}, bad answers ${r.fallbacks}, ` +
+        `fake claim ${r.fakeClaim ? "yes" : "no"}, playing a part ${r.parts}${r.lies.length ? " (aloud: " + r.lies.join("; ") + ")" : ""}, witch saved night 1 ${r.witchSave1 ? "yes" : "no"}, calls ${r.tok.calls}, bad answers ${r.fallbacks}, ` +
         `tokens ${r.tok.in}+${r.tok.out} (cached ${r.tok.cached})${cost}`);
     }
   }

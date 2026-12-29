@@ -850,3 +850,44 @@ day plus one new one" says what to give, not what never to say when it has nothi
   A real seer that says so by mistake is held to it too, unless its line really sat the night out.
 
 2 to 3% more tokens (6 / 9 / 12 seats: 106k / 209k / 398k to 109k / 213k / 404k at 初级). **Not tried with a real model**: `node tools/werewolf-ai.mjs --compare 3041336 --games 0 --story 10` with one's own key plays that second day, one call a trial.
+
+## Playing a part (假装, 0.11.0)
+
+The owner, 2026-12-29: 「平民可以装神，神可以装平民，狼可以装神或者平民。。。反正有好处的都可以去伪装，前后一致就可以。如果害怕一致性崩塌，就多一个字段记录自己在假装什么角色」. Until then it hardly happened: of the 19 cards named in the seven real games kept here, 15 were true, two were a werewolf's seer claim, one a werewolf and one the witch saying villager.
+
+**What it is worth.** `node tools/werewolf-sim.mjs --bluffs --seats N`, 3000 to 6000 bot games a cell, wolf win rate with guesses landing on one 40 / 55 / 70% of the time. Unlike in `--plans` the werewolves look for the gods here: with no seer claim left to kill, half of their picks find one.
+
+| | 6 | 9 | 12 |
+|---|---|---|---|
+| nobody bluffs | 87 / 71 / 52 | 93 / 80 / 56 | 96 / 85 / 60 |
+| gods hide well (villager when asked): the kill is a guess | 85 / 68 / 48 | 91 / 77 / 50 | 94 / 80 / 53 |
+| villagers say so honestly: every god stands out | 89 / 74 / 55 | 95 / 86 / 64 | 98 / 92 / 73 |
+| from day 2 a villager shows as a god while villagers can be spared, half believed, for one night | 86 / 70 / 50 | 92 / 77 / 52 | 95 / 80 / 54 |
+| the same without looking at who can be spared, always believed | 85 / 68 / 48 | 90 / 75 / 51 | 96 / 83 / 59 |
+| a werewolf about to be voted out names a god, half believed | 87 / 74 / 58 | 94 / 82 / 60 | 96 / 87 / 68 |
+| so does a villager | 87 / 73 / 56 | 93 / 79 / 57 | 96 / 85 / 64 |
+| a villager fakes the seer on day 1, takes it back on day 2 | 77 / 66 / 50 | 90 / 78 / 59 | 93 / 82 / 63 |
+| all that the prompts ask for, together | 86 / 71 / 54 | 91 / 76 / 54 | 94 / 79 / 55 |
+
+- Hiding which card is a god's is worth most, and more the larger the table. A villager's own "I am a villager" is what gives the gods away, so gods may say it too.
+- Drawing the kill (挡刀) helps, but a villager every night at twelve finishes the villagers for the werewolves: one night, one at a time, never the last one. Player guides say the same: it depends on which side is nearer (https://www.bilibili.com/read/cv3283522).
+- Together the sides about cancel out at six; at nine and twelve the good side gains 2 to 6 games in a hundred, on boards that lean to the werewolves.
+- These are bots with a knob for "how often believed". They say what a bluff is worth when it is carried off, not whether a model carries it off.
+
+**One thing stays off for the good side: faking the seer.** At nine and twelve it is worth 2 or 3 points at best, and it costs 3 once the table reads well; at six it is worth more, on the one board where the good side already wins with real models. Guides know it as 诈身份, done in the sheriff's round and taken back before the vote; we have no such round, and everybody speaks once a day.
+And everything the referee works out about seer claims (which one is proven false, how many werewolves are left if one is true) rests on a false one being a werewolf's. `drifts()` sends such a speech of an AI back; a person may still do it.
+
+**How it is done.**
+
+- **The field.** A speech answers `as` (good, villager, seer, witch, hunter, idiot) and `story`, one line. They are kept with the thought in `G.minds`, so they have the thought's rules: no other seat, no public event, on the screen only with the cards open, in the export and the replay.
+  Missing or nonsense counts as "good" and is never a reason to ask again. `part()` reads the seat's last one, and THE PART YOU PLAY gives it back every turn with what the table really heard.
+- **The public record.** `WWRef.card(text)` reads the card somebody names from the words, a person's too; `cards(w)` lists who said what on which day, for every seat alike: "their word and no proof", and two of one kind.
+- **Kept or taken back.** A speech that names another card than the seat named before, with no word about it, goes back once. A villager who drew a night and lived is told the next day to say so; last words of the good side are for the truth.
+- **Who does it.** A coin by the deal and the seat asks about one villager a game, from day 2 at nine and twelve, while villagers can be spared and nobody else shows as a god. It goes by nothing a seat could not know, so it tells nothing.
+- **Who hears of it.** The real witch, hunter or idiot is told who else says that card, and not to poison or shoot for it alone. The werewolves choosing a kill are told who says a god, and that it may be bait. A werewolf playing the witch learns by day whom she saved, and may say it.
+- **The rules on the screen** say that anyone may lie about their card, the AI too, and that a good AI never fakes the seer. The level makes no difference: it is about look-ups.
+
+8 to 11% more tokens than 0.10.15, on `tools/werewolf-cost.mjs` (20 games; 6 / 9 / 12 seats): 118k / 229k / 432k at 初级, 205k / 416k / 837k at 中级, 379k / 791k / 1652k at 高级, nine in ten of the last under 1,883k (a game may use 2,000k). Most of it is in the part a cache reuses.
+
+**Not tried with a real model.** To see: `node tools/werewolf-ai.mjs --compare 3041336 --games 10 --seats 12` with one's own key prints, for each game, how many seats played a part and who said aloud what was not true.
+What to look for: gods who still never hide, a table that stops believing real gods, and villagers voted out for a bluff.
