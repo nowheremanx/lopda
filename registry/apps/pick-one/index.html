@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>定一个 / Pick One</title>
+<!-- Lo-PDA app (lopda/1): one concrete suggestion at a time on your own AI line, or a local pick from your own options.
+     Rules: src/model.js. Words and offline scenes: src/words.js. Design: docs/design/pick-one.md.
+     Copyright (c) 2026 Haowei Wu. MIT License. -->
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#a3ad7e;color:#1f2a14;font-family:monospace;font-size:15px;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#stage{height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--fg)}
+#stage.ink{--bg:#1f2a14;--fg:#a3ad7e;--card:#a3ad7e;--cardfg:#1f2a14;--muted:#7d8a58;--line:#4a5a32;--dot:#a3ad7e}
+#stage.paper{--bg:#a3ad7e;--fg:#1f2a14;--card:#1f2a14;--cardfg:#a3ad7e;--muted:#4a5a32;--line:#7d8a58;--dot:#1f2a14}
+header{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:8px 14px;border-bottom:2px solid var(--line)}
+main{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:14px;display:flex;flex-direction:column;gap:12px}
+main>*{flex:none}
+#stage.p-card main{justify-content:center}
+footer{flex:none;padding:8px 14px 12px;display:flex;flex-direction:column;gap:8px}
+h1,h2,p{margin:0}
+h1{font-size:20px;line-height:1.3;font-weight:bold}
+h2{font-size:18px;line-height:1.3;font-weight:bold}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--dot);vertical-align:middle;margin-right:8px}
+.muted{color:var(--muted);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.btn,.tab,.chip,.rowbtn{min-height:44px;font:inherit;font-size:15px;color:var(--fg);background:var(--bg);
+  border:2px solid var(--line);border-radius:4px;padding:8px 10px;display:flex;align-items:center;justify-content:center;
+  text-align:center;touch-action:manipulation;cursor:pointer;overflow:hidden;overflow-wrap:anywhere}
+.btn:focus,.tab:focus,.chip:focus,.rowbtn:focus,.mini:focus{outline:none}
+.btn:focus-visible,.tab:focus-visible,.chip:focus-visible,.rowbtn:focus-visible,.mini:focus-visible{outline:2px solid var(--fg);outline-offset:-5px}
+.btn{width:100%;font-weight:bold}
+.btn.primary{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.btn.quiet{border-style:dashed}
+.btn:disabled{opacity:0.6}
+.tabs{display:flex;gap:8px}
+.tab{flex:1}
+.tab.on{background:var(--fg);color:var(--bg);border-color:var(--fg);font-weight:bold}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:6px 12px;font-size:14px}
+.chip.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+input,textarea{width:100%;font:inherit;font-size:16px;line-height:1.45;color:var(--fg);background:var(--bg);
+  border:2px solid var(--line);border-radius:4px;padding:10px;resize:none;-webkit-user-select:text;user-select:text}
+textarea{min-height:104px}
+input::placeholder,textarea::placeholder{color:var(--muted)}
+.card{background:var(--card);color:var(--cardfg);padding:18px 16px;min-height:132px;display:flex;flex-direction:column;
+  justify-content:center;gap:12px;border-radius:4px;overflow-wrap:anywhere}
+.card .where{font-size:13px;line-height:1.4;display:flex;align-items:center;gap:2px}
+.card .dot{background:var(--cardfg);margin:0;width:9px;height:9px;flex:none}
+.card .pick{font-size:21px;line-height:1.45;font-weight:bold}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tags span{font-size:13px;border:1px solid currentColor;border-radius:10px;padding:2px 8px}
+.rowline{font-size:15px;overflow-wrap:anywhere}
+.refine{display:flex;gap:8px}
+.refine input{flex:1;min-width:0}
+.refine .rowbtn{flex:none;width:58px;font-weight:bold}
+.listrow{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.listrow .txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.mini{min-height:44px;min-width:44px;font:inherit;font-size:14px;color:var(--fg);background:var(--bg);
+  border:2px solid var(--line);border-radius:4px;padding:4px 8px;touch-action:manipulation;cursor:pointer}
+.mini.primary{background:var(--fg);color:var(--bg);border-color:var(--fg);font-weight:bold}
+.mini:disabled{opacity:0.6}
+.note{padding:10px;border:2px dashed var(--line);border-radius:4px;color:var(--muted);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bar .muted{flex:1}
+kbd{font:inherit;font-size:13px;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:1px 4px}
+</style>
+</head>
+<body>
+<div id="stage" class="ink"></div>
+<script data-src="src/words.js">
+/* Pick One: every word the screen shows, plus the offline suggestions for the six built-in scenes.
+   Original text and original suggestions, MIT. */
+var POWords={zh:{title:"定一个",question:"在纠结什么？",tabAi:"帮我想",tabMine:"从我的里挑",placeholder:"一句话就行：午饭吃什么 / 今晚干嘛",pickForMe:"帮我定一个",hintOne:"一次只给一个，不喜欢就换，也能补一句",noAi:"还没接 AI 线路，场景可用离线提议",setupAi:"接上 AI 线路",log:"记",orMaybe:"要不，就这个？",offline:"离线提议",justThis:"就这个",another:"换一个",refinePlaceholder:"补一句：微辣 / 清淡点",refine:"改",thinking:"在想…",retrying:"再问一次…",done:"好，那就它了",noted:"记下了",pickAnother:"再选一件",seeLog:"看记录",mineTitle:"把备选丢进来",mineHint:"两个以上就行，纯本地抽，断网也能用",minePlaceholder:"一行一个，也能用逗号隔开",listName:"清单名（可不填）",startPick:"挑一个",savedLists:"存下的清单",atLeastTwo:"至少两个备选",tooMany:"最多三十条",editOptions:"改选项",useList:"用清单",logTitle:"记录与清单",tabLog:"决定",tabLists:"清单",emptyLog:"还没有定下什么",emptyLists:"还没有存下清单",clear:"清空",confirmClear:"清空所有决定和清单？",cancel:"取消",del:"删",edit:"改",draw:"抽",aiLine:"AI 线路",theme:"纸 / 墨",help:"说明",helpTitle:"怎么用",help1:"「帮我想」只给一个具体提议，把你的那一句发给选定的 AI 线路；不喜欢就换一个，或补一句「微辣 / 清淡点」。",help2:"没接线路时，点内置场景给的是离线备选；自由输入仍需要 AI 线路。",help3:"「从我的里挑」完全在本机抽签，不联网、不发任何东西，断网照用。",help4:"没有账号、打卡、推送和广告。决定和清单都存在这台掌机里。",guard:"写了一半的话还没定",saveErr:"存档读不出来，去「设置 → 应用存档」看看",aiErr:"AI 没回话，先用离线提议",back:"返回",keyHome:"A 定一个　←→ 换页",keyPage:"A 主按钮　B 返回",aiTag:"AI",localTag:"本地",scenes:[{id:"lunch",label:"午饭",ask:"午饭吃什么？"},{id:"dinner",label:"晚饭",ask:"晚饭吃什么？"},{id:"tonight",label:"今晚干嘛",ask:"今晚干嘛？"},{id:"weekend",label:"周末去哪",ask:"周末去哪？"},{id:"drink",label:"喝点什么",ask:"喝点什么？"},{id:"shop",label:"买点什么",ask:"买点什么？"}
+],bank:{lunch:["广式腊味煲仔饭","番茄牛腩拌面","一碗酸汤馄饨","青椒肉丝盖饭","烤鸡腿配杂粮饭","麻婆豆腐配米饭","虾仁蛋炒饭","巷子里的牛肉粉"],dinner:["清蒸鲈鱼配青菜","砂锅羊肉粉丝","宫保鸡丁配米饭","一锅番茄炖牛腩","煎饺和紫菜蛋花汤","照烧鸡腿饭","蒜蓉粉丝蒸虾","热汤面加一颗卤蛋"],tonight:["去河边走半小时","窝着看一部老电影","把书桌收拾一遍","去楼下打一局球","给自己煮一壶热茶","听一张整张专辑","去夜市逛一圈","早点睡，明天再说"],weekend:["去城郊的旧书店","爬一座不高的山","找家小馆吃早午餐","去海边坐一下午","逛一趟菜市场","看一场早场电影","去公园租辆单车","在家哪也不去"],drink:["一杯温热的乌龙","冰美式加一点奶","鲜榨橙汁","无糖的桂花茶","一杯热可可","柠檬气泡水","一碗热豆浆","白开水加一片柠檬"],shop:["一袋当季的水果","一本想读很久的书","两卷挂面和一些葱","一双厚一点的袜子","一盆好养的绿植","一块刚出炉的面包","一盒鸡蛋","给自己买束花"]
+},sys:"你是掌机里一个安静的帮人选：只给一个具体、能立刻照做的提议，用来回答「今天吃什么」「今晚干嘛」这类小事。绝不列多个选项，不解释，不反问，不提价格承诺，不写日期和人名。只回一个 JSON 对象：{\"pick\":\"一句具体的提议，最多36字\",\"tags\":[\"最多2个短标签，各不超过6字\"]}。tags 可以为空数组。",ask:function(question,refine,excluded){var s="纠结的是："+question;if(refine)s+="\n补的那一句："+refine;if(excluded&&excluded.length)s+="\n这一轮已经给过、这次要避开的："+excluded.join("；");return s;},badPick:"上一回答只给了「」或和刚才重复，请换一个具体、不同的提议，仍只回 JSON。"
+},en:{title:"Pick One",question:"What's on your mind?",tabAi:"Suggest",tabMine:"From mine",placeholder:"Lunch? Tonight?",pickForMe:"Pick for me",hintOne:"One suggestion at a time. Swap it, or add a note",noAi:"No AI line yet; scenes use built-in picks",setupAi:"Connect an AI line",log:"Log",orMaybe:"Or maybe this?",offline:"Offline pick",justThis:"That's one",another:"Another",refinePlaceholder:"Add a note: mild / lighter",refine:"Refine",thinking:"Thinking…",retrying:"Asking once more…",done:"Good, that's it",noted:"Noted",pickAnother:"Pick another",seeLog:"See log",mineTitle:"Drop in your options",mineHint:"Two or more, picked locally. Works offline",minePlaceholder:"One per line, or separated by commas",listName:"List name (optional)",startPick:"Pick one",savedLists:"Saved lists",atLeastTwo:"Need at least two options",tooMany:"At most thirty options",editOptions:"Edit options",useList:"Use list",logTitle:"Log & lists",tabLog:"Decisions",tabLists:"Lists",emptyLog:"Nothing picked yet",emptyLists:"No saved lists yet",clear:"Clear",confirmClear:"Clear all decisions and lists?",cancel:"Cancel",del:"Del",edit:"Edit",draw:"Draw",aiLine:"AI line",theme:"Paper / Ink",help:"Help",helpTitle:"How it works",help1:"\"Suggest\" gives one concrete proposal, sending your line to the AI line you chose. Swap it, or add a note like \"mild / lighter\".",help2:"Without a line, the built-in scenes give offline picks; free text still needs an AI line.",help3:"\"From mine\" draws from your own options entirely on the device. Nothing is sent, offline included.",help4:"No account, check-ins, push or ads. Decisions and lists stay on this handheld.",guard:"A half-written line isn't settled yet",saveErr:"Save can't be read; see Settings → App saves",aiErr:"AI didn't answer; using an offline pick",back:"Back",keyHome:"A pick　←→ switch",keyPage:"A main　B back",aiTag:"AI",localTag:"Local",scenes:[{id:"lunch",label:"Lunch",ask:"What's for lunch?"},{id:"dinner",label:"Dinner",ask:"What's for dinner?"},{id:"tonight",label:"Tonight",ask:"What should I do tonight?"},{id:"weekend",label:"Weekend",ask:"Where should I go this weekend?"},{id:"drink",label:"Drink",ask:"What should I drink?"},{id:"shop",label:"Shopping",ask:"What should I pick up?"}
+],bank:{lunch:["a bowl of beef noodle soup","grilled chicken with rice","tomato and egg on toast","spicy tofu with rice","shrimp fried rice","a tuna melt","lamb kebab with flatbread","mushroom risotto"],dinner:["steamed fish with greens","lamb hotpot with noodles","kung pao chicken with rice","braised beef stew","pan-fried dumplings and soup","teriyaki chicken bowl","garlic prawns with noodles","a warm noodle soup"],tonight:["take a half-hour walk by the river","watch an old film at home","clear off the desk","play a quick game downstairs","brew a pot of tea","listen to one album straight through","wander the night market","go to bed early"],weekend:["the secondhand bookshop out of town","a gentle hill walk","brunch at a small cafe","sit by the sea for an afternoon","wander the wet market","a morning film","rent a bike in the park","stay home and do nothing"],drink:["warm oolong tea","iced coffee with a splash of milk","fresh orange juice","unsweetened osmanthus tea","hot chocolate","lemon sparkling water","warm soy milk","plain water with a slice of lemon"],shop:["a bag of fruit in season","a book you have wanted","noodles and a bunch of scallions","a pair of thick socks","an easy houseplant","a fresh loaf of bread","a dozen eggs","a small bunch of flowers"]
+},sys:"You are a quiet one-suggestion helper on a small handheld. Give exactly one concrete thing the user can do right now for an everyday choice (what to eat, drink, do or where to go). Never list options, explain, ask questions, promise prices, or mention dates or names. Reply with one JSON object only: {\"pick\":\"one concrete suggestion, at most 36 characters\",\"tags\":[\"at most 2 short tags, each at most 6 characters\"]}. tags may be an empty array.",ask:function(question,refine,excluded){var s="Deciding: "+question;if(refine)s+="\nAdded note: "+refine;if(excluded&&excluded.length)s+="\nAlready suggested this round, avoid these: "+excluded.join("; ");return s;},badPick:"The last reply was empty or repeated an earlier suggestion. Give one different concrete suggestion, JSON only."
+}
+};
+</script>
+<script data-src="src/model.js">
+var POModel=(function(){"use strict";var EMOJI=/[\uD800-\uDFFF\u2600-\u27BF]/;var MAX_OPTIONS=30,MAX_LISTS=20,MAX_PICKS=60;function clean(s){return String(s==null?"":s).replace(/\s+/g," ").trim();}
+function cut(s,n){s=clean(s);return s.length<=n?s:s.slice(0,n);}
+function plain(s){return!!s&&!EMOJI.test(s)&&!/[\r\n\t]/.test(s);}
+function parseOptions(text){var parts=String(text==null?"":text).split(/[\r\n,，、;；]+/),out=[],seen={};for(var i=0;i<parts.length&&out.length<MAX_OPTIONS;i++){var v=clean(parts[i]),k=v.toLowerCase();if(!v||v.length>40||seen[k])continue;seen[k]=1;out.push(v);}
+return out;}
+function indices(n){var a=[];for(var i=0;i<n;i++)a.push(i);return a;}
+function shuffle(a,rand){var r=rand||Math.random,b=a.slice();for(var i=b.length-1;i>0;i--){var j=Math.floor(r()*(i+1)),t=b[i];b[i]=b[j];b[j]=t;}
+return b;}
+function keyOf(options){return options.join("\u0001");}
+function draw(options,bag,last,rand){var n=options.length;if(!n)return null;var k=keyOf(options),ids=bag&&bag.key===k?(bag.ids||[]).slice():[];if(!ids.length){ids=shuffle(indices(n),rand);if(n>1&&options[ids[0]]===last){var t=ids[0];ids[0]=ids[1];ids[1]=t;}
+}
+var pick=options[ids.shift()];return{pick:pick,bag:{key:k,ids:ids}};}
+function extractJson(text){var s=String(text==null?"":text),a=s.indexOf("{"),b=s.lastIndexOf("}");if(a<0||b<=a)return null;try{return JSON.parse(s.slice(a,b+1));}catch(e){return null;}
+}
+function cleanPick(raw,excluded){if(!raw||typeof raw!=="object")return null;if(typeof raw.pick!=="string")return null;var rp=raw.pick.trim();if(!plain(rp)||rp.length>36)return null;var pick=cut(rp,36);if(!pick)return null;var ex=(excluded||[]).map(function(x){return String(x).toLowerCase();});if(ex.indexOf(pick.toLowerCase())>=0)return null;var tags=[];if(Array.isArray(raw.tags)){for(var i=0;i<raw.tags.length&&tags.length<2;i++){if(typeof raw.tags[i]!=="string")continue;var rt=raw.tags[i];var t=plain(rt)?cut(rt,6):"";if(t&&tags.indexOf(t)<0)tags.push(t);}
+}
+return{pick:pick,tags:tags};}
+function offlinePick(bank,excluded,seed){if(!bank||!bank.length)return null;var seen=(excluded||[]).map(function(x){return String(x).toLowerCase();});var avail=bank.filter(function(x){return seen.indexOf(x.toLowerCase())<0;});if(!avail.length)avail=bank;var i=((seed||0)%avail.length+avail.length)%avail.length;return avail[i];}
+function fresh(){return{v:1,theme:"ink",lists:[],picks:[],last:{}};}
+function normalize(d){if(!d||typeof d!=="object")return fresh();if(d.v>1)return null;var s=fresh();s.theme=d.theme==="paper"?"paper":"ink";if(Array.isArray(d.lists)){for(var i=0;i<d.lists.length&&s.lists.length<MAX_LISTS;i++){var l=d.lists[i];if(!l||typeof l!=="object")continue;var items=parseOptions(Array.isArray(l.items)?l.items.join("\n"):"");if(items.length)s.lists.push({id:cut(l.id,24)||"l"+i,name:cut(l.name,24),items:items});}
+}
+if(Array.isArray(d.picks)){for(var j=0;j<d.picks.length&&s.picks.length<MAX_PICKS;j++){var p=d.picks[j];if(!p||typeof p!=="object")continue;var t=cut(p.text,60);if(t)s.picks.push({i:cut(p.i,24),mode:p.mode==="ai"?"ai":"mine",text:t,at:Number(p.at)||0});}
+}
+if(d.last&&typeof d.last==="object"){for(var k in d.last){if(!Object.prototype.hasOwnProperty.call(d.last,k)||k.length>120)continue;var arr=Array.isArray(d.last[k])?d.last[k]:[];s.last[k]=arr.slice(0,8).map(function(x){return cut(x,60);}).filter(Boolean);}
+}
+return s;}
+function remember(last,key,pick){var a=(last[key]||[]).filter(function(x){return x!==pick;});a.unshift(pick);last[key]=a.slice(0,8);}
+function trim(s){s.lists=s.lists.slice(0,MAX_LISTS);for(var i=0;i<s.lists.length;i++)s.lists[i].items=s.lists[i].items.slice(0,MAX_OPTIONS);s.picks=s.picks.slice(0,MAX_PICKS);var keys=Object.keys(s.last);if(keys.length>24)keys.sort(function(a,b){return s.last[b][0]>s.last[a][0]?1:-1;});for(var j=24;j<keys.length;j++)delete s.last[keys[j]];return s;}
+return{MAX_OPTIONS:MAX_OPTIONS,MAX_LISTS:MAX_LISTS,MAX_PICKS:MAX_PICKS,clean:clean,cut:cut,plain:plain,parseOptions:parseOptions,keyOf:keyOf,shuffle:shuffle,draw:draw,extractJson:extractJson,cleanPick:cleanPick,offlinePick:offlinePick,fresh:fresh,normalize:normalize,remember:remember,trim:trim
+};}());
+</script>
+<script data-src="src/app.js">
+(function(){"use strict";var M=POModel,W=POWords[PAD.lang==="en"?"en":"zh"];var stage=document.getElementById("stage");var S=M.fresh(),page="home",tab="ai",logTab="decisions",readOnly=false;var homeDraft="",refineDraft="",mineDraft="",listNameDraft="",editingId="";var session=null,aiState="",statusMsg="",confirmClear=false,confirmId="";var backFn=null,menuBound=false,offlineSeed=0;function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+function btn(text,fn,cls){var b=el("button","btn"+(cls?" "+cls:""),text);b.type="button";b.addEventListener("click",fn);return b;}
+function mini(text,fn,cls,label){var b=el("button","mini"+(cls?" "+cls:""),text);b.type="button";if(label)b.setAttribute("aria-label",label);b.addEventListener("click",fn);return b;}
+function sceneOf(id){for(var i=0;i<W.scenes.length;i++)if(W.scenes[i].id===id)return W.scenes[i];return null;}
+function sfx(n){if(PAD.sfx)PAD.sfx(n);}
+function save(){if(!readOnly)PAD.save("save",M.trim(S));}
+function canUseAi(){return typeof PAD.ai==="object"&&!!PAD.ai&&typeof PAD.ai.choose==="function";}
+function go(p){page=p;statusMsg="";confirmClear=false;confirmId="";render();}
+function flash(msg){statusMsg=msg;render();}
+function when(ts){var d=new Date(ts),p=function(n){return n<10?"0"+n:""+n;};return(d.getMonth()+1)+"/"+d.getDate()+" "+p(d.getHours())+":"+p(d.getMinutes());}
+function listById(id){for(var i=0;i<S.lists.length;i++)if(S.lists[i].id===id)return S.lists[i];return null;}
+function syncBack(){if(typeof PAD.off==="function"&&backFn){PAD.off("back",backFn);backFn=null;}
+if(page!=="home"&&typeof PAD.on==="function"){backFn=function(){if(session&&session.call){try{session.call.stop();}catch(e){}session.call=null;}
+session=null;go("home");};PAD.on("back",backFn);}
+}
+function syncGuard(){if(typeof PAD.guard!=="function")return;var busy=(session&&session.loading)||(page==="home"&&(!!homeDraft||!!mineDraft))||(page==="proposal"&&!!refineDraft);PAD.guard(busy?W.guard:null);}
+function syncMenu(){if(typeof PAD.menu!=="function")return;PAD.menu([{id:"theme",text:W.theme,on:S.theme==="paper"},{id:"line",text:W.aiLine}]);if(menuBound)return;menuBound=true;PAD.on("menu",function(m){if(m.id==="theme"){S.theme=m.on?"paper":"ink";save();render();}else if(m.id==="line")openAiLine();});}
+function openAiLine(){if(canUseAi()){PAD.ai.choose().then(function(st){aiState=(st&&st.state)||"";if(page==="home")flash("");else render();}).catch(function(){flash(W.aiErr);});}else if(PAD.ai&&typeof PAD.ai.openSettings==="function")PAD.ai.openSettings();}
+function refreshAi(){if(!canUseAi()||typeof PAD.ai.status!=="function")return;PAD.ai.status().then(function(st){aiState=(st&&st.state)||"";render();}).catch(function(){});}
+function offlineProposal(sess,afterErr){var bank=W.bank[sess.scene];if(!bank){session=null;flash(W.aiErr);return;}
+var key="ai:"+sess.scene;var p=M.offlinePick(bank,sess.excluded.concat(S.last[key]||[]),offlineSeed++);sess.pick=p;sess.tags=[];sess.offline=true;sess.loading=false;sess.say=afterErr?W.aiErr:"";sess.excluded.push(p);M.remember(S.last,key,p);save();page="proposal";render();}
+function askAi(sess,badAnswer){if(!canUseAi()){offlineProposal(sess);return;}
+sess.loading=true;sess.offline=false;sess.say=badAnswer?W.retrying:W.thinking;render();var msgs=[{role:"system",content:W.sys},{role:"user",content:W.ask(sess.question,sess.refinement,sess.excluded)+(badAnswer?"\n"+W.badPick:"")}
+];var call;try{call=PAD.ai.chat({messages:msgs,max:120,json:true,quick:true,temperature:0.9,game:"pickone",onRetry:function(){if(session===sess){sess.say=W.retrying;render();}}
+});}catch(e){askFail(sess);return;}
+sess.call=call;Promise.resolve(call).then(function(r){if(session!==sess)return;sess.call=null;var raw=r&&r.json?r.json:M.extractJson(r&&r.text);var ok=M.cleanPick(raw,sess.excluded);if(!ok){if(!badAnswer){askAi(sess,true);return;}
+askFail(sess);return;}
+sess.pick=ok.pick;sess.tags=ok.tags;sess.loading=false;sess.say="";sess.excluded.push(ok.pick);M.remember(S.last,"ai:"+(sess.scene||M.cut(sess.question,24)),ok.pick);save();page="proposal";render();}).catch(function(){if(session!==sess)return;askFail(sess);});}
+function askFail(sess){sess.call=null;sess.loading=false;if(sess.scene)offlineProposal(sess,true);else{session=null;flash(W.aiErr);}
+}
+function startAi(text,sceneId){var q=M.clean(text),sc=sceneId?sceneOf(sceneId):null;if(!q&&!sc){flash(W.placeholder);return;}
+if(!sc&&!canUseAi()){flash(W.noAi);return;}
+homeDraft="";session={mode:"ai",scene:sc?sc.id:"",question:sc?sc.ask:q,refinement:"",excluded:[],pick:"",tags:[],offline:false,loading:false,say:"",call:null
+};if(!canUseAi()&&sc){offlineProposal(session);return;}
+go("proposal");askAi(session);}
+function drawMine(sess){var key="mine:"+(sess.listId||M.keyOf(sess.options).slice(0,60));var last=(S.last[key]||[])[0]||"";var r=M.draw(sess.options,sess.bag,last);sess.pick=r.pick;sess.bag=r.bag;M.remember(S.last,key,r.pick);save();page="proposal";render();}
+function startMine(options,name,id){var list=M.parseOptions(options);if(list.length<2){flash(W.atLeastTwo);return;}
+mineDraft="";listNameDraft="";editingId="";sfx("tap");session={mode:"mine",options:list,name:name||"",listId:id||"",bag:null,pick:"",tags:[],excluded:[],offline:false,loading:false,say:""
+};drawMine(session);}
+function startMineFromDraft(){var list=M.parseOptions(mineDraft);if(list.length<2){flash(W.atLeastTwo);return;}
+if(list.length>=M.MAX_OPTIONS&&!editingId){flash(W.tooMany);return;}
+var name=M.cut(listNameDraft,24)||(editingId?(listById(editingId)||{}).name||"":"");var id=editingId;if(name){var existing=id?listById(id):null;if(existing){existing.name=name;existing.items=list;}
+else{id="l"+Date.now().toString(36);S.lists.unshift({id:id,name:name,items:list});}
+save();}else if(id){var old=listById(id);if(old)old.items=list;save();}
+startMine(list,name,id);}
+function settle(){if(!session||!session.pick||session.loading)return;S.picks.unshift({i:"p"+Date.now().toString(36),mode:session.mode,text:session.pick,at:Date.now()});S.picks=S.picks.slice(0,M.MAX_PICKS);save();sfx("ok");go("done");}
+function head(){var h=el("header");var t=el("h1");t.appendChild(el("span","dot"));t.appendChild(document.createTextNode(W.title));h.appendChild(t);if(page==="home")h.appendChild(mini(W.log,function(){sfx("tap");go("log");}));else if(typeof PAD.guard!=="function")h.appendChild(mini(W.back,function(){go("home");}));return h;}
+function homePage(main,footer){var tabs=el("div","tabs");[W.tabAi,W.tabMine].forEach(function(label,i){var b=el("button","tab"+(tab===(i?"mine":"ai")?" on":""),label);b.type="button";b.addEventListener("click",function(){sfx("tap");tab=i?"mine":"ai";statusMsg="";render();});tabs.appendChild(b);});main.appendChild(el("h2",null,W.question));main.appendChild(tabs);if(tab==="ai"){var inp=el("input");inp.type="text";inp.placeholder=W.placeholder;inp.value=homeDraft;inp.addEventListener("input",function(){homeDraft=inp.value;syncGuard();});inp.addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.isComposing)startAi(inp.value,null);});main.appendChild(inp);var chips=el("div","chips");W.scenes.forEach(function(sc){var c=el("button","chip",sc.label);c.type="button";c.addEventListener("click",function(){sfx("tap");startAi("",sc.id);});chips.appendChild(c);});main.appendChild(chips);main.appendChild(btn(W.pickForMe,function(){startAi(inp.value,null);},"primary"));main.appendChild(el("p","muted",W.hintOne));var blocked=!canUseAi()||aiState==="ask"||aiState==="nokey"||aiState==="off"||aiState==="over";if(blocked){main.appendChild(el("p","note",W.noAi));if(PAD.ai&&typeof PAD.ai.openSettings==="function"){main.appendChild(btn(W.setupAi,function(){openAiLine();},"quiet"));}
+}
+}else{main.appendChild(el("h2",null,W.mineTitle));main.appendChild(el("p","muted",W.mineHint));var area=el("textarea");area.placeholder=W.minePlaceholder;area.value=mineDraft;area.addEventListener("input",function(){mineDraft=area.value;syncGuard();});main.appendChild(area);var nm=el("input");nm.type="text";nm.placeholder=W.listName;nm.value=listNameDraft;nm.addEventListener("input",function(){listNameDraft=nm.value;});main.appendChild(nm);main.appendChild(btn(W.startPick,startMineFromDraft,"primary"));if(S.lists.length){main.appendChild(el("p","muted",W.savedLists));S.lists.forEach(function(l){var row=el("div","rowline listrow"),txt=el("div","txt");txt.appendChild(el("span",null,l.name));txt.appendChild(el("span","muted",l.items.length+" / "+M.MAX_OPTIONS));row.appendChild(txt);row.appendChild(mini(W.draw,function(){sfx("tap");startMine(l.items,l.name,l.id);},"primary",W.useList));row.appendChild(mini(W.edit,function(){sfx("tap");tab="mine";mineDraft=l.items.join("\n");listNameDraft=l.name;editingId=l.id;render();}));row.appendChild(mini(W.del,function(){if(confirmId===l.id){S.lists=S.lists.filter(function(x){return x.id!==l.id;});confirmId="";save();sfx("tap");render();}
+else{confirmId=l.id;render();}
+}));main.appendChild(row);});}
+}
+footer.appendChild(el("p","muted",W.keyHome));}
+function proposalPage(main,footer){var sess=session;if(!sess){go("home");return;}
+if(sess.say)main.appendChild(el("p","note",sess.say));main.appendChild(el("h2",null,W.orMaybe));var card=el("div","card"),where=el("div","where");where.appendChild(el("span","dot"));var label=sess.mode==="mine"?(sess.name||W.tabMine):(sess.scene?sceneOf(sess.scene).label:M.cut(sess.question,18));where.appendChild(document.createTextNode(label));if(sess.offline)where.appendChild(document.createTextNode(" · "+W.offline));card.appendChild(where);card.appendChild(el("div","pick",sess.loading?W.thinking:sess.pick));if(!sess.loading&&sess.tags&&sess.tags.length){var tags=el("div","tags");sess.tags.forEach(function(t){tags.appendChild(el("span",null,t));});card.appendChild(tags);}
+main.appendChild(card);if(sess.mode==="ai"){var row=el("div","refine"),ri=el("input");ri.type="text";ri.placeholder=W.refinePlaceholder;ri.value=refineDraft;ri.addEventListener("input",function(){refineDraft=ri.value;syncGuard();});ri.addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.isComposing)refine(ri.value);});row.appendChild(ri);row.appendChild(mini(W.refine,function(){refine(ri.value);},"primary"));main.appendChild(row);}else{main.appendChild(el("p","muted",sess.name||W.mineHint));}
+var okBtn=btn(W.justThis,settle,"primary"),nextBtn=btn(W.another,function(){sfx("tap");if(sess.loading)return;if(sess.mode==="mine")drawMine(sess);else if(canUseAi())askAi(sess);else offlineProposal(sess);},"quiet");okBtn.disabled=!!sess.loading;nextBtn.disabled=!!sess.loading;footer.appendChild(okBtn);footer.appendChild(nextBtn);footer.appendChild(el("p","muted",W.keyPage));}
+function refine(text){var sess=session;if(!sess||sess.loading||sess.mode!=="ai")return;var v=M.cut(text,60);if(!v){flash(W.refinePlaceholder);return;}
+refineDraft="";sess.refinement=v;sfx("tap");go("proposal");if(canUseAi())askAi(sess);else offlineProposal(sess);}
+function donePage(main,footer){main.appendChild(el("h2",null,W.done));var card=el("div","card"),where=el("div","where");where.appendChild(el("span","dot"));where.appendChild(document.createTextNode(session?(session.mode==="ai"?W.aiTag:W.localTag):""));card.appendChild(where);card.appendChild(el("div","pick",session?session.pick:""));main.appendChild(card);main.appendChild(el("p","muted",W.noted));footer.appendChild(btn(W.pickAnother,function(){session=null;go("home");},"primary"));footer.appendChild(btn(W.seeLog,function(){sfx("tap");logTab="decisions";go("log");},"quiet"));footer.appendChild(el("p","muted",W.keyPage));}
+function logPage(main,footer){var tabs=el("div","tabs");[W.tabLog,W.tabLists].forEach(function(label,i){var b=el("button","tab"+(logTab===(i?"lists":"decisions")?" on":""),label);b.type="button";b.addEventListener("click",function(){sfx("tap");logTab=i?"lists":"decisions";render();});tabs.appendChild(b);});main.appendChild(el("h2",null,W.logTitle));main.appendChild(tabs);if(logTab==="decisions"){if(!S.picks.length)main.appendChild(el("p","note",W.emptyLog));S.picks.forEach(function(p){var row=el("div","listrow"),txt=el("div","txt");txt.appendChild(el("span","rowline",p.text));txt.appendChild(el("span","muted",when(p.at)+" · "+(p.mode==="ai"?W.aiTag:W.localTag)));row.appendChild(txt);row.appendChild(mini(W.del,function(){S.picks=S.picks.filter(function(x){return x.i!==p.i;});save();sfx("tap");render();}));main.appendChild(row);});}else{if(!S.lists.length)main.appendChild(el("p","note",W.emptyLists));S.lists.forEach(function(l){var row=el("div","listrow"),txt=el("div","txt");txt.appendChild(el("span","rowline",l.name));txt.appendChild(el("span","muted",l.items.length+" / "+M.MAX_OPTIONS));row.appendChild(txt);row.appendChild(mini(W.draw,function(){sfx("tap");startMine(l.items,l.name,l.id);},"primary",W.useList));row.appendChild(mini(W.edit,function(){sfx("tap");tab="mine";mineDraft=l.items.join("\n");listNameDraft=l.name;editingId=l.id;go("home");}));row.appendChild(mini(W.del,function(){if(confirmId===l.id){S.lists=S.lists.filter(function(x){return x.id!==l.id;});confirmId="";save();sfx("tap");render();}
+else{confirmId=l.id;render();}
+}));main.appendChild(row);});}
+if(confirmClear){main.appendChild(el("p","note",W.confirmClear));footer.appendChild(btn(W.cancel,function(){confirmClear=false;render();},"primary"));footer.appendChild(btn(W.clear,function(){S.lists=[];S.picks=[];S.last={};confirmClear=false;save();sfx("tap");render();},"quiet"));}else if(S.picks.length||S.lists.length){footer.appendChild(btn(W.clear,function(){confirmClear=true;render();},"quiet"));}
+footer.appendChild(el("p","muted",W.keyPage));}
+function helpPage(main,footer){main.appendChild(el("h2",null,W.helpTitle));[W.help1,W.help2,W.help3,W.help4].forEach(function(s){main.appendChild(el("p","muted",s));});if(PAD.ai&&typeof PAD.ai.openSettings==="function"){main.appendChild(btn(W.aiLine,function(){openAiLine();},"quiet"));}
+footer.appendChild(btn(W.back,function(){go("home");},"primary"));}
+function render(){stage.className=S.theme+((page==="proposal"||page==="done")?" p-card":"");stage.textContent="";stage.appendChild(head());var main=el("main"),footer=el("footer");if(statusMsg)main.appendChild(el("p","note",statusMsg));if(page==="home")homePage(main,footer);else if(page==="proposal")proposalPage(main,footer);else if(page==="done")donePage(main,footer);else if(page==="log")logPage(main,footer);else helpPage(main,footer);stage.appendChild(main);stage.appendChild(footer);syncBack();syncGuard();syncMenu();}
+if(typeof PAD.on==="function"){PAD.on("press",function(b){if(b==="a"){var p=stage.querySelector(".btn.primary");if(p)p.click();}else if(b==="b"){if(confirmClear){confirmClear=false;render();}
+else if(confirmId){confirmId="";render();}
+else if(page==="home"){if(tab==="mine"){tab="ai";sfx("tap");render();}}
+else{if(session&&session.call){try{session.call.stop();}catch(e){}session.call=null;}session=null;go("home");}
+}else if(b==="left"||b==="right"){var d=b==="right"?1:-1;if(page==="home"){tab=d>0?"mine":"ai";sfx("tap");render();}
+else if(page==="log"){logTab=d>0?"lists":"decisions";sfx("tap");render();}
+}
+});PAD.on("help",function(){go("help");});}
+PAD.load("save").then(function(d){if(d&&d.v>1){readOnly=true;statusMsg=W.saveErr;}
+else if(d)S=M.normalize(d)||M.fresh();}).catch(function(){readOnly=true;statusMsg=W.saveErr;}).then(function(){render();refreshAi();});}());
+</script>
+</body>
+</html>

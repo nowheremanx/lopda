@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-12-27",
+  "generated": "2026-12-29",
   "apps": [
     {
       "spec": "lopda/1",
@@ -2282,6 +2282,65 @@
       "path": "apps/midlife/index.html",
       "sha256": "3e8b367b8f26ba246717893f88d5faf803145734be85ee05a4f1745cf000da3e",
       "bytes": 462255
+    },
+    {
+      "spec": "lopda/1",
+      "id": "pick-one",
+      "name": "定一个",
+      "glyph": "定",
+      "category": "life",
+      "keys": true,
+      "quickExit": true,
+      "icon": [
+        "................",
+        "................",
+        "...0000000000...",
+        "..000000000000..",
+        ".00000000000000.",
+        ".00000000000000.",
+        ".00000003300000.",
+        ".00000033330000.",
+        ".00000003300000.",
+        ".00000000000000.",
+        "..000000000000..",
+        "...0000000000...",
+        "....0000........",
+        "...000..........",
+        "................",
+        "................"
+      ],
+      "version": "1.0.0",
+      "description": "纠结的时候只给一个具体提议，不喜欢就换；几个备选丢进来，本地随机抽一个。",
+      "i18n": {
+        "zh": {
+          "name": "定一个",
+          "description": "纠结的时候只给一个具体提议，不喜欢就换；几个备选丢进来，本地随机抽一个。"
+        },
+        "en": {
+          "name": "Pick One",
+          "description": "One concrete suggestion at a time, or a local pick from your own options."
+        }
+      },
+      "author": "Haowei Wu",
+      "license": "MIT",
+      "permissions": [
+        "ai"
+      ],
+      "aiSends": {
+        "zh": {
+          "when": "只在你点「帮我定一个」「换一个」或「改」的时候发；选了「不用 AI」就只用离线备选。",
+          "out": "你写的那一句或点下的场景、补的那一句（如「微辣 / 清淡点」）、这一轮已经给过而要避开的提议。",
+          "not": "以前轮次的句子、记录、存下的清单、日期、你在哪、你的名字。"
+        },
+        "en": {
+          "when": "Sent only when you press \"Pick for me\", \"Another\" or \"Refine\"; \"No AI\" uses built-in offline picks.",
+          "out": "the line you wrote or the scene you tapped, your refinement (such as \"mild / lighter\"), and the suggestions already given in this round so they can be avoided.",
+          "not": "earlier rounds, your decisions, your saved lists, the date, where you are, your name."
+        }
+      },
+      "path": "apps/pick-one/index.html",
+      "sha256": "9af19c247d84f73037287dc652af939d10aef68d188b30714814c94148285d37",
+      "bytes": 33308
     },
     {
       "spec": "lopda/1",
