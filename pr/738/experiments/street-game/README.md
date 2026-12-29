@@ -23,7 +23,7 @@ pocket and with 小飞, 老周 and 学霸 all on the road (four riders with you)
 | `generate.js` | the generator: join, pick, meet, pull, dress (its header says how) |
 | `land.js` | carries rivers and parks along with the pulled streets, so that every bridge stays a bridge |
 | `marks.js` | pictures of buildings, and where the famous ones stand |
-| `letters.js` | 8-dot characters for street names: GB 2312, JIS X 0208 (kana, Japanese kanji, punctuation), Traditional Chinese and ASCII, made by `tools/street-letters.py` |
+| `letters.js` | 8-dot characters for street names, made by `tools/street-letters.py` |
 | `slopes.js` | bridges one can feel: slower up, a push on the way down, for every rider |
 | `judge.js` | the questions the game's own test asks of a map, and a scripted rider |
 | `play.js` | the game's page with the map put in, and the test page's ￥1000 and three rivals; the store's game is not changed |

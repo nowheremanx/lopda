@@ -17,13 +17,13 @@
 
 | 在哪 | 做什么 | 从试验页来 |
 |---|---|---|
-| runtime `streets.js` | 取瓦片、读瓦片、拼成一块地方；路名的点阵字（约 210 KB，进离线缓存；含简体、日文假名和汉字、繁体中文、ASCII） | `tiles.js`、`letters.js`、`index.html` 里的 `worldAt` |
+| runtime `streets.js` | 取瓦片、读瓦片、拼成一块地方；路名的点阵字（84 KB，进离线缓存） | `tiles.js`、`letters.js`、`index.html` 里的 `worldAt` |
 | runtime `apps/places.js` | 选地方的页面、说明和授权 | 新写 |
 | SDK `lo-streets.js`（`data-lo-streets` 块） | 街道图变成能走的路网：转正、取舍、拉开街区、河和桥、路名摆放 | `generate.js`、`land.js` |
 | 单王 `src/` | 店、公交、对手的起点、桥的快慢、地标的像素图、机器骑手挑图 | `generate.js` 的 dress、`slopes.js`、`marks.js`、`judge.js` |
 
 - 生成器不放进 runtime：每个游戏要的地图不一样（单王要 22 到 25 个路口、一屏放下），放进系统就等于系统替单王定规矩。
-- 字库放进 runtime：约 210 KB，每个 app 带一份太浪费。掌机只把这块地方用得到的字交给 app。
+- 字库放进 runtime：84 KB，每个 app 带一份太浪费。掌机只把这块地方用得到的字交给 app。
 - 单王现在 266 KB，加上生成器这些约 48 KB（去掉注释后量的），大约 314 KB，离 512 KB 的上限还远。
 
 ## 2. 接口（实验性，不进 `lopda/1` 的冻结部分）
