@@ -1,0 +1,797 @@
+{
+  "id": "u4-3",
+  "unit": 4,
+  "title": {
+    "zh": "居酒屋点菜和买单",
+    "en": "Izakaya: ordering and the bill"
+  },
+  "scene": "izakaya",
+  "cast": {
+    "server": {
+      "zh": "店员",
+      "en": "Server"
+    }
+  },
+  "lines": [
+    {
+      "who": "server",
+      "ja": "いらっしゃいませ！何名様ですか？",
+      "ro": "Irasshaimase! Nanmei-sama desu ka?",
+      "zh": "欢迎！几位？",
+      "en": "Welcome! How many?",
+      "seg": [
+        [
+          "いらっしゃいませ",
+          "irasshaimase"
+        ],
+        [
+          "何名様",
+          "nanmei-sama"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "一人です。",
+      "ro": "Hitori desu.",
+      "zh": "一位。",
+      "en": "Just one.",
+      "seg": [
+        [
+          "一人",
+          "hitori"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ],
+      "gap": [
+        "一人"
+      ],
+      "wrong": [
+        {
+          "ja": "一つです。",
+          "ro": "Hitotsu desu.",
+          "zh": "一个。",
+          "en": "One (thing).",
+          "seg": [
+            [
+              "一つ",
+              "hitotsu"
+            ],
+            [
+              "です",
+              "desu"
+            ]
+          ],
+          "oops": {
+            "who": "server",
+            "ja": "一つ？……あ、お一人様ですね！",
+            "ro": "Hitotsu? ...A, ohitori-sama desu ne!",
+            "zh": "一个？……哦，一位是吧！",
+            "en": "One... thing? Oh, one person!",
+            "seg": [
+              [
+                "一つ",
+                "hitotsu"
+              ],
+              [
+                "あ",
+                "a"
+              ],
+              [
+                "お一人様",
+                "ohitori-sama"
+              ],
+              [
+                "です",
+                "desu"
+              ],
+              [
+                "ね",
+                "ne"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "who": "server",
+      "ja": "お飲み物は？",
+      "ro": "Onomimono wa?",
+      "zh": "喝点什么？",
+      "en": "Something to drink?",
+      "seg": [
+        [
+          "お飲み物",
+          "onomimono"
+        ],
+        [
+          "は",
+          "wa"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "ビールをお願いします。",
+      "ro": "Bīru o onegai shimasu.",
+      "zh": "要啤酒。",
+      "en": "A beer, please.",
+      "seg": [
+        [
+          "ビール",
+          "bīru"
+        ],
+        [
+          "を",
+          "o"
+        ],
+        [
+          "お願い",
+          "onegai"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ],
+      "pick": "nomimono",
+      "value": "ビール",
+      "alts": [
+        {
+          "ja": "ウーロン茶をお願いします。",
+          "ro": "Ūroncha o onegai shimasu.",
+          "zh": "要乌龙茶。",
+          "en": "Oolong tea, please.",
+          "seg": [
+            [
+              "ウーロン茶",
+              "ūroncha"
+            ],
+            [
+              "を",
+              "o"
+            ],
+            [
+              "お願い",
+              "onegai"
+            ],
+            [
+              "します",
+              "shimasu"
+            ]
+          ],
+          "value": "ウーロン茶"
+        }
+      ],
+      "wrong": [
+        {
+          "ja": "ビルをお願いします。",
+          "ro": "Biru o onegai shimasu.",
+          "zh": "要一栋楼。",
+          "en": "A building, please.",
+          "seg": [
+            [
+              "ビル",
+              "biru"
+            ],
+            [
+              "を",
+              "o"
+            ],
+            [
+              "お願い",
+              "onegai"
+            ],
+            [
+              "します",
+              "shimasu"
+            ]
+          ],
+          "oops": {
+            "who": "server",
+            "ja": "ビル？……あ、ビールですね！",
+            "ro": "Biru? ...A, bīru desu ne!",
+            "zh": "大楼？……哦，是啤酒吧！",
+            "en": "A building? ...Oh, you mean beer!",
+            "seg": [
+              [
+                "ビル",
+                "biru"
+              ],
+              [
+                "あ",
+                "a"
+              ],
+              [
+                "ビール",
+                "bīru"
+              ],
+              [
+                "です",
+                "desu"
+              ],
+              [
+                "ね",
+                "ne"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "who": "server",
+      "ja": "お通しです。",
+      "ro": "Otōshi desu.",
+      "zh": "这是开胃小菜。",
+      "en": "Here's your starter.",
+      "act": "otoshi",
+      "seg": [
+        [
+          "お通し",
+          "otōshi"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "これは何ですか？",
+      "ro": "Kore wa nan desu ka?",
+      "zh": "这是什么？",
+      "en": "What's this?",
+      "seg": [
+        [
+          "これ",
+          "kore"
+        ],
+        [
+          "は",
+          "wa"
+        ],
+        [
+          "何",
+          "nan"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "gap": [
+        "何"
+      ]
+    },
+    {
+      "who": "server",
+      "ja": "最初に出る小皿です。三百円です。",
+      "ro": "Saisho ni deru kozara desu. Sanbyaku en desu.",
+      "zh": "一开始上的小菜，三百日元。",
+      "en": "A small starter dish. It's 300 yen.",
+      "seg": [
+        [
+          "最初",
+          "saisho"
+        ],
+        [
+          "に",
+          "ni"
+        ],
+        [
+          "出る",
+          "deru"
+        ],
+        [
+          "小皿",
+          "kozara"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "三百",
+          "sanbyaku"
+        ],
+        [
+          "円",
+          "en"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "free": "menu",
+      "ja": "一品目",
+      "ro": "Ippinme",
+      "zh": "第一样",
+      "en": "First dish",
+      "key": "dish1",
+      "seg": [
+        [
+          "一品目",
+          "ippinme"
+        ]
+      ],
+      "options": [
+        {
+          "label": "焼き鳥",
+          "ro": "Yakitori",
+          "seg": [
+            [
+              "焼き鳥",
+              "yakitori"
+            ]
+          ],
+          "item": "焼き鳥",
+          "say": "焼き鳥をください。",
+          "sayRo": "Yakitori o kudasai."
+        },
+        {
+          "label": "枝豆",
+          "ro": "Edamame",
+          "seg": [
+            [
+              "枝豆",
+              "edamame"
+            ]
+          ],
+          "item": "枝豆",
+          "say": "枝豆をください。",
+          "sayRo": "Edamame o kudasai."
+        },
+        {
+          "label": "唐揚げ",
+          "ro": "Karaage",
+          "seg": [
+            [
+              "唐揚げ",
+              "karaage"
+            ]
+          ],
+          "item": "唐揚げ",
+          "say": "唐揚げをください。",
+          "sayRo": "Karaage o kudasai."
+        }
+      ]
+    },
+    {
+      "who": "you",
+      "free": "menu",
+      "ja": "二品目",
+      "ro": "Nihinme",
+      "zh": "第二样",
+      "en": "Second dish",
+      "key": "dish2",
+      "seg": [
+        [
+          "二品目",
+          "nihinme"
+        ]
+      ],
+      "options": [
+        {
+          "label": "焼き鳥",
+          "ro": "Yakitori",
+          "seg": [
+            [
+              "焼き鳥",
+              "yakitori"
+            ]
+          ],
+          "item": "焼き鳥",
+          "say": "焼き鳥をください。",
+          "sayRo": "Yakitori o kudasai."
+        },
+        {
+          "label": "枝豆",
+          "ro": "Edamame",
+          "seg": [
+            [
+              "枝豆",
+              "edamame"
+            ]
+          ],
+          "item": "枝豆",
+          "say": "枝豆をください。",
+          "sayRo": "Edamame o kudasai."
+        },
+        {
+          "label": "唐揚げ",
+          "ro": "Karaage",
+          "seg": [
+            [
+              "唐揚げ",
+              "karaage"
+            ]
+          ],
+          "item": "唐揚げ",
+          "say": "唐揚げをください。",
+          "sayRo": "Karaage o kudasai."
+        }
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "すみません。",
+      "ro": "Sumimasen.",
+      "zh": "不好意思。",
+      "en": "Excuse me.",
+      "act": "bill",
+      "seg": [
+        [
+          "すみません",
+          "sumimasen"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "お会計お願いします。",
+      "ro": "Okaikei onegai shimasu.",
+      "zh": "买单。",
+      "en": "The check, please.",
+      "seg": [
+        [
+          "お会計",
+          "okaikei"
+        ],
+        [
+          "お願い",
+          "onegai"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ],
+      "gap": [
+        "お会計"
+      ],
+      "wrong": [
+        {
+          "ja": "ごちそうさまでした！",
+          "ro": "Gochisōsama deshita!",
+          "zh": "谢谢款待！",
+          "en": "Thanks for the meal!",
+          "seg": [
+            [
+              "ごちそうさま",
+              "gochisōsama"
+            ],
+            [
+              "でした",
+              "deshita"
+            ]
+          ],
+          "oops": {
+            "who": "server",
+            "ja": "あの、お会計がまだです！",
+            "ro": "Ano, okaikei ga mada desu!",
+            "zh": "那个，您还没买单呢！",
+            "en": "Um, you haven't paid yet!",
+            "seg": [
+              [
+                "あの",
+                "ano"
+              ],
+              [
+                "お会計",
+                "okaikei"
+              ],
+              [
+                "が",
+                "ga"
+              ],
+              [
+                "まだ",
+                "mada"
+              ],
+              [
+                "です",
+                "desu"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "who": "server",
+      "ja": "全部で千八百五十円です。",
+      "ro": "Zenbu de sen happyaku gojū en desu.",
+      "zh": "一共一千八百五十日元。",
+      "en": "1,850 yen in total.",
+      "seg": [
+        [
+          "全部",
+          "zenbu"
+        ],
+        [
+          "で",
+          "de"
+        ],
+        [
+          "千",
+          "sen"
+        ],
+        [
+          "八百",
+          "happyaku"
+        ],
+        [
+          "五十",
+          "gojū"
+        ],
+        [
+          "円",
+          "en"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "カードで。ごちそうさまでした！",
+      "ro": "Kādo de. Gochisōsama deshita!",
+      "zh": "刷卡。谢谢款待！",
+      "en": "By card. Thanks for the meal!",
+      "seg": [
+        [
+          "カード",
+          "kādo"
+        ],
+        [
+          "で",
+          "de"
+        ],
+        [
+          "ごちそうさま",
+          "gochisōsama"
+        ],
+        [
+          "でした",
+          "deshita"
+        ]
+      ]
+    },
+    {
+      "who": "server",
+      "ja": "ありがとうございました！",
+      "ro": "Arigatō gozaimashita!",
+      "zh": "谢谢光临！",
+      "en": "Thank you!",
+      "seg": [
+        [
+          "ありがとう",
+          "arigatō"
+        ],
+        [
+          "ございました",
+          "gozaimashita"
+        ]
+      ]
+    }
+  ],
+  "phrases": [
+    {
+      "ja": "一人です。",
+      "ro": "Hitori desu.",
+      "zh": "一位。",
+      "en": "Just one.",
+      "seg": [
+        [
+          "一人",
+          "hitori"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ],
+      "line": 1
+    },
+    {
+      "ja": "ビールをお願いします。",
+      "ro": "Bīru o onegai shimasu.",
+      "zh": "要啤酒。",
+      "en": "A beer, please.",
+      "seg": [
+        [
+          "ビール",
+          "bīru"
+        ],
+        [
+          "を",
+          "o"
+        ],
+        [
+          "お願い",
+          "onegai"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ],
+      "line": 3
+    },
+    {
+      "ja": "お会計お願いします。",
+      "ro": "Okaikei onegai shimasu.",
+      "zh": "买单。",
+      "en": "The check, please.",
+      "seg": [
+        [
+          "お会計",
+          "okaikei"
+        ],
+        [
+          "お願い",
+          "onegai"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ],
+      "line": 10
+    },
+    {
+      "ja": "カードで。ごちそうさまでした！",
+      "ro": "Kādo de. Gochisōsama deshita!",
+      "zh": "刷卡。谢谢款待！",
+      "en": "By card. Thanks for the meal!",
+      "seg": [
+        [
+          "カード",
+          "kādo"
+        ],
+        [
+          "で",
+          "de"
+        ],
+        [
+          "ごちそうさま",
+          "gochisōsama"
+        ],
+        [
+          "でした",
+          "deshita"
+        ]
+      ],
+      "line": 12
+    }
+  ],
+  "teach": [
+    {
+      "ja": "ビール",
+      "ro": "Bīru",
+      "zh": "啤酒",
+      "en": "beer",
+      "seg": [
+        [
+          "ビール",
+          "bīru"
+        ]
+      ]
+    },
+    {
+      "ja": "ビル",
+      "ro": "Biru",
+      "zh": "大楼",
+      "en": "building",
+      "seg": [
+        [
+          "ビル",
+          "biru"
+        ]
+      ]
+    },
+    {
+      "ja": "お通し",
+      "ro": "Otōshi",
+      "zh": "开胃小菜",
+      "en": "starter dish",
+      "seg": [
+        [
+          "お通し",
+          "otōshi"
+        ]
+      ]
+    },
+    {
+      "ja": "お会計",
+      "ro": "Okaikei",
+      "zh": "买单",
+      "en": "the check",
+      "seg": [
+        [
+          "お会計",
+          "okaikei"
+        ]
+      ],
+      "hook": {
+        "zh": "哦卡一KEI",
+        "en": "oh-kai-kay"
+      }
+    },
+    {
+      "ja": "焼き鳥",
+      "ro": "Yakitori",
+      "zh": "烤鸡串",
+      "en": "yakitori",
+      "seg": [
+        [
+          "焼き鳥",
+          "yakitori"
+        ]
+      ]
+    },
+    {
+      "ja": "枝豆",
+      "ro": "Edamame",
+      "zh": "毛豆",
+      "en": "edamame",
+      "seg": [
+        [
+          "枝豆",
+          "edamame"
+        ]
+      ]
+    }
+  ],
+  "tip": {
+    "zh": "居酒屋坐下就会上一小碟菜（お通し），它要收钱，算是座位费。",
+    "en": "An izakaya brings a small dish (otōshi) when you sit down; it's charged, like a table fee.",
+    "src": "https://www.japan.travel/en/responsible-travel-guide/japanese-customs-and-etiquette/"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 4
+    },
+    {
+      "type": "english",
+      "line": 3
+    },
+    {
+      "type": "fill",
+      "line": 1
+    },
+    {
+      "type": "order",
+      "line": 1
+    },
+    {
+      "type": "listen",
+      "word": "お会計"
+    }
+  ]
+}
