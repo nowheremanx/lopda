@@ -311,21 +311,25 @@
   function proposalPage(main, footer) {
     var sess = session;
     if (!sess) { go("home"); return; }
-    if (sess.say) main.appendChild(el("p", "note", sess.say));
     main.appendChild(el("h2", null, W.orMaybe));
     var card = el("div", "card"), where = el("div", "where");
     where.appendChild(el("span", "dot"));
     var label = sess.mode === "mine" ? (sess.name || W.tabMine) :
       (sess.scene ? sceneOf(sess.scene).label : M.cut(sess.question, 18));
     where.appendChild(document.createTextNode(label));
-    if (sess.offline) where.appendChild(document.createTextNode(" · " + W.offline));
+    where.appendChild(el("span", "sp"));
+    var load = el("span", "load" + (sess.loading ? "" : " off"));
+    load.appendChild(el("i"));
+    load.appendChild(el("i"));
+    load.appendChild(el("i"));
+    where.appendChild(load);
     card.appendChild(where);
-    card.appendChild(el("div", "pick", sess.loading ? W.thinking : sess.pick));
-    if (!sess.loading && sess.tags && sess.tags.length) {
-      var tags = el("div", "tags");
-      sess.tags.forEach(function (t) { tags.appendChild(el("span", null, t)); });
-      card.appendChild(tags);
-    }
+    card.appendChild(el("div", "pick", sess.pick));
+    var foot = el("div", "foot"), tags = el("div", "tags");
+    (sess.tags || []).forEach(function (t) { tags.appendChild(el("span", null, t)); });
+    foot.appendChild(tags);
+    foot.appendChild(el("span", "status", sess.loading ? W.thinking : (sess.say || (sess.offline ? W.offline : ""))));
+    card.appendChild(foot);
     main.appendChild(card);
     if (sess.mode === "ai") {
       var row = el("div", "refine"), ri = el("input");
@@ -342,17 +346,14 @@
     } else {
       main.appendChild(el("p", "muted", sess.name || W.mineHint));
     }
-    var okBtn = btn(W.justThis, settle, "primary"), nextBtn = btn(W.another, function () {
+    footer.appendChild(btn(W.justThis, settle, "primary"));
+    footer.appendChild(btn(W.another, function () {
       sfx("tap");
       if (sess.loading) return;
       if (sess.mode === "mine") drawMine(sess);
       else if (canUseAi()) askAi(sess);
       else offlineProposal(sess);
-    }, "quiet");
-    okBtn.disabled = !!sess.loading;
-    nextBtn.disabled = !!sess.loading;
-    footer.appendChild(okBtn);
-    footer.appendChild(nextBtn);
+    }, "quiet"));
     footer.appendChild(el("p", "muted", W.keyPage));
   }
   function refine(text) {

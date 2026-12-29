@@ -87,7 +87,8 @@ test("pick-one: both languages carry the same six scenes and clean offline sugge
 });
 
 test("pick-one: one flat paper look, no reverse video, and no text under 14 px on a mid band", () => {
-  const css = read("registry/apps/pick-one/index.html").slice(0, 5000);
+  const html = read("registry/apps/pick-one/index.html");
+  const css = html.slice(0, html.indexOf("</style>"));
   assert.match(css, /--bg:#a3ad7e;--fg:#1f2a14;--band:#7d8a58/);
   assert.doesNotMatch(css, /#stage\.(ink|paper)/);
   assert.match(css, /\.btn\.primary\{background:var\(--band\);border-color:var\(--fg\)\}/);
@@ -96,4 +97,17 @@ test("pick-one: one flat paper look, no reverse video, and no text under 14 px o
   for (const sel of [".muted", ".note", ".card .where", ".tags span"])
     assert.ok(Number(css.match(new RegExp(sel.replaceAll(".", "\\.") + "\\{[^}]*font-size:(\\d+)px"))[1]) >= 14, sel);
   assert.equal(M.fresh().theme, undefined);
+});
+
+test("pick-one: loading animates inside the card without shifting anything on screen", () => {
+  const html = read("registry/apps/pick-one/index.html");
+  const css = html.slice(0, html.indexOf("</style>"));
+  const app = read("registry/apps/pick-one/src/app.js");
+  assert.match(css, /\.card \.foot\{height:22px;min-height:22px/);
+  assert.match(css, /\.card \.load i\{[^}]*animation:po 1\.2s ease-in-out infinite/);
+  assert.match(css, /prefers-reduced-motion/);
+  assert.doesNotMatch(css, /\.btn:disabled\{opacity/);
+  assert.doesNotMatch(app, /if \(sess\.say\) main\.appendChild/);
+  assert.doesNotMatch(app, /sess\.loading \? W\.thinking : sess\.pick/);
+  assert.doesNotMatch(app, /\.disabled = !!sess\.loading/);
 });
