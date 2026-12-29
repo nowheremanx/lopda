@@ -633,7 +633,7 @@ var generateMap = (function () {
     var known = world.marks.filter(function (m) { return m.famous && m.at[0] > x0 - 8 && m.at[0] < x1 + 8 && m.at[1] > y0 - 8 && m.at[1] < y1 + 8; }).length;
     var score = -Math.max(0, 22 - nn) - Math.max(0, nn - 25) * 0.9 - Math.max(0, 36 - ne) * 0.6 - dropped.length * 0.4 - (reach > 14 ? 1 : 0);
     /* what a place is known for should be on its map: its river with a bridge or more, its buildings */
-    score += Math.min(4, bridges) * 0.7 + (bridges > 1 ? 1 : 0) + Math.min(3, known) * 1.5;
+    score += Math.min(4, bridges) * 0.8 + (bridges > 1 ? 2 : 0) + Math.min(3, known) * 1.5;
     return { g: g, real: real, world: world, seen: seen, half: half, apart: apart, reach: reach, dropped: dropped, bridges: bridges, score: score };
   }
   function finish(m, o) {
