@@ -111,3 +111,11 @@ test("pick-one: loading animates inside the card without shifting anything on sc
   assert.doesNotMatch(app, /sess\.loading \? W\.thinking : sess\.pick/);
   assert.doesNotMatch(app, /\.disabled = !!sess\.loading/);
 });
+
+test("pick-one: touch-first with no chin D-pad and no on-screen key legend", () => {
+  const m = JSON.parse(read("registry/apps/pick-one/manifest.json"));
+  const app = read("registry/apps/pick-one/src/app.js");
+  assert.equal(m.buttons, undefined);
+  assert.equal(m.keys, true);
+  assert.doesNotMatch(app, /W\.keyHome|W\.keyPage/);
+});
