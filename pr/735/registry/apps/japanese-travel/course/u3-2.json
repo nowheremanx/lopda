@@ -1,0 +1,549 @@
+{
+  "id": "u3-2",
+  "unit": 3,
+  "title": {
+    "zh": "前台：Wi-Fi、寄存行李",
+    "en": "At the front desk"
+  },
+  "scene": "frontdesk",
+  "cast": {
+    "receptionist": {
+      "zh": "前台",
+      "en": "Front desk"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "ja": "すみません、Wi-Fi のパスワードは？",
+      "ro": "Sumimasen, waifai no pasuwādo wa?",
+      "zh": "不好意思，Wi-Fi 密码是？",
+      "en": "Excuse me, the Wi-Fi password?",
+      "seg": [
+        [
+          "すみません",
+          "sumimasen"
+        ],
+        [
+          "Wi-Fi",
+          "waifai"
+        ],
+        [
+          "の",
+          "no"
+        ],
+        [
+          "パスワード",
+          "pasuwādo"
+        ],
+        [
+          "は",
+          "wa"
+        ]
+      ],
+      "gap": [
+        "パスワード"
+      ]
+    },
+    {
+      "who": "receptionist",
+      "ja": "こちらです。",
+      "ro": "Kochira desu.",
+      "zh": "在这里。",
+      "en": "Here it is.",
+      "act": "card",
+      "seg": [
+        [
+          "こちら",
+          "kochira"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "荷物を預けてもいいですか？",
+      "ro": "Nimotsu o azukete mo ii desu ka?",
+      "zh": "可以寄存行李吗？",
+      "en": "Can I leave my luggage?",
+      "seg": [
+        [
+          "荷物",
+          "nimotsu"
+        ],
+        [
+          "を",
+          "o"
+        ],
+        [
+          "預けて",
+          "azukete"
+        ],
+        [
+          "も",
+          "mo"
+        ],
+        [
+          "いい",
+          "ii"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "gap": [
+        "預けて"
+      ],
+      "wrong": [
+        {
+          "ja": "荷物を開けてもいいですか？",
+          "ro": "Nimotsu o akete mo ii desu ka?",
+          "zh": "可以打开行李吗？",
+          "en": "Can I open my luggage?",
+          "seg": [
+            [
+              "荷物",
+              "nimotsu"
+            ],
+            [
+              "を",
+              "o"
+            ],
+            [
+              "開けて",
+              "akete"
+            ],
+            [
+              "も",
+              "mo"
+            ],
+            [
+              "いい",
+              "ii"
+            ],
+            [
+              "です",
+              "desu"
+            ],
+            [
+              "か",
+              "ka"
+            ]
+          ],
+          "oops": {
+            "who": "receptionist",
+            "ja": "え、ここで開けるんですか？",
+            "ro": "E, koko de akerun desu ka?",
+            "zh": "啊？在这儿打开？",
+            "en": "Huh? Open it here?",
+            "seg": [
+              [
+                "え",
+                "e"
+              ],
+              [
+                "ここ",
+                "koko"
+              ],
+              [
+                "で",
+                "de"
+              ],
+              [
+                "開けるん",
+                "akerun"
+              ],
+              [
+                "です",
+                "desu"
+              ],
+              [
+                "か",
+                "ka"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "who": "receptionist",
+      "ja": "はい。何時ごろ戻りますか？",
+      "ro": "Hai. Nanji goro modorimasu ka?",
+      "zh": "可以。大概几点回来？",
+      "en": "Sure. About what time will you be back?",
+      "seg": [
+        [
+          "はい",
+          "hai"
+        ],
+        [
+          "何時",
+          "nanji"
+        ],
+        [
+          "ごろ",
+          "goro"
+        ],
+        [
+          "戻ります",
+          "modorimasu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "五時ごろです。",
+      "ro": "Goji goro desu.",
+      "zh": "五点左右。",
+      "en": "Around five.",
+      "seg": [
+        [
+          "五時",
+          "goji"
+        ],
+        [
+          "ごろ",
+          "goro"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ],
+      "gap": [
+        "ごろ"
+      ]
+    },
+    {
+      "who": "receptionist",
+      "ja": "こちらが番号札です。",
+      "ro": "Kochira ga bangōfuda desu.",
+      "zh": "这是号码牌。",
+      "en": "Here's your claim tag.",
+      "act": "tag",
+      "seg": [
+        [
+          "こちら",
+          "kochira"
+        ],
+        [
+          "が",
+          "ga"
+        ],
+        [
+          "番号札",
+          "bangōfuda"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "あと、ゴミはどこに捨てますか？",
+      "ro": "Ato, gomi wa doko ni sutemasu ka?",
+      "zh": "还有，垃圾扔哪儿？",
+      "en": "Also, where do I throw away trash?",
+      "seg": [
+        [
+          "あと",
+          "ato"
+        ],
+        [
+          "ゴミ",
+          "gomi"
+        ],
+        [
+          "は",
+          "wa"
+        ],
+        [
+          "どこ",
+          "doko"
+        ],
+        [
+          "に",
+          "ni"
+        ],
+        [
+          "捨てます",
+          "sutemasu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "gap": [
+        "ゴミ"
+      ]
+    },
+    {
+      "who": "receptionist",
+      "ja": "こちらで捨てておきますね。",
+      "ro": "Kochira de sutete okimasu ne.",
+      "zh": "我们帮你扔掉。",
+      "en": "We'll throw it out for you.",
+      "seg": [
+        [
+          "こちら",
+          "kochira"
+        ],
+        [
+          "で",
+          "de"
+        ],
+        [
+          "捨てて",
+          "sutete"
+        ],
+        [
+          "おきます",
+          "okimasu"
+        ],
+        [
+          "ね",
+          "ne"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "助かります！",
+      "ro": "Tasukarimasu!",
+      "zh": "帮大忙了！",
+      "en": "That's a big help!",
+      "seg": [
+        [
+          "助かります",
+          "tasukarimasu"
+        ]
+      ]
+    }
+  ],
+  "phrases": [
+    {
+      "ja": "すみません、Wi-Fi のパスワードは？",
+      "ro": "Sumimasen, waifai no pasuwādo wa?",
+      "zh": "不好意思，Wi-Fi 密码是？",
+      "en": "Excuse me, the Wi-Fi password?",
+      "seg": [
+        [
+          "すみません",
+          "sumimasen"
+        ],
+        [
+          "Wi-Fi",
+          "waifai"
+        ],
+        [
+          "の",
+          "no"
+        ],
+        [
+          "パスワード",
+          "pasuwādo"
+        ],
+        [
+          "は",
+          "wa"
+        ]
+      ],
+      "line": 0
+    },
+    {
+      "ja": "荷物を預けてもいいですか？",
+      "ro": "Nimotsu o azukete mo ii desu ka?",
+      "zh": "可以寄存行李吗？",
+      "en": "Can I leave my luggage?",
+      "seg": [
+        [
+          "荷物",
+          "nimotsu"
+        ],
+        [
+          "を",
+          "o"
+        ],
+        [
+          "預けて",
+          "azukete"
+        ],
+        [
+          "も",
+          "mo"
+        ],
+        [
+          "いい",
+          "ii"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "line": 2
+    },
+    {
+      "ja": "あと、ゴミはどこに捨てますか？",
+      "ro": "Ato, gomi wa doko ni sutemasu ka?",
+      "zh": "还有，垃圾扔哪儿？",
+      "en": "Also, where do I throw away trash?",
+      "seg": [
+        [
+          "あと",
+          "ato"
+        ],
+        [
+          "ゴミ",
+          "gomi"
+        ],
+        [
+          "は",
+          "wa"
+        ],
+        [
+          "どこ",
+          "doko"
+        ],
+        [
+          "に",
+          "ni"
+        ],
+        [
+          "捨てます",
+          "sutemasu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "line": 6
+    }
+  ],
+  "teach": [
+    {
+      "ja": "パスワード",
+      "ro": "Pasuwādo",
+      "zh": "密码",
+      "en": "password",
+      "seg": [
+        [
+          "パスワード",
+          "pasuwādo"
+        ]
+      ]
+    },
+    {
+      "ja": "荷物",
+      "ro": "Nimotsu",
+      "zh": "行李",
+      "en": "luggage",
+      "seg": [
+        [
+          "荷物",
+          "nimotsu"
+        ]
+      ]
+    },
+    {
+      "ja": "預けて",
+      "ro": "Azukete",
+      "zh": "寄存",
+      "en": "leave (bags)",
+      "seg": [
+        [
+          "預けて",
+          "azukete"
+        ]
+      ],
+      "hook": {
+        "zh": "阿祖开路",
+        "en": "ah-zoo-keh-roo"
+      }
+    },
+    {
+      "ja": "ごろ",
+      "ro": "Goro",
+      "zh": "左右",
+      "en": "around (a time)",
+      "seg": [
+        [
+          "ごろ",
+          "goro"
+        ]
+      ]
+    },
+    {
+      "ja": "ゴミ",
+      "ro": "Gomi",
+      "zh": "垃圾",
+      "en": "trash",
+      "seg": [
+        [
+          "ゴミ",
+          "gomi"
+        ]
+      ]
+    },
+    {
+      "ja": "番号札",
+      "ro": "Bangōfuda",
+      "zh": "号码牌",
+      "en": "claim tag",
+      "seg": [
+        [
+          "番号札",
+          "bangōfuda"
+        ]
+      ]
+    }
+  ],
+  "tip": {
+    "zh": "找不到垃圾桶，就把垃圾带回酒店。",
+    "en": "If there is no bin around, take your trash back with you.",
+    "src": "https://www.japan.travel/en/responsible-travel-guide/japanese-customs-and-etiquette/"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 5
+    },
+    {
+      "type": "english",
+      "line": 6
+    },
+    {
+      "type": "fill",
+      "line": 2
+    },
+    {
+      "type": "order",
+      "line": 4
+    },
+    {
+      "type": "listen",
+      "word": "荷物"
+    }
+  ]
+}

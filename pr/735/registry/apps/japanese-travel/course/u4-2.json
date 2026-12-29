@@ -1,0 +1,658 @@
+{
+  "id": "u4-2",
+  "unit": 4,
+  "title": {
+    "zh": "拉面店",
+    "en": "The ramen shop"
+  },
+  "scene": "ramen",
+  "cast": {
+    "cook": {
+      "zh": "店员",
+      "en": "Cook"
+    }
+  },
+  "lines": [
+    {
+      "who": "cook",
+      "ja": "いらっしゃいませ！食券をどうぞ。",
+      "ro": "Irasshaimase! Shokken o dōzo.",
+      "zh": "欢迎！请先买餐券。",
+      "en": "Welcome! Get a ticket first.",
+      "act": "machine",
+      "seg": [
+        [
+          "いらっしゃいませ",
+          "irasshaimase"
+        ],
+        [
+          "食券",
+          "shokken"
+        ],
+        [
+          "を",
+          "o"
+        ],
+        [
+          "どうぞ",
+          "dōzo"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "おすすめはどれですか？",
+      "ro": "Osusume wa dore desu ka?",
+      "zh": "推荐哪个？",
+      "en": "Which do you recommend?",
+      "seg": [
+        [
+          "おすすめ",
+          "osusume"
+        ],
+        [
+          "は",
+          "wa"
+        ],
+        [
+          "どれ",
+          "dore"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "gap": [
+        "おすすめ"
+      ],
+      "wrong": [
+        {
+          "ja": "おすすめは誰ですか？",
+          "ro": "Osusume wa dare desu ka?",
+          "zh": "推荐谁？",
+          "en": "Who do you recommend?",
+          "seg": [
+            [
+              "おすすめ",
+              "osusume"
+            ],
+            [
+              "は",
+              "wa"
+            ],
+            [
+              "誰",
+              "dare"
+            ],
+            [
+              "です",
+              "desu"
+            ],
+            [
+              "か",
+              "ka"
+            ]
+          ],
+          "oops": {
+            "who": "cook",
+            "ja": "誰？……ラーメンですよ！",
+            "ro": "Dare? ...Rāmen desu yo!",
+            "zh": "谁？……是拉面呀！",
+            "en": "Who? ...It's the ramen!",
+            "seg": [
+              [
+                "誰",
+                "dare"
+              ],
+              [
+                "ラーメン",
+                "rāmen"
+              ],
+              [
+                "です",
+                "desu"
+              ],
+              [
+                "よ",
+                "yo"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "who": "cook",
+      "ja": "醤油ラーメンです。左上のボタンです。",
+      "ro": "Shōyu rāmen desu. Hidariue no botan desu.",
+      "zh": "酱油拉面。左上角那个键。",
+      "en": "The shoyu ramen. Top left button.",
+      "seg": [
+        [
+          "醤油",
+          "shōyu"
+        ],
+        [
+          "ラーメン",
+          "rāmen"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "左上",
+          "hidariue"
+        ],
+        [
+          "の",
+          "no"
+        ],
+        [
+          "ボタン",
+          "botan"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "これ、お願いします。",
+      "ro": "Kore, onegai shimasu.",
+      "zh": "给您。",
+      "en": "Here you go.",
+      "act": "ticket",
+      "seg": [
+        [
+          "これ",
+          "kore"
+        ],
+        [
+          "お願い",
+          "onegai"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ]
+    },
+    {
+      "who": "cook",
+      "ja": "麺の硬さはどうしますか？",
+      "ro": "Men no katasa wa dō shimasu ka?",
+      "zh": "面要多硬？",
+      "en": "How firm for the noodles?",
+      "seg": [
+        [
+          "麺",
+          "men"
+        ],
+        [
+          "の",
+          "no"
+        ],
+        [
+          "硬さ",
+          "katasa"
+        ],
+        [
+          "は",
+          "wa"
+        ],
+        [
+          "どう",
+          "dō"
+        ],
+        [
+          "します",
+          "shimasu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "固めでお願いします。",
+      "ro": "Katame de onegai shimasu.",
+      "zh": "硬一点。",
+      "en": "Firm, please.",
+      "seg": [
+        [
+          "固め",
+          "katame"
+        ],
+        [
+          "で",
+          "de"
+        ],
+        [
+          "お願い",
+          "onegai"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ],
+      "pick": "men",
+      "value": "firm",
+      "alts": [
+        {
+          "ja": "普通でお願いします。",
+          "ro": "Futsū de onegai shimasu.",
+          "zh": "正常的。",
+          "en": "Regular, please.",
+          "seg": [
+            [
+              "普通",
+              "futsū"
+            ],
+            [
+              "で",
+              "de"
+            ],
+            [
+              "お願い",
+              "onegai"
+            ],
+            [
+              "します",
+              "shimasu"
+            ]
+          ],
+          "value": "regular"
+        }
+      ],
+      "wrong": [
+        {
+          "ja": "熱めでお願いします。",
+          "ro": "Atsume de onegai shimasu.",
+          "zh": "烫一点。",
+          "en": "Hotter, please.",
+          "seg": [
+            [
+              "熱め",
+              "atsume"
+            ],
+            [
+              "で",
+              "de"
+            ],
+            [
+              "お願い",
+              "onegai"
+            ],
+            [
+              "します",
+              "shimasu"
+            ]
+          ],
+          "oops": {
+            "who": "cook",
+            "ja": "熱め？ラーメンはいつも熱いですよ！",
+            "ro": "Atsume? Rāmen wa itsumo atsui desu yo!",
+            "zh": "烫一点？拉面一直都是烫的呀！",
+            "en": "Hotter? Ramen is always hot!",
+            "seg": [
+              [
+                "熱め",
+                "atsume"
+              ],
+              [
+                "ラーメン",
+                "rāmen"
+              ],
+              [
+                "は",
+                "wa"
+              ],
+              [
+                "いつも",
+                "itsumo"
+              ],
+              [
+                "熱い",
+                "atsui"
+              ],
+              [
+                "です",
+                "desu"
+              ],
+              [
+                "よ",
+                "yo"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "who": "cook",
+      "ja": "お待たせしました！",
+      "ro": "Omatase shimashita!",
+      "zh": "让您久等了！",
+      "en": "Here you are!",
+      "seg": [
+        [
+          "お待たせ",
+          "omatase"
+        ],
+        [
+          "しました",
+          "shimashita"
+        ]
+      ]
+    },
+    {
+      "who": "scene",
+      "act": "serve",
+      "show": [
+        {
+          "item": "ramen"
+        }
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "いただきます！",
+      "ro": "Itadakimasu!",
+      "zh": "我开动了！",
+      "en": "Let's eat!",
+      "seg": [
+        [
+          "いただきます",
+          "itadakimasu"
+        ]
+      ],
+      "gap": [
+        "いただきます"
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "ごちそうさまでした！",
+      "ro": "Gochisōsama deshita!",
+      "zh": "谢谢款待！",
+      "en": "Thanks for the meal!",
+      "act": "empty",
+      "seg": [
+        [
+          "ごちそうさま",
+          "gochisōsama"
+        ],
+        [
+          "でした",
+          "deshita"
+        ]
+      ],
+      "wrong": [
+        {
+          "ja": "いただきます！",
+          "ro": "Itadakimasu!",
+          "zh": "我开动了！",
+          "en": "Let's eat!",
+          "seg": [
+            [
+              "いただきます",
+              "itadakimasu"
+            ]
+          ],
+          "oops": {
+            "who": "cook",
+            "ja": "え、もう一杯ですか？",
+            "ro": "E, mō ippai desu ka?",
+            "zh": "啊，再来一碗？",
+            "en": "Oh, another bowl?",
+            "seg": [
+              [
+                "え",
+                "e"
+              ],
+              [
+                "もう",
+                "mō"
+              ],
+              [
+                "一杯",
+                "ippai"
+              ],
+              [
+                "です",
+                "desu"
+              ],
+              [
+                "か",
+                "ka"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "who": "cook",
+      "ja": "ありがとうございました！",
+      "ro": "Arigatō gozaimashita!",
+      "zh": "谢谢光临！",
+      "en": "Thank you!",
+      "seg": [
+        [
+          "ありがとう",
+          "arigatō"
+        ],
+        [
+          "ございました",
+          "gozaimashita"
+        ]
+      ]
+    }
+  ],
+  "phrases": [
+    {
+      "ja": "おすすめはどれですか？",
+      "ro": "Osusume wa dore desu ka?",
+      "zh": "推荐哪个？",
+      "en": "Which do you recommend?",
+      "seg": [
+        [
+          "おすすめ",
+          "osusume"
+        ],
+        [
+          "は",
+          "wa"
+        ],
+        [
+          "どれ",
+          "dore"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "line": 1
+    },
+    {
+      "ja": "固めでお願いします。",
+      "ro": "Katame de onegai shimasu.",
+      "zh": "硬一点。",
+      "en": "Firm, please.",
+      "seg": [
+        [
+          "固め",
+          "katame"
+        ],
+        [
+          "で",
+          "de"
+        ],
+        [
+          "お願い",
+          "onegai"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ],
+      "line": 5
+    },
+    {
+      "ja": "いただきます！",
+      "ro": "Itadakimasu!",
+      "zh": "我开动了！",
+      "en": "Let's eat!",
+      "seg": [
+        [
+          "いただきます",
+          "itadakimasu"
+        ]
+      ],
+      "line": 8
+    },
+    {
+      "ja": "ごちそうさまでした！",
+      "ro": "Gochisōsama deshita!",
+      "zh": "谢谢款待！",
+      "en": "Thanks for the meal!",
+      "seg": [
+        [
+          "ごちそうさま",
+          "gochisōsama"
+        ],
+        [
+          "でした",
+          "deshita"
+        ]
+      ],
+      "line": 9
+    }
+  ],
+  "teach": [
+    {
+      "ja": "食券",
+      "ro": "Shokken",
+      "zh": "餐券",
+      "en": "meal ticket",
+      "seg": [
+        [
+          "食券",
+          "shokken"
+        ]
+      ]
+    },
+    {
+      "ja": "おすすめ",
+      "ro": "Osusume",
+      "zh": "推荐",
+      "en": "recommend",
+      "seg": [
+        [
+          "おすすめ",
+          "osusume"
+        ]
+      ]
+    },
+    {
+      "ja": "麺",
+      "ro": "Men",
+      "zh": "面",
+      "en": "noodles",
+      "seg": [
+        [
+          "麺",
+          "men"
+        ]
+      ]
+    },
+    {
+      "ja": "固め",
+      "ro": "Katame",
+      "zh": "硬一点",
+      "en": "firm",
+      "seg": [
+        [
+          "固め",
+          "katame"
+        ]
+      ]
+    },
+    {
+      "ja": "いただきます",
+      "ro": "Itadakimasu",
+      "zh": "我开动了",
+      "en": "let's eat",
+      "seg": [
+        [
+          "いただきます",
+          "itadakimasu"
+        ]
+      ],
+      "hook": {
+        "zh": "一他大key马斯",
+        "en": "ee-tah-dah-kee"
+      }
+    },
+    {
+      "ja": "ごちそうさまでした",
+      "ro": "Gochisōsama deshita",
+      "zh": "谢谢款待",
+      "en": "said after eating",
+      "seg": [
+        [
+          "ごちそうさま",
+          "gochisōsama"
+        ],
+        [
+          "でした",
+          "deshita"
+        ]
+      ]
+    }
+  ],
+  "tip": {
+    "zh": "很多拉面店在门口放一台券机：先按键买餐券，再把券交给店员。",
+    "en": "Many ramen shops have a ticket machine at the door: buy a ticket, then hand it over.",
+    "src": "https://en.wikipedia.org/wiki/Shokken"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 1
+    },
+    {
+      "type": "english",
+      "line": 5
+    },
+    {
+      "type": "fill",
+      "line": 8
+    },
+    {
+      "type": "order",
+      "line": 3
+    },
+    {
+      "type": "listen",
+      "word": "おすすめ"
+    }
+  ]
+}
