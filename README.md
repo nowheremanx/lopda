@@ -10,8 +10,9 @@ Lo-PDA is a small-app platform in your phone's browser: a four-tone screen, a D-
 
 ![Lo-PDA on its home screen, playing a short tour (the home screen, Fake Yu, Tape4, a roll developed in colour, the pet), beside the title screens of eight store apps: Courier, Fake Yu, Kana, Oracle, Cogfall, Tune Up, Werewolf and Pagoda](docs/images/readme-hero.gif)
 
-- **Open a link, add it to the home screen, done.** No install, no account, no ads, no tracking. It works offline and
-  keeps everything on the phone.
+- **Open a link, add it to the home screen, done.** No install, no account, no ads, and the handheld counts nothing
+  about you. It works offline and keeps everything on the phone. (The website counts how often its pages are opened,
+  with no cookies and no ID: [what is counted](server/stats/README.md).)
 - **A handheld's worth of programs.** 38 small store apps (games, language courses, music tools, a short story, table games with AI players)
   and the built-ins: a four-track tape machine, a diary, a calendar, a dictionary, a book reader, a story theater, flashcards, a pet,
   internet radio, a film camera and a darkroom. Pair a Bluetooth controller and its buttons become the handheld's.

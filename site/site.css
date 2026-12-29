@@ -22,3 +22,12 @@ nav.site .in{overflow-x:auto;scrollbar-width:none}
 @media (max-width:380px){nav.site .in{gap:10px} nav.site .mark{font-size:19px}}
 @media (max-width:340px){nav.site .in{gap:7px} nav.site .mark{font-size:17px} nav.site .open{padding:8px 10px}}
 nav.site .in::-webkit-scrollbar{display:none}
+/* the line at the foot of every page that says what is counted, written by site/count.js */
+.count-foot{padding:28px 20px 40px;max-width:1080px;margin:0 auto}
+.count-line{max-width:1080px;box-sizing:border-box;width:100%;margin:14px auto 0;padding-inline:20px;display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;
+  font:13px/1.5 -apple-system,"SF Pro Text",system-ui,"Segoe UI",Roboto,"PingFang SC",sans-serif;color:#9a9f8c}
+.count-foot .count-line,footer.wrap .count-line{padding-inline:0}
+.count-line a,.count-line button{color:inherit;font:inherit;text-decoration:underline;text-underline-offset:3px;min-height:44px;display:inline-flex;align-items:center}
+.count-line button{background:none;border:0;padding:0;cursor:pointer}
+.count-line button[hidden]{display:none}
+.count-line a:hover,.count-line button:hover{color:#eef0e6}

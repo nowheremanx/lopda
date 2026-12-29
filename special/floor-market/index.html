@@ -10,7 +10,7 @@
 <style>
 /* Special project #1: the character page for 地板夜市 / Night Market. Phone first: the preview stays at the top while
    the options scroll under it. Everything is drawn by ../../registry/apps/night-market/src/60-people.js, the same file
-   the game uses, and the lines in the game's font from ../../sdk/fonts/lopix12.json. No third-party requests.
+   the game uses, and the lines in the game's font from ../../sdk/fonts/lopix12.json. The only request to anywhere else is the page count (../../site/count.js).
    MIT License, see LICENSE. */
 @font-face{font-family:"VT323";font-display:swap;src:url(../../runtime/fonts/vt323-002.woff2) format("woff2")}
 :root{
@@ -548,5 +548,6 @@ footer a{color:inherit}
   drawText(); drawTabs(); drawPanel(); changed(false);
 })();
 </script>
+<script src="../../site/count.js" data-page="floor-market"></script>
 </body>
 </html>

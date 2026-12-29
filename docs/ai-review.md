@@ -21,7 +21,8 @@ automatic review checks and what it does not.
 
 ## 1. What Lo-PDA is (so you know what is normal)
 
-- A fictional 1986 handheld that runs as a web app on phones. No server, no accounts. Users keep notes, photos, saves
+- A fictional 1986 handheld that runs as a web app on phones. No accounts, and the handheld has no server (`server/stats/` counts the website's page
+  views, nothing from the handheld). Users keep notes, photos, saves
   and their own AI API keys in the browser (IndexedDB).
 - `runtime/` is the handheld itself: plain browser JavaScript (ES5 style, one IIFE per file). It is trusted code and
   may use IndexedDB, `fetch` (only `runtime/ai.js` to five fixed AI providers, and the calendar to a holiday list), and
