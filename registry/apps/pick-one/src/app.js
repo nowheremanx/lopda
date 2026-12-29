@@ -161,14 +161,15 @@
   function startAi(text, sceneId) {
     var q = M.clean(text), sc = sceneId ? sceneOf(sceneId) : null;
     if (!q && !sc) { flash(W.placeholder); return; }
-    if (!sc && !canUseAi()) { flash(W.noAi); return; }
+    var blocked = !canUseAi() || aiState === "ask" || aiState === "nokey" || aiState === "off" || aiState === "over";
+    if (!sc && blocked) { flash(W.noAi); return; }
     homeDraft = "";
     session = {
       mode: "ai", scene: sc ? sc.id : "", question: sc ? sc.ask : q,
       refinement: "", excluded: [], pick: "", tags: [], offline: false,
       loading: false, say: "", call: null
     };
-    if (!canUseAi() && sc) { offlineProposal(session); return; }
+    if (blocked && sc) { offlineProposal(session); return; }
     go("proposal");
     askAi(session);
   }
