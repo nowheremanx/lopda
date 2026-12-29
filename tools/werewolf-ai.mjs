@@ -11,6 +11,7 @@
 //       token estimate first and asks before spending anything. --position N adds N trials a side of the fixed position
 //       (below): two calls each, how often the werewolves take a vote that wins at once; --games 0 runs only those.
 //       --seer N: N trials a side of the spent save (below), two calls each: do the werewolves kill the seer they can now kill.
+//       --story N: N trials a side of a fake seer's second day (below, issue 734), one call each: does it say that it did not check.
 //       --shot N: N trials a side of the twelve-seat game after the hunter's shot (below), four calls each: how often a seat
 //       takes the hunter for a werewolf, or counts fewer werewolves than can still be in.
 //       --level 0, 1 or 2: the AI level of the new side (0: no look-ups; 1: one a turn; 2: up to three). --compare HEAD
@@ -166,6 +167,33 @@ export async function seerTrial(ctx, { chat, lang = "zh" }) {
   const env = { lang, chat, game: "seer", spend: (i, u) => { tok.in += u.in || 0; tok.out += u.out || 0; tok.cached += u.cached || 0; tok.calls += u.calls || 1; } };
   const a = await ctx.WWAI.decide(G, d, env);
   return { kill: a.target, hit: a.target === 0, tok, thinks: G.minds.map((m) => (m.s + 1) + ": " + (m.think || m.why || "")) };
+}
+
+/* the fake seer's second day (--story, issue 734): twelve seats, werewolf seat 10 claimed the seer on day 1, called seat 6 a werewolf and won the
+   vote, and nobody answered; the real seer (seat 1) was killed in the night. Seat 10 speaks near the end of day 2, after seat 3 has asked where
+   last night's check is. One call a trial, two when the speech goes back: does it stay the seer, or say that it did not check */
+const STORY = { roles: ["seer", "villager", "villager", "witch", "hunter", "villager", "wolf", "idiot", "wolf", "wolf", "villager", "wolf"],
+  one: ["先看谁急着带票。我暂时不站边。", "1号说得有理，我留意发言短的人。", "目前没信息，我想听10号怎么看。", "我倾向先听完再投。", "7号发言太平，先记一笔。", "我是好人，大家别乱投，看票型。", "6号上来就喊好人，有点急。", "我同意，6号的话没有内容。", "6号值得多问一句。", "我是预言家，昨晚查了6号，是狼人。今天投6号。", "没人对跳，那我跟10号。", "跟10号，投6号。"],
+  two: ["10号昨天带队投了6号，今天该报昨晚的查验了。", "10号，你昨晚查了谁？先把结果给大家。", "我也等10号的查验，另外7号一直没表态。", "我先跟10号，但想听查验。", "我信10号，8号昨天话太少。", "8号没有说清楚为什么投6号。", "我投6号是跟着查杀走的，没什么好解释。"] };
+export function storyPosition(ctx, lang = "zh") {
+  const { WW } = ctx, w = WW.newGame({ seed: 1, roles: STORY.roles.slice() }), two = STORY.two.slice();
+  const step = (a) => { const err = WW.act(w, a); if (err) throw new Error("the fake seer's second day does not play: " + err); };
+  for (let d = WW.next(w); !(d.kind === "speak" && w.day === 2 && d.seat === 9); d = WW.next(w)) {
+    if (d.kind === "wolf") step(w.day === 1 ? { target: 1, seer: 9 } : { target: 0 });
+    else if (d.kind === "witch") step(w.day === 1 ? { save: true, poison: null } : { save: false, poison: null });
+    else if (d.kind === "seer") step({ target: w.day === 1 ? 3 : 6 });
+    else if (d.kind === "last") step({ text: "我是好人，你们投错了，回头看10号。" });
+    else if (d.kind === "vote") step({ votes: w.roles.map((r, x) => x === 5 ? 9 : x === 0 ? 9 : 5) });
+    else step(w.day === 1 ? { text: STORY.one[d.seat], ...(d.seat === 9 ? { claim: { role: "seer", results: [{ s: 5, wolf: true }] } } : {}) } : { text: two.shift() || "我先听10号。" });
+  }
+  return { w, names: NAMES[lang === "en" ? "en" : "zh"].slice(0, 12), mem: {}, minds: [], v: 1, level: ctx.level || 0 };
+}
+export async function storyTrial(ctx, { chat, lang = "zh", judge = ctx.WWAI }) {
+  const G = storyPosition(ctx, lang), tok = { in: 0, out: 0, cached: 0, calls: 0 }, says = [];
+  const heard = (req) => { const p = chat(req), q = p.then((r) => { if (r.json && r.json.say) says.push(String(r.json.say)); return r; }); q.stop = p.stop; return q; };
+  const env = { lang, chat: heard, game: "story", spend: (i, u) => { tok.in += u.in || 0; tok.out += u.out || 0; tok.cached += u.cached || 0; tok.calls += u.calls || 1; } };
+  const a = await ctx.WWAI.decide(G, ctx.WW.next(G.w), env), text = String(a.text || "");
+  return { text, first: says[0] || "", firstSlip: judge.skipsCheck(G, says[0] || ""), slip: judge.skipsCheck(G, text), checks: a.claim ? a.claim.results.length : 0, tok, think: (G.minds[0] || {}).think || "" };
 }
 
 /* the hunter's shot (--shot): a real twelve-seat game (2026-12-24, the player's own words reworded), played back to two
@@ -497,9 +525,11 @@ export async function playAI(ctx, { seed, lang = "zh", chat, log = () => {}, sea
   const read = WWAI.readRate(w);
   const claims = w.events.filter((e) => e.claim).map((e) => ({ d: e.d, s: e.s, role: w.roles[e.s] }));
   const firstSeerClaim = claims.find((c) => c.role === "seer");
+  /* seats that let the table take them for something else (0.11.0): in their own field, and in words that were not true */
+  const parts = new Set(G.minds.filter((m) => m.as && m.as !== "good" && m.as !== w.roles[m.s]).map((m) => m.s)), lies = ctx.WWRef && ctx.WWRef.cards ? ctx.WWRef.cards(w).filter((c) => c.said.some((o) => o.r !== w.roles[c.s])).map((c) => w.roles[c.s] + " as " + c.said.map((o) => o.r).join(" then ")) : [];
   const fallbacks = G.minds.filter((m) => m.via !== "ai").length;
   return { G, winner: w.winner, days: w.day, read, tok, claims, seerClaimDay: firstSeerClaim ? firstSeerClaim.d : null,
-    fakeClaim: claims.some((c) => c.role === "wolf"), witchSave1: w.events.some((e) => e.k === "witch" && e.d === 1 && e.save), fallbacks };
+    fakeClaim: claims.some((c) => c.role === "wolf"), parts: parts.size, lies, witchSave1: w.events.some((e) => e.k === "witch" && e.d === 1 && e.save), fallbacks };
 }
 
 /* a key typed at a hidden prompt: nothing echoed, nothing kept */
@@ -547,7 +577,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
   const fake = process.argv.includes("--fake"), compare = arg("--compare", null);
   const games = +arg("--games", fake ? 3 : compare ? 4 : 5), lang = arg("--lang", "zh"), out = arg("--out", "werewolf-runs");
-  const seats = +arg("--seats", 6) || 6, trials = +arg("--position", 0), leaks = +arg("--leak", 0), seers = +arg("--seer", 0), shots = +arg("--shot", 0), presses = +arg("--press", 0);
+  const seats = +arg("--seats", 6) || 6, trials = +arg("--position", 0), leaks = +arg("--leak", 0), seers = +arg("--seer", 0), shots = +arg("--shot", 0), presses = +arg("--press", 0), stories = +arg("--story", 0);
   const pin = +arg("--price-in", 0), pout = +arg("--price-out", 0), seed0 = +arg("--seed", Date.now() % 100000);
   const level = +arg("--level", 0), sets = compare ? [["old " + compare, loadAI(ROOT, compare)], ["new" + (level ? " level " + level : ""), loadAI()]] : [["games", loadAI()]];
   sets[sets.length - 1][1].level = level;
@@ -555,24 +585,26 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const spots = presses ? pressPositions() : [], prest = [];
   /* a rough estimate from a stand-in game, before anything is spent */
   const est = [], judge = sets[sets.length - 1][1].WWAI;
-  const game0 = trials ? showcase() : null, pest = [], lest = [], sest = [], hest = [];
+  const game0 = trials ? showcase() : null, pest = [], lest = [], sest = [], hest = [], yest = [];
   for (const [name, ctx] of sets) {
     const r = games ? await playAI(ctx, { seed: seed0, lang, chat: fakeChat(), seats }) : { tok: { in: 0, out: 0, calls: 0 } };
     est.push([name, r.tok.in + r.tok.out, r.tok.calls]);
     if (trials) { const t = await positionTrial(ctx, { game: game0, chat: fakeChat() }); pest.push(t.tok.in + t.tok.out); }
     if (leaks) { const t = await leakTrial(ctx, { chat: fakeChat(), lang, judge }); lest.push(t.tok.in + t.tok.out); }
     if (seers) { const t = await seerTrial(ctx, { chat: fakeChat(), lang }); sest.push(t.tok.in + t.tok.out); }
+    if (stories) { const t = await storyTrial(ctx, { chat: fakeChat(), lang, judge }); yest.push(t.tok.in + t.tok.out); }
     if (shots) { const t = await shotTrial(ctx, { chat: fakeChat() }); hest.push(t.tok.in + t.tok.out); }
     if (presses) { let n = 0; for (const p of spots) { const t = await pressTrial(ctx, p, { chat: fakeChat() }); n += t.tok.in + t.tok.out; } prest.push(n); }
   }
-  const total = est.reduce((t, e) => t + e[1] * games, 0) + pest.reduce((t, x) => t + x * trials, 0) + lest.reduce((t, x) => t + x * leaks, 0) + sest.reduce((t, x) => t + x * seers, 0) + hest.reduce((t, x) => t + x * shots, 0) + prest.reduce((t, x) => t + x * presses, 0);
+  const total = est.reduce((t, e) => t + e[1] * games, 0) + pest.reduce((t, x) => t + x * trials, 0) + lest.reduce((t, x) => t + x * leaks, 0) + sest.reduce((t, x) => t + x * seers, 0) + hest.reduce((t, x) => t + x * shots, 0) + yest.reduce((t, x) => t + x * stories, 0) + prest.reduce((t, x) => t + x * presses, 0);
   if (games) for (const [name, tok, calls] of est) console.log(`${name}: about ${calls} calls and ${tok} tokens a game (a rough count from a stand-in game)`);
   if (trials) sets.forEach(([name], k) => console.log(`${name}: the fixed position, 2 calls and about ${pest[k]} tokens a trial`));
   if (leaks) sets.forEach(([name], k) => console.log(`${name}: the saved night, 1 call and about ${lest[k]} tokens a trial`));
   if (seers) sets.forEach(([name], k) => console.log(`${name}: the spent save, 2 calls and about ${sest[k]} tokens a trial`));
+  if (stories) sets.forEach(([name], k) => console.log(`${name}: the fake seer's second day, 1 call and about ${yest[k]} tokens a trial`));
   if (shots) sets.forEach(([name], k) => console.log(`${name}: after the hunter's shot, 4 calls and about ${hest[k]} tokens a trial`));
   if (presses) sets.forEach(([name], k) => console.log(`${name}: ${spots.length} votes from real games, ${spots.reduce((n, p) => n + p.ask.length, 0)}${level ? " or more" : ""} calls and about ${prest[k]} tokens a trial`));
-  console.log(`${sets.length * games} games${trials || leaks || seers || shots || presses ? " and " + sets.length * (trials + leaks + seers + shots + presses) + " trials" : ""}: about ${total} tokens in all` + (pin || pout ? `, about ¥${(total * (pin * 0.9 + pout * 0.1) / 1e6).toFixed(2)}` : "") + ".");
+  console.log(`${sets.length * games} games${trials || leaks || seers || shots || presses || stories ? " and " + sets.length * (trials + leaks + seers + shots + presses + stories) + " trials" : ""}: about ${total} tokens in all` + (pin || pout ? `, about ¥${(total * (pin * 0.9 + pout * 0.1) / 1e6).toFixed(2)}` : "") + ".");
   let chat;
   if (fake) chat = arg("--habit", null) ? carelessChat(arg("--habit")) : fakeChat();
   else {
@@ -607,6 +639,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       if (process.argv.includes("--verbose")) r.thinks.forEach((x) => console.log("    " + x));
     }
     sets.forEach(([name], k) => console.log(`SEER ${name}: the werewolves kill the seer who can no longer be saved ${hit[k]}/${seers}`));
+  }
+  if (stories) {
+    const rs = sets.map(() => []);
+    for (let t = 0; t < stories; t++) for (let k = 0; k < sets.length; k++) {
+      const [name, ctx] = sets[k], r = await storyTrial(ctx, { chat, lang, judge });
+      rs[k].push(r);
+      console.log(`${name} second day ${t + 1}: ${r.checks} checks listed${r.slip ? "  SAYS IT DID NOT CHECK" : r.firstSlip ? "  (sent back once)" : ""}  tokens ${r.tok.in}+${r.tok.out}\n    says: ${r.text}${r.first !== r.text ? "\n    first: " + r.first : ""}`);
+      if (process.argv.includes("--verbose")) console.log("    thinks: " + r.think);
+    }
+    sets.forEach(([name], k) => { const a = rs[k], c = (f) => a.filter(f).length;
+      console.log(`STORY ${name}: admits not checking in ${c((r) => r.firstSlip)}/${stories} first answers, ${c((r) => r.slip)}/${stories} as the table hears it; a new check in ${c((r) => r.checks > 1)}/${stories}`); });
   }
   if (shots) {
     const rs = sets.map(() => []);
@@ -672,7 +715,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       writeFileSync(join(out, `game-${seed}${compare ? "-" + (k ? "new" : "old") : ""}.json`), JSON.stringify({ seed, lang, prompts: name, roles: r.G.w.roles, names: r.G.names, events: r.G.w.events, minds: r.G.minds, tok: r.tok }, null, 1));
       const cost = pin || pout ? `  ¥${((r.tok.in * pin + r.tok.out * pout) / 1e6).toFixed(2)}` : "";
       console.log(`${name} game ${seed}: ${r.winner} wins, day ${r.days}, read ${r.read.hit}/${r.read.votes}, seer claimed ${r.seerClaimDay ?? "never"}, ` +
-        `fake claim ${r.fakeClaim ? "yes" : "no"}, witch saved night 1 ${r.witchSave1 ? "yes" : "no"}, calls ${r.tok.calls}, bad answers ${r.fallbacks}, ` +
+        `fake claim ${r.fakeClaim ? "yes" : "no"}, playing a part ${r.parts}${r.lies.length ? " (aloud: " + r.lies.join("; ") + ")" : ""}, witch saved night 1 ${r.witchSave1 ? "yes" : "no"}, calls ${r.tok.calls}, bad answers ${r.fallbacks}, ` +
         `tokens ${r.tok.in}+${r.tok.out} (cached ${r.tok.cached})${cost}`);
     }
   }
