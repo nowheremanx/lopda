@@ -23,6 +23,9 @@ a{color:inherit}
 <h1>真街道，变成单王的地图</h1>
 <div class="row">
   <select id="place" aria-label="地点"></select>
+  <select id="zoom" aria-label="范围">
+    <option value="auto">范围：自动</option><option value="near">近：小街也有</option><option value="mid">中</option><option value="far">远：只剩大路</option>
+  </select>
   <input id="at" inputmode="text" placeholder="或贴坐标：39.908, 116.461" aria-label="坐标">
   <button id="go">生成</button>
 </div>
@@ -43,14 +46,15 @@ a{color:inherit}
 <script src="../../registry/apps/courier-king/src/00-map.js"></script>
 <script src="../../registry/apps/courier-king/src/10-rules.js"></script>
 <!-- v: raise it with every change, or a phone may pair a new page with old scripts for ten minutes -->
-<script src="tiles.js?v=16"></script>
-<script src="land.js?v=16"></script>
-<script src="letters.js?v=16"></script>
-<script src="marks.js?v=16"></script>
-<script src="generate.js?v=16"></script>
-<script src="judge.js?v=16"></script>
-<script src="play.js?v=16"></script>
-<script src="fake-cities.js?v=16"></script>
+<script src="tiles.js?v=17"></script>
+<script src="land.js?v=17"></script>
+<script src="letters.js?v=17"></script>
+<script src="marks.js?v=17"></script>
+<script src="generate.js?v=17"></script>
+<script src="slopes.js?v=17"></script>
+<script src="judge.js?v=17"></script>
+<script src="play.js?v=17"></script>
+<script src="fake-cities.js?v=17"></script>
 <script>
 (function () {
 "use strict";
@@ -63,7 +67,10 @@ var PLACES = [
   { id: "xian", name: "西安钟楼", place: ["钟楼", "Bell Tower", "西安", "Xi'an"], lat: 34.2610, lon: 108.9423, look: "old" },
   { id: "big", name: "假城市 1（不联网）", fake: "big" }, { id: "old", name: "假城市 2（不联网）", fake: "old", look: "old" }
 ];
-var REACH = 1600, tiles = {}, turn = 0;                      // metres of streets around the middle
+/* half the width of the area in metres. Where the streets are few, `auto` looks further by itself */
+var SIZES = { auto: [450, 600, 800, 1000, 1250, 1600], near: [350, 450, 550], mid: [800, 1000, 1200], far: [1700, 2100, 2500], more: [1700, 2000, 2400] };
+var tiles = {}, turn = 0;
+withSlopes(CK);
 
 /* ---- the streets around a place, in metres ---- */
 function mercator(lat, lon) { var s = Math.sin(lat * Math.PI / 180); return [lon / 360 + 0.5, 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)]; }
@@ -74,7 +81,7 @@ function tile(x, y) {
     if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer();
   }).then(function (b) { return readTile(new Uint8Array(b)); }).catch(function (e) { delete tiles[key]; throw e; });
 }
-function worldAt(p) {
+function worldAt(p, REACH) {                                  // REACH: metres of streets around the middle
   if (p.fake) return Promise.resolve(fakeCities()[p.fake]);
   var n = 16384, c = mercator(p.lat, p.lon), metre = 1 / (40075017 * Math.cos(p.lat * Math.PI / 180)), jobs = [];
   for (var y = Math.floor((c[1] - REACH * metre) * n); y <= Math.floor((c[1] + REACH * metre) * n); y++)
@@ -167,20 +174,32 @@ function say(t) { $("say").textContent = t; }
 function make(p) {
   var mine = ++turn; say("在读街道…"); $("facts").textContent = "";
   if (chip) chip.stop();
-  worldAt(p).then(function (world) {
-    if (mine !== turn) return;
-    say((world.streets || world).length + " 段路，在算地图…");
-    return new Promise(function (done) { setTimeout(done, 30); }).then(function () {
-      var t0 = performance.now(), m = generateMap(world, { half: +(/[?&]half=(\d+)/.exec(location.search) || [])[1], apart: +(/[?&]apart=(\d+)/.exec(location.search) || [])[1], reach: p.fake ? 0 : REACH, place: p.place, look: p.look || "new", ride: function (map) { return judgeMap(CK, map, true).awake.split(":").map(Number); } }), ms = performance.now() - t0;
+  var zoom = $("zoom").value, wide = zoom === "far", ms = 0;
+  function build(halves, reach) {
+    return worldAt(p, reach).then(function (world) {
+      if (mine !== turn) return null;
+      say(world.streets.length + " 段路，在算地图…");
+      return new Promise(function (done) { setTimeout(done, 30); }).then(function () {
+        var t0 = performance.now(), m = generateMap(world, { half: +(/[?&]half=(\d+)/.exec(location.search) || [])[1], apart: +(/[?&]apart=(\d+)/.exec(location.search) || [])[1], north: /[?&]north/.test(location.search), halves: halves, reach: p.fake ? 0 : reach, place: p.place, look: p.look || "new",
+          ride: function (map) { return judgeMap(CK, map, true).awake.split(":").map(Number); } });
+        ms += performance.now() - t0; return m;
+      });
+    });
+  }
+  build(SIZES[zoom], wide ? 3200 : 1600).then(function (m) {
+    /* a suburb has too few streets in a mile: look further */
+    if (zoom !== "auto" || p.fake || mine !== turn || m && m.map.roads.length >= 30) return m;
+    say("这里路少，再看远一点…");
+    return build(SIZES.more, 3200).then(function (far) { return far && (!m || far.score > m.score) ? far : m; });
+  }).then(function (m) {
       if (mine !== turn) return;
       if (!m) { say("这里的路太少，拼不出一张能骑的地图。换个地方试试。"); return; }
       show(m);
       return html.then(function (h) {
         store = {}; game.srcdoc = lopdaWrapApp(gameWith(h, m.map, MARKS), { lang: "zh", music: !!chip, ambience: !!chip });
-        say(p.name + "：" + m.map.nodes.length + " 个路口，" + m.map.roads.length + " 条路，" + m.map.shops.length + " 家店" + (m.bridges ? "，" + m.bridges + " 座桥" : "") + (m.angle ? "，转正了 " + Math.round(Math.abs(m.angle) * 180 / Math.PI) + " 度" : ""));
+        say(p.name + "：" + m.map.nodes.length + " 个路口，" + m.map.roads.length + " 条路，" + m.map.shops.length + " 家店" + "，约 " + (m.half * 2 / 1000).toFixed(1) + " 公里见方" + (m.bridges ? "，" + m.bridges + " 座桥" : "") + (m.angle ? "，转正了 " + Math.round(Math.abs(m.angle) * 180 / Math.PI) + " 度" : ""));
         setTimeout(function () { if (mine === turn) facts(m, ms, p); }, 400);
       });
-    });
   }).catch(function (e) { if (mine === turn) say("没做成：" + e.message); });
 }
 var byHand = null;
@@ -203,11 +222,13 @@ function typed() {
   var lat = +m[1], lon = +m[2]; if (Math.abs(lat) > 85 || Math.abs(lon) > 180) return null;
   return { id: "typed", name: lat.toFixed(4) + ", " + lon.toFixed(4), lat: lat, lon: lon };
 }
+$("zoom").onchange = function () { $("go").onclick(); };
 $("place").onchange = function () { $("at").value = ""; make(chosen()); };
 $("go").onclick = function () { var t = typed(); if ($("at").value.trim() && !t) { say("坐标要写成「纬度, 经度」，比如 39.908, 116.461。"); return; } make(t || chosen()); };
 $("at").onkeydown = function (e) { if (e.key === "Enter") $("go").onclick(); };
 var asks = /[?&]place=(\w+)/.exec(location.search), at = /[?&]at=([-\d.]+),([-\d.]+)/.exec(location.search);
 if (asks && PLACES.some(function (p) { return p.id === asks[1]; })) $("place").value = asks[1];
+var size = /[?&]zoom=(near|mid|far)/.exec(location.search); if (size) $("zoom").value = size[1];
 if (at) $("at").value = at[1] + ", " + at[2];
 make(typed() || chosen());
 })();

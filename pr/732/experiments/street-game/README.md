@@ -16,11 +16,16 @@ node experiments/street-game/check.mjs         # the made-up cities against the 
 | `land.js` | carries rivers and parks along with the pulled streets, so that every bridge stays a bridge |
 | `marks.js` | pictures of buildings, and where the famous ones stand |
 | `letters.js` | 8-dot characters for street names, made by `tools/street-letters.py` |
+| `slopes.js` | bridges one can feel: slower up, a push on the way down, for every rider |
 | `judge.js` | the questions the game's own test asks of a map, and a scripted rider |
 | `play.js` | the game's page with the map put in; the game itself is not changed |
 | `fake-cities.js` | three made-up cities to try it on |
 
 Tiles come from `vector.openstreetmap.org` for the place being looked at, at most a few at a time, with the credit on the
 page ([policy](https://operations.osmfoundation.org/policies/vector/)); no map data is in the repo.
+
+A place is turned until its main streets run along and up the screen (`?north` keeps north up). How much of the city fits is
+tried in six sizes, from 0.9 to 3.2 km across, and further where streets are few; the page can also be told near, mid or far
+(`?zoom=near`).
 
 **Not there yet.** Stairs, one-way streets, railways. A street name that is longer than its road is left out.
