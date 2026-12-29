@@ -1,6 +1,7 @@
 <!doctype html>
 <!-- The project's landing page at the site root (https://nowheremanx.github.io/lopda/). The handheld itself is runtime/.
-     Plain HTML, no framework, no third-party requests: fonts and pictures come from this repo, and there is no analytics.
+     Plain HTML, no framework, fonts and pictures come from this repo. The only request to anywhere else is
+     site/count.js, which counts how often the page is opened (server/stats/README.md); it sends nothing until its address is set.
      English is in the markup; the Chinese text is in the ZH table below and replaces it when the page is in Chinese. -->
 <html lang="en">
 <head>
@@ -336,5 +337,6 @@ PAD.music.play({ bpm: 120,
   LopdaSite.onLang(function (l) { lang = l; setLang(lang); });
 })();
 </script>
+<script src="site/count.js" data-page="home"></script>
 </body>
 </html>
