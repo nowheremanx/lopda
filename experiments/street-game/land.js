@@ -99,7 +99,7 @@ var landUnder = (function () {
     thin.forEach(function (i) { var cx = i % W, cy = (i - cx) / W; for (var v = -4; v <= 4; v++) for (var u = -4; u <= 4; u++) if (u * u + v * v <= 18 && cx + u >= 0 && cx + u < W && cy + v >= 0 && cy + v < H) wet[(cy + v) * W + cx + u] = 1; });
     return { back: function (x, y) { var i = y * W + x; return [bx[i], by[i]]; }, face: face, wet: wet, green: green, W: W, H: H };
   }
-  landUnder.paint = paint;
+  landUnder.paint = paint; landUnder.faces = faces; landUnder.within = within;
   return landUnder;
 })();
 if (typeof module === "object") module.exports = landUnder;
