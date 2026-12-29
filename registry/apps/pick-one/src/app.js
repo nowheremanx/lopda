@@ -7,7 +7,9 @@
   var homeDraft = "", mineDraft = "", refineDraft = "", splitNote = "";
   var session = null, aiState = "", statusMsg = "", confirmClear = false;
   var backFn = null, menuBound = false, offlineSeed = 0, bankNote = "", bankBusy = false;
-  var QUICK = ["breakfast", "lunch", "dinner", "late", "drink", "weekend", "relax", "watch"];
+  var delSceneId = "", newLabel = "", newAsk = "", newHint = "", newItems = "";
+  /* Six fixed chips; two more slots on the home screen go to the scenes used most recently. */
+  var QUICK = ["breakfast", "lunch", "dinner", "late", "drink", "weekend"], RECENT_CHIPS = 2;
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -28,16 +30,37 @@
     b.addEventListener("click", fn);
     return b;
   }
-  function sceneOf(id) {
+  function customOf(id) {
+    var a = S.custom || [];
+    for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i];
+    return null;
+  }
+  /* The player's own scenes; an id that collides with a built-in scene is ignored (the built-in one wins). */
+  function customScenes() {
+    var out = [];
+    (S.custom || []).forEach(function (sc) { if (!sceneOfBuiltin(sc.id)) out.push(sc); });
+    return out;
+  }
+  function sceneOfBuiltin(id) {
     for (var i = 0; i < W.scenes.length; i++) if (W.scenes[i].id === id) return W.scenes[i];
     return null;
   }
+  function sceneOf(id) { return sceneOfBuiltin(id) || customOf(id); }
+  function allScenes() { return W.scenes.concat(customScenes()); }
+  function takenIds() { return allScenes().map(function (sc) { return sc.id; }); }
   function sfx(n) { if (PAD.sfx) PAD.sfx(n); }
   /* Offline pool for a scene: built-in picks plus what the AI left there and what the player imported. */
   function bankOf(id) { return M.bankOf(W.bank[id], S.extra && S.extra[id]); }
+  /* Built-in picks per scene id; a scene of the player's own has an empty built-in list. */
+  function bankBase() {
+    var m = {};
+    W.scenes.forEach(function (sc) { m[sc.id] = W.bank[sc.id] || []; });
+    customScenes().forEach(function (sc) { m[sc.id] = []; });
+    return m;
+  }
   function extraCount() {
     var n = 0;
-    for (var id in S.extra) if (Object.prototype.hasOwnProperty.call(S.extra, id) && W.bank[id]) n += S.extra[id].length;
+    for (var id in S.extra) if (Object.prototype.hasOwnProperty.call(S.extra, id) && sceneOf(id)) n += S.extra[id].length;
     return n;
   }
   function builtinCount() {
@@ -54,7 +77,7 @@
   function canUseAi() { return typeof PAD.ai === "object" && !!PAD.ai && typeof PAD.ai.choose === "function"; }
   /* "ask" is not blocked: the runtime shows the aiSends sheet on the first chat() from a tap (SPEC 6.12). */
   function aiBlocked() { return !canUseAi() || aiState === "nokey" || aiState === "off" || aiState === "over"; }
-  function go(p) { page = p; statusMsg = ""; bankNote = ""; confirmClear = false; render(); }
+  function go(p) { page = p; statusMsg = ""; bankNote = ""; confirmClear = false; delSceneId = ""; render(); }
   function flash(msg) { statusMsg = msg; render(); }
   function when(ts) {
     var d = new Date(ts), p = function (n) { return n < 10 ? "0" + n : "" + n; };
@@ -65,7 +88,7 @@
   }
   function defaultHint(sess) {
     var sc = sess.scene ? sceneOf(sess.scene) : null;
-    return sc ? sc.hint : W.genericHint;
+    return sc && sc.hint ? sc.hint : W.genericHint;
   }
   function recordPick(sess, entry) {
     sess.history = sess.history.slice(0, sess.cursor + 1);
@@ -85,13 +108,14 @@
     sess.say = "";
   }
 
+  function backTarget() { return page === "sceneNew" ? "scenes" : "home"; }
   function syncBack() {
     if (typeof PAD.off === "function" && backFn) { PAD.off("back", backFn); backFn = null; }
     if (page !== "home" && typeof PAD.on === "function") {
       backFn = function () {
         if (session && session.call) { try { session.call.stop(); } catch (e) {} session.call = null; }
         session = null;
-        go("home");
+        go(backTarget());
       };
       PAD.on("back", backFn);
     }
@@ -101,7 +125,8 @@
     var busy = (session && session.loading) ||
       (page === "home" && !!homeDraft) ||
       (page === "mine" && !!mineDraft) ||
-      (page === "proposal" && !!refineDraft);
+      (page === "proposal" && !!refineDraft) ||
+      (page === "sceneNew" && !!(newLabel || newAsk || newHint || newItems));
     PAD.guard(busy ? W.guard : null);
   }
   function syncMenu() {
@@ -135,7 +160,7 @@
   /* ---- AI and local draws ---- */
   function offlineProposal(sess, afterErr) {
     var bank = sess.scene ? bankOf(sess.scene) : null;
-    if (!bank || !bank.length) { session = null; flash(W.aiErr); return; }
+    if (!bank || !bank.length) { session = null; flash(sess.scene && !W.bank[sess.scene] ? W.noBank : W.aiErr); return; }
     var key = "ai:" + sess.scene;
     var avoid = histPicks(sess).concat(S.last[key] || []);
     var p = M.offlinePick(bank, avoid, offlineSeed++);
@@ -205,6 +230,8 @@
     var blocked = aiBlocked();
     if (!sc && blocked) { flash(W.noAi); return; }
     homeDraft = "";
+    /* A scene that was just used takes one of the two recent chip slots on the home screen. */
+    if (sc) { M.touchRecent(S.recent, sc.id); save(); }
     session = {
       mode: "ai", scene: sc ? sc.id : "", question: sc ? sc.ask : q,
       constraints: [], history: [], cursor: -1, pick: "", hint: "",
@@ -286,14 +313,20 @@
     main.appendChild(btn(W.pickForMe, function () { startAi(inp.value, null); }, "primary"));
 
     var chips = el("div", "chips");
-    QUICK.forEach(function (id) {
-      var sc = sceneOf(id);
-      if (!sc) return;
+    function chipFor(sc) {
       var c = el("button", "chip", sc.label);
       c.type = "button";
       c.addEventListener("click", function () { sfx("tap"); startAi("", sc.id); });
       chips.appendChild(c);
-    });
+    }
+    QUICK.forEach(function (id) { var sc = sceneOf(id); if (sc) chipFor(sc); });
+    /* Two slots for the most recently used scenes that are not already among the fixed chips. */
+    var recentShown = 0;
+    for (var ri = 0; ri < (S.recent || []).length && recentShown < RECENT_CHIPS; ri++) {
+      var rid = S.recent[ri], rsc = sceneOf(rid);
+      if (!rsc || QUICK.indexOf(rid) >= 0) continue;
+      chipFor(rsc); recentShown++;
+    }
     var more = el("button", "chip", W.moreScenes);
     more.type = "button";
     more.addEventListener("click", function () { sfx("tap"); go("scenes"); });
@@ -308,17 +341,74 @@
     }
     main.appendChild(btn(W.mineEntry, function () { sfx("tap"); go("mine"); }, "quiet"));
   }
+  function sceneRowButton(sc) {
+    var row = el("button", "sceneRow");
+    row.type = "button";
+    row.appendChild(el("span", "nm", sc.label));
+    row.appendChild(el("span", "muted", sc.ask));
+    row.addEventListener("click", function () { sfx("tap"); startAi("", sc.id); });
+    return row;
+  }
   function scenesPage(main, footer) {
     main.appendChild(heading(W.sceneTitle));
-    W.scenes.forEach(function (sc) {
-      var row = el("button", "sceneRow");
-      row.type = "button";
-      row.appendChild(el("span", "nm", sc.label));
-      row.appendChild(el("span", "muted", sc.ask));
-      row.addEventListener("click", function () { sfx("tap"); startAi("", sc.id); });
+    W.scenes.forEach(function (sc) { main.appendChild(sceneRowButton(sc)); });
+    /* The player's own scenes, each with a two-tap delete beside it. */
+    customScenes().forEach(function (sc) {
+      var row = el("div", "listrow");
+      row.appendChild(sceneRowButton(sc));
+      var armed = delSceneId === sc.id;
+      row.appendChild(mini(armed ? W.sceneDelOk : W.del, function (e) { if (e && e.stopPropagation) e.stopPropagation(); delScene(sc.id); }, armed ? "primary" : ""));
       main.appendChild(row);
     });
-    footer.appendChild(btn(W.back, function () { go("home"); }, "quiet"));
+    var rowBtns = el("div", "btnrow");
+    rowBtns.appendChild(btn("＋ " + W.sceneNew, function () { sfx("tap"); go("sceneNew"); }, "primary"));
+    rowBtns.appendChild(btn(W.back, function () { go("home"); }, "quiet"));
+    footer.appendChild(rowBtns);
+  }
+  function delScene(id) {
+    if (!customOf(id)) return;
+    if (delSceneId !== id) { delSceneId = id; sfx("tap"); render(); return; }
+    delSceneId = "";
+    S.custom = (S.custom || []).filter(function (x) { return x.id !== id; });
+    if (S.extra) delete S.extra[id];
+    S.recent = (S.recent || []).filter(function (x) { return x !== id; });
+    if (S.last) delete S.last["ai:" + id];
+    save(); sfx("ok"); render();
+  }
+  function sceneNewPage(main, footer) {
+    main.appendChild(heading(W.sceneNew));
+    main.appendChild(el("p", "muted", W.sceneFormHint));
+    function field(tag, value, ph, aria, set) {
+      var e = el(tag);
+      if (tag === "input") e.type = "text";
+      else e.style.minHeight = "76px";
+      e.placeholder = ph;
+      e.value = value;
+      e.setAttribute("aria-label", aria);
+      e.addEventListener("input", function () { set(e.value); syncGuard(); });
+      main.appendChild(e);
+      return e;
+    }
+    field("input", newLabel, W.sceneNamePh, W.sceneName, function (v) { newLabel = v; });
+    field("input", newAsk, W.sceneAskPh, W.sceneAsk, function (v) { newAsk = v; });
+    field("input", newHint, W.sceneHintPh, W.sceneHint, function (v) { newHint = v; });
+    field("textarea", newItems, W.sceneItemsPh, W.sceneItems, function (v) { newItems = v; });
+    main.appendChild(btn(W.sceneSave, saveScene, "primary"));
+    footer.appendChild(btn(W.back, function () { go("scenes"); }, "quiet"));
+  }
+  function saveScene() {
+    if (!M.clean(newLabel)) { flash(W.sceneNeedName); return; }
+    var id = "c" + Date.now().toString(36);
+    while (sceneOf(id)) id += "x";
+    var sc = M.addScene(S.custom, { id: id, label: newLabel, ask: newAsk, hint: newHint }, takenIds(), M.SCENE_MAX);
+    if (!sc) { flash(S.custom.length >= M.SCENE_MAX ? W.sceneFull : W.sceneNeedName); return; }
+    /* Optional offline picks, one per line or comma-separated; only the ones that pass goodExtra are kept. */
+    var items = M.parseOptions(newItems);
+    for (var i = 0; i < items.length; i++) M.addExtra(S.extra, id, items[i], [], M.EXTRA_MAX);
+    newLabel = newAsk = newHint = newItems = "";
+    save(); sfx("ok");
+    go("scenes");
+    flash(fill(W.sceneAdded, { name: sc.label }));
   }
   function proposalPage(main, footer) {
     var sess = session;
@@ -425,7 +515,7 @@
     bankBusy = true; bankNote = "";
     var p;
     try {
-      var doc = M.exportBank(W.bank, S.extra, PAD.lang === "en" ? "en" : "zh");
+      var doc = M.exportBank(bankBase(), S.extra, PAD.lang === "en" ? "en" : "zh");
       p = PAD.exportFile({ name: "pick-one-bank.json", type: "application/json", data: JSON.stringify(doc, null, 1) });
     } catch (e) { bankBusy = false; bankNote = W.bankFail; render(); return; }
     Promise.resolve(p).then(function (r) {
@@ -445,7 +535,8 @@
       if (!f) { if (page === "bank") render(); return; }
       var parsed = M.parseBank(f.data);
       if (!parsed) { bankNote = W.bankBad; if (page === "bank") render(); return; }
-      var r = M.mergeExtra(S.extra, parsed, function (id) { return W.bank[id]; }, M.EXTRA_MAX);
+      var base = bankBase();
+      var r = M.mergeExtra(S.extra, parsed, function (id) { return base[id]; }, M.EXTRA_MAX);
       if (r.added) { save(); sfx("ok"); }
       bankNote = r.added
         ? fill(W.bankDone, { n: r.added, m: r.scenes }) + (r.skipped ? (PAD.lang === "en" ? " · " : "，") + fill(W.bankSkip, { k: r.skipped }) : "")
@@ -465,7 +556,7 @@
     main.appendChild(el("p", "muted", fill(W.bankSum, { b: builtinCount(), n: extraCount() })));
     if (bankNote) main.appendChild(el("p", "note", bankNote));
     var rows = [], sep = PAD.lang === "en" ? ", " : "、";
-    W.scenes.forEach(function (sc) {
+    allScenes().forEach(function (sc) {
       var ex = S.extra && Array.isArray(S.extra[sc.id]) ? S.extra[sc.id] : [];
       if (!ex.length) return;
       var row = el("div", "listrow"), txt = el("div", "txt");
@@ -514,7 +605,7 @@
   }
   function helpPage(main, footer) {
     main.appendChild(el("h2", null, W.helpTitle));
-    [W.help1, W.help2, W.help3, W.help4, W.help5].forEach(function (s) { main.appendChild(el("p", "muted", s)); });
+    [W.help1, W.help2, W.help3, W.help4, W.help5, W.help6].forEach(function (s) { main.appendChild(el("p", "muted", s)); });
     if (PAD.ai && typeof PAD.ai.openSettings === "function")
       main.appendChild(btn(W.aiLine, function () { openAiLine(); }, "quiet"));
     footer.appendChild(btn(W.back, function () { go("home"); }, "primary"));
@@ -527,6 +618,7 @@
     if (statusMsg) main.appendChild(el("p", "note", statusMsg));
     if (page === "home") homePage(main, footer);
     else if (page === "scenes") scenesPage(main, footer);
+    else if (page === "sceneNew") sceneNewPage(main, footer);
     else if (page === "proposal") proposalPage(main, footer);
     else if (page === "done") donePage(main, footer);
     else if (page === "mine") minePage(main, footer);
@@ -550,7 +642,7 @@
         else if (page !== "home") {
           if (session && session.call) { try { session.call.stop(); } catch (e) {} session.call = null; }
           session = null;
-          go("home");
+          go(backTarget());
         }
       }
     });

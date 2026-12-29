@@ -80,10 +80,15 @@ test("pick-one: saves stay additive and a newer schema is never overwritten", ()
   assert.equal(s.last["ai:lunch"].length, 8);
 });
 
-test("pick-one: both languages carry 27 scenes with relevant hints and clean offline banks", () => {
+test("pick-one: both languages carry the 14 core scenes with relevant hints and clean offline banks", () => {
   const zh = WORDS.zh, en = WORDS.en;
-  assert.equal(zh.scenes.length, 27);
-  assert.deepEqual(en.scenes.map((x) => x.id), zh.scenes.map((x) => x.id));
+  const ids = ["breakfast", "lunch", "dinner", "late", "drink", "groceries", "boardgame", "watch", "relax", "sport", "weekend", "outfit", "chores", "focus"];
+  assert.deepEqual([...zh.scenes.map((x) => x.id)], ids);
+  assert.deepEqual([...en.scenes.map((x) => x.id)], ids);
+  for (const gone of ["music", "read", "trip", "commute", "rain", "tidy", "move", "spend", "health", "date", "gift", "parents", "pet"]) {
+    assert.equal(zh.bank[gone], undefined, gone);
+    assert.equal(en.bank[gone], undefined, gone);
+  }
   for (const lang of [zh, en]) {
     for (const sc of lang.scenes) {
       const bank = lang.bank[sc.id];
@@ -159,7 +164,9 @@ test("pick-one: a good AI pick joins that scene's offline pool, filtered, newest
   assert.equal(M.goodExtra("随便"), false);
   assert.equal(M.goodExtra("面或饭"), false);
   assert.equal(M.goodExtra("面？"), false);
-  assert.equal(M.goodExtra("面"), false);
+  assert.equal(M.goodExtra("面"), true);
+  assert.equal(M.goodExtra(""), false);
+  assert.equal(M.goodExtra("   "), false);
   assert.equal(M.goodExtra("x".repeat(37)), false);
   assert.equal(M.goodExtra("一行\n两行"), false);
   const base = ["一份鸡肉盖饭"], ex = {};
@@ -224,12 +231,56 @@ test("pick-one: the open-source dish pack is clean, public domain and adds once"
   assert.equal(r2.added, 0);
 });
 
+test("pick-one: the player can add scenes of their own, and recent scenes stay ordered and capped", () => {
+  const custom = [], taken = WORDS.zh.scenes.map((x) => x.id);
+  assert.equal(M.addScene(custom, { id: "lunch", label: "咖啡" }, taken), null);
+  assert.equal(M.addScene(custom, { id: "c1", label: "   " }, taken), null);
+  const sc = M.addScene(custom, { id: "c1", label: " 咖啡 ", ask: "", hint: "热的 / 少糖" }, taken);
+  assert.deepEqual(JSON.parse(JSON.stringify(sc)), { id: "c1", label: "咖啡", ask: "咖啡", hint: "热的 / 少糖" });
+  assert.equal(custom.length, 1);
+  assert.equal(M.addScene(custom, { id: "c1", label: "重复" }, taken), null);
+  assert.equal(M.addScene(custom, { id: "c2", label: "x".repeat(17) }, taken), null);
+  assert.equal(M.addScene(custom, { id: "c3", label: "咖啡", ask: "x".repeat(80), hint: "y".repeat(40) }, taken).ask.length, 60);
+  for (let i = 0; i < 30; i++) M.addScene(custom, { id: "k" + i, label: "场景" + i }, taken);
+  assert.equal(custom.length, M.SCENE_MAX);
+  const recent = [];
+  M.touchRecent(recent, "watch"); M.touchRecent(recent, "lunch"); M.touchRecent(recent, "watch");
+  assert.deepEqual([...recent], ["watch", "lunch"]);
+  for (let i = 0; i < 20; i++) M.touchRecent(recent, "s" + i);
+  assert.equal(recent.length, M.RECENT_MAX);
+  assert.equal(recent[0], "s19");
+});
+
+test("pick-one: bank import and export cover a scene of the player's own (empty built-in base)", () => {
+  const base = { lunch: ["一份鸡肉盖饭"], c1: [] };
+  const ex = {};
+  const r = M.mergeExtra(ex, { scenes: { c1: ["美式", "拿铁"], lunch: ["一份鸡肉盖饭"], nope: ["无此场景"] } }, (id) => base[id], 4);
+  assert.deepEqual({ added: r.added, skipped: r.skipped, scenes: r.scenes }, { added: 2, skipped: 2, scenes: 1 });
+  assert.deepEqual([...ex.c1], ["美式", "拿铁"]);
+  const doc = M.exportBank(base, ex, "zh");
+  assert.deepEqual([...doc.scenes.c1], ["美式", "拿铁"]);
+});
+
 test("pick-one: saves keep the scene extras additively and drop junk", () => {
   const s = M.normalize({ v: 1, extra: { lunch: ["番茄鸡蛋面", "番茄鸡蛋面", "随便", 3], Bad_Id: ["x"], watch: "nope" } });
   assert.deepEqual([...s.extra.lunch], ["番茄鸡蛋面"]);
   assert.equal(s.extra.Bad_Id, undefined);
   assert.equal(s.extra.watch, undefined);
   assert.deepEqual(Object.keys(M.fresh().extra), []);
+});
+
+test("pick-one: saves keep custom scenes and recent scenes additively and drop junk", () => {
+  const s = M.normalize({ v: 1, custom: [
+    { id: "c1", label: "咖啡", ask: "喝什么咖啡？", hint: "热的" },
+    { id: "c1", label: "重复" },
+    { id: "Bad", label: "坏" },
+    { id: "c2", label: "" },
+    "nope"
+  ], recent: ["watch", "watch", "Bad Id", 3, "c1"] });
+  assert.deepEqual(JSON.parse(JSON.stringify(s.custom)), [{ id: "c1", label: "咖啡", ask: "喝什么咖啡？", hint: "热的" }]);
+  assert.deepEqual([...s.recent], ["watch", "c1"]);
+  assert.deepEqual([...M.fresh().custom], []);
+  assert.deepEqual([...M.fresh().recent], []);
 });
 
 test("pick-one: AI picks feed the scene bank, and the bank page exports, imports and adds the pack", () => {
@@ -242,6 +293,12 @@ test("pick-one: AI picks feed the scene bank, and the bank page exports, imports
   assert.match(app, /PAD\.importFile\(\{ accept: \["application\/json", "\.json"\] \}\)/);
   assert.match(app, /M\.mergeExtra\(S\.extra, \{ scenes: POPack\.scenes \}/);
   assert.match(app, /if \(canFiles\(\)\) \{/);
+  assert.match(app, /M\.touchRecent\(S\.recent, sc\.id\)/);
+  assert.match(app, /var QUICK = \["breakfast", "lunch", "dinner", "late", "drink", "weekend"\], RECENT_CHIPS = 2;/);
+  assert.match(app, /M\.addScene\(S\.custom, \{ id: id, label: newLabel, ask: newAsk, hint: newHint \}, takenIds\(\), M\.SCENE_MAX\)/);
+  assert.match(app, /function delScene\(id\)/);
+  assert.match(app, /allScenes\(\)\.forEach/);
+  assert.match(app, /M\.exportBank\(bankBase\(\), S\.extra/);
   assert.deepEqual([...m.permissions], ["ai", "files"]);
 });
 

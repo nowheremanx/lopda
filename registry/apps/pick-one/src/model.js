@@ -2,7 +2,7 @@
 var POModel = (function () {
   "use strict";
   var EMOJI = /[\uD800-\uDFFF\u2600-\u27BF]/;
-  var MAX_OPTIONS = 30, MAX_PICKS = 60, EXTRA_MAX = 40;
+  var MAX_OPTIONS = 30, MAX_PICKS = 60, EXTRA_MAX = 40, SCENE_MAX = 20, RECENT_MAX = 8;
   /* An extra offline pick (an AI suggestion kept for a scene, or an imported line) must be one plain,
      actionable line: not a refusal, not a question, not "this or that", not a shrug. */
   var REFUSE = /没有符合|没有可行|没有找到|找不到|无法满足|无法找到|无法推荐|不能同时满足|没有同时|no feasible|no suggestion|cannot satisfy|can't satisfy|cannot find|no option|nothing fits|not possible/i;
@@ -114,7 +114,7 @@ var POModel = (function () {
     var raw = s.trim();
     if (!plain(raw)) return false;
     var v = clean(raw);
-    if (v.length < 2 || v.length > 36) return false;
+    if (!v || v.length > 36) return false;
     if (/[?？]$/.test(v) || REFUSE.test(v) || MULTI.test(v) || VAGUE.test(v)) return false;
     return true;
   }
@@ -159,7 +159,9 @@ var POModel = (function () {
     }
     return count ? { scenes: out, count: count } : null;
   }
-  /* Import: only fills up to the cap (never evicts what is already kept), skips what is known. */
+  /* Import: only fills up to the cap (never evicts what is already kept), skips what is known.
+     baseOf(id) returns the built-in picks for a known scene (an empty array for a scene of the player's own),
+     or null / undefined for an id this app does not know. */
   function mergeExtra(extra, parsed, baseOf, max) {
     var res = { added: 0, skipped: 0, scenes: 0 };
     if (!extra || typeof extra !== "object" || !parsed || !parsed.scenes) return res;
@@ -167,7 +169,7 @@ var POModel = (function () {
     for (var id in parsed.scenes) {
       if (!Object.prototype.hasOwnProperty.call(parsed.scenes, id)) continue;
       var base = typeof baseOf === "function" ? baseOf(id) : null, items = parsed.scenes[id] || [];
-      if (!base || !base.length) { res.skipped += items.length; continue; }
+      if (!Array.isArray(base)) { res.skipped += items.length; continue; }
       var cur = Array.isArray(extra[id]) ? extra[id].slice() : [], touched = 0;
       for (var i = 0; i < items.length; i++) {
         var v = clean(items[i]);
@@ -190,7 +192,45 @@ var POModel = (function () {
     return { v: 1, kind: "pick-one-bank", lang: lang === "en" ? "en" : "zh", scenes: scenes };
   }
 
-  function fresh() { return { v: 1, picks: [], last: {}, extra: {} }; }
+  /* A scene of the player's own: a name (1-16 chars), the question put to the AI (defaults to the name), an optional
+     follow-up example (at most 32 chars). The id is made by the app and has the same shape as the built-in ids. */
+  function cleanScene(raw, id) {
+    if (!raw || typeof raw !== "object") return null;
+    if (typeof id !== "string" || !/^[a-z][a-z0-9-]{0,23}$/.test(id)) return null;
+    if (typeof raw.label !== "string") return null;
+    var label = clean(raw.label);
+    if (!plain(label) || label.length < 1 || label.length > 16) return null;
+    var ask = typeof raw.ask === "string" ? clean(raw.ask) : "";
+    if (!plain(ask)) ask = "";
+    ask = ask ? cut(ask, 60) : label;
+    var hint = typeof raw.hint === "string" ? clean(raw.hint) : "";
+    if (!plain(hint)) hint = "";
+    hint = hint ? cut(hint, 32) : "";
+    return { id: id, label: label, ask: ask, hint: hint };
+  }
+  function addScene(custom, raw, taken, max) {
+    if (!Array.isArray(custom) || !raw || typeof raw !== "object") return null;
+    if (custom.length >= (max || SCENE_MAX)) return null;
+    var sc = cleanScene(raw, raw.id);
+    if (!sc) return null;
+    var tk = taken || [];
+    for (var i = 0; i < tk.length; i++) if (tk[i] === sc.id) return null;
+    for (var j = 0; j < custom.length; j++) if (custom[j].id === sc.id) return null;
+    custom.push(sc);
+    return sc;
+  }
+  /* Recently used scenes: most recent first, once each, at most RECENT_MAX. */
+  function touchRecent(recent, id, max) {
+    if (!Array.isArray(recent) || typeof id !== "string" || !id) return recent || [];
+    var k = recent.indexOf(id);
+    if (k >= 0) recent.splice(k, 1);
+    recent.unshift(id);
+    var lim = max || RECENT_MAX;
+    if (recent.length > lim) recent.length = lim;
+    return recent;
+  }
+
+  function fresh() { return { v: 1, picks: [], last: {}, extra: {}, custom: [], recent: [] }; }
 
   function normalize(d) {
     if (!d || typeof d !== "object") return fresh();
@@ -223,6 +263,21 @@ var POModel = (function () {
         if (el.length) s.extra[eid] = el;
       }
     }
+    if (Array.isArray(d.custom)) {
+      for (var ci = 0; ci < d.custom.length && s.custom.length < SCENE_MAX; ci++) {
+        var cr = d.custom[ci], cs = cr && typeof cr === "object" ? cleanScene(cr, cr.id) : null;
+        if (!cs) continue;
+        var dup = false;
+        for (var cj = 0; cj < s.custom.length; cj++) if (s.custom[cj].id === cs.id) dup = true;
+        if (!dup) s.custom.push(cs);
+      }
+    }
+    if (Array.isArray(d.recent)) {
+      for (var ri = 0; ri < d.recent.length && s.recent.length < RECENT_MAX; ri++) {
+        var rid = d.recent[ri];
+        if (typeof rid === "string" && /^[a-z][a-z0-9-]{0,23}$/.test(rid) && s.recent.indexOf(rid) < 0) s.recent.push(rid);
+      }
+    }
     return s;
   }
 
@@ -241,12 +296,13 @@ var POModel = (function () {
   }
 
   return {
-    MAX_OPTIONS: MAX_OPTIONS, MAX_PICKS: MAX_PICKS, EXTRA_MAX: EXTRA_MAX,
+    MAX_OPTIONS: MAX_OPTIONS, MAX_PICKS: MAX_PICKS, EXTRA_MAX: EXTRA_MAX, SCENE_MAX: SCENE_MAX, RECENT_MAX: RECENT_MAX,
     clean: clean, cut: cut, plain: plain, parseOptions: parseOptions, keyOf: keyOf,
     shuffle: shuffle, draw: draw, extractJson: extractJson, cleanPick: cleanPick,
     cleanItems: cleanItems, offlinePick: offlinePick, fresh: fresh, normalize: normalize,
     remember: remember, trim: trim,
     goodExtra: goodExtra, addExtra: addExtra, bankOf: bankOf, parseBank: parseBank,
-    mergeExtra: mergeExtra, exportBank: exportBank
+    mergeExtra: mergeExtra, exportBank: exportBank,
+    cleanScene: cleanScene, addScene: addScene, touchRecent: touchRecent
   };
 }());
