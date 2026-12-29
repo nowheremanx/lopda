@@ -12,6 +12,10 @@ h1{font-size:18px;margin:0 12px 4px} p{margin:8px 12px}
 button:disabled{opacity:.45} button,select,input{font:inherit;min-height:44px;border:2px solid #1f2a14;border-radius:0;background:#a3ad7e;color:#1f2a14;padding:0 12px;box-sizing:border-box;touch-action:manipulation}
 input{width:210px} input::placeholder{color:#4a5a32}
 #say{text-align:center;min-height:1.6em}
+#q{width:300px;max-width:100%}
+#results{display:flex;flex-direction:column;gap:6px;margin:0 12px 8px}
+#results:empty{display:none}
+#results button{text-align:left;white-space:normal;line-height:1.35;padding:6px 12px}
 #game{display:block;margin:0 auto;width:100%;max-width:390px;height:557px;box-sizing:border-box;border:2px solid #1f2a14;background:#1f2a14}
 #steps{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:16px 8px 0}
 figure{margin:0;width:160px;text-align:center;font-size:13px;line-height:1.4} canvas{display:block;width:160px;height:180px;border:2px solid #1f2a14;box-sizing:border-box;image-rendering:pixelated}
@@ -27,9 +31,15 @@ a{color:inherit}
     <option value="auto">范围：自动</option><option value="near">近：小街也有</option><option value="mid">中</option><option value="far">远：只剩大路</option>
   </select>
   <input id="at" inputmode="text" placeholder="或贴坐标：39.908, 116.461" aria-label="坐标">
+  <button id="here">我的位置</button>
   <button id="go">生成</button>
   <button id="copy" disabled>复制链接</button>
 </div>
+<div class="row">
+  <input id="q" type="search" placeholder="搜索地址：北京国贸 / 东京站" aria-label="搜索地址">
+  <button id="find">搜索</button>
+</div>
+<div id="results" role="listbox" aria-label="搜索结果"></div>
 <div id="say" role="status"></div>
 <iframe id="game" title="单王" sandbox="allow-scripts"></iframe>
 <div id="steps">
@@ -39,8 +49,8 @@ a{color:inherit}
   <figure><canvas id="c3" width="160" height="180"></canvas>4. 拉开街区，河也跟着走</figure>
 </div>
 <div id="facts"></div>
-<p>地图是现场算的，每次打开都一样。游戏是商店里那一版单王，只换了地图，存档不保留。</p>
-<p>街道数据 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap 贡献者</a></p>
+<p>地图是现场算的，每次打开都一样。游戏是商店里那一版单王，只换了地图，存档不保留。这一页试玩时口袋里先放 ￥1000，小飞、老周、学霸都在路上（连同你 4 个骑手）。</p>
+<p>街道和地址搜索 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap 贡献者</a>；搜索用 OSM 的 <a href="https://nominatim.openstreetmap.org/" target="_blank" rel="noopener">Nominatim</a>，只在点「搜索」或回车时问一次。「我的位置」用浏览器的定位，四舍五入到约 100 米再用。</p>
 </main>
 <script src="../../sdk/pad-shim.js"></script>
 <script src="../../runtime/chip.js"></script>
@@ -48,15 +58,15 @@ a{color:inherit}
 <script src="../../registry/apps/courier-king/src/10-rules.js"></script>
 <!-- v: raise it with every change, or a phone may pair a new page with old scripts for ten minutes -->
 <script src="../../runtime/streets.js"></script>
-<script src="tiles.js?v=21"></script>
-<script src="land.js?v=21"></script>
-<script src="letters.js?v=21"></script>
-<script src="marks.js?v=21"></script>
-<script src="generate.js?v=21"></script>
-<script src="slopes.js?v=21"></script>
-<script src="judge.js?v=21"></script>
-<script src="play.js?v=21"></script>
-<script src="fake-cities.js?v=21"></script>
+<script src="tiles.js?v=22"></script>
+<script src="land.js?v=22"></script>
+<script src="letters.js?v=22"></script>
+<script src="marks.js?v=22"></script>
+<script src="generate.js?v=22"></script>
+<script src="slopes.js?v=22"></script>
+<script src="judge.js?v=22"></script>
+<script src="play.js?v=22"></script>
+<script src="fake-cities.js?v=22"></script>
 <script>
 (function () {
 "use strict";
@@ -256,21 +266,83 @@ $("copy").onclick = function () {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(function () { done("已复制"); }, byHand); else byHand();
 };
 function chosen() { return PLACES.filter(function (p) { return p.id === $("place").value; })[0]; }
+/* to about 100 metres: a map is a kilometre or more across, and a link that is passed on should not name somebody's door */
+function near(v) { return Math.round(v * 1000) / 1000; }
+function point(lat, lon, name) { return { id: "typed", name: name || lat.toFixed(3) + ", " + lon.toFixed(3), lat: lat, lon: lon }; }
 function typed() {
   var m = /(-?\d+(?:\.\d+)?)\s*[,，\s]\s*(-?\d+(?:\.\d+)?)/.exec($("at").value); if (!m) return null;
-  /* to about 100 metres: a map is a kilometre or more across, and a link that is passed on should not name somebody's door */
-  var lat = Math.round(m[1] * 1000) / 1000, lon = Math.round(m[2] * 1000) / 1000; if (Math.abs(lat) > 85 || Math.abs(lon) > 180) return null;
-  return { id: "typed", name: lat.toFixed(3) + ", " + lon.toFixed(3), lat: lat, lon: lon };
+  var lat = near(+m[1]), lon = near(+m[2]); if (Math.abs(lat) > 85 || Math.abs(lon) > 180) return null;
+  return point(lat, lon);
 }
+function clearResults() { $("results").textContent = ""; }
+/* ---- where I am: the browser's location, rounded to the same 100 metres; the page itself sends it nowhere ---- */
+var acted = false;            /* the player has chosen something, so a late location answer is no longer wanted */
+function locate(ok, fail) {
+  if (!navigator.geolocation) { fail("这个浏览器不能定位。"); return; }
+  navigator.geolocation.getCurrentPosition(function (pos) {
+    ok(point(near(pos.coords.latitude), near(pos.coords.longitude), "我的位置"));
+  }, function (e) {
+    fail(e && e.code === 1 ? "没有定位权限。" : e && e.code === 3 ? "定位超时。" : "现在定不到位。");
+  }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+}
+$("here").onclick = function () {
+  acted = true; say("在定位…");
+  locate(function (p) { $("at").value = p.lat.toFixed(3) + ", " + p.lon.toFixed(3); clearResults(); make(p); },
+    function (msg) { say(msg + " 可以选一个城市、搜索地址或贴坐标。"); });
+};
+/* ---- address search: OpenStreetMap's Nominatim, one request per press, no searching while typing (its usage policy) ---- */
+var found = {}, lastAsk = 0, asking = false;
+function showResults(list, q) {
+  var box = $("results"); box.textContent = "";
+  if (!list.length) { say("没找到「" + q + "」，换个说法试试。"); return; }
+  list.forEach(function (r) {
+    var b = document.createElement("button"), name = r.name || String(r.display_name || "").split(",")[0] || q;
+    b.type = "button"; b.setAttribute("role", "option"); b.textContent = r.display_name || name;
+    b.onclick = function () {
+      var lat = near(+r.lat), lon = near(+r.lon);
+      if (!(Math.abs(lat) <= 85 && Math.abs(lon) <= 180)) { say("这条结果没有能用的坐标。"); return; }
+      acted = true; $("q").value = name; $("at").value = lat.toFixed(3) + ", " + lon.toFixed(3); clearResults(); make(point(lat, lon, name));
+    };
+    box.appendChild(b);
+  });
+  say("找到 " + list.length + " 个地方，点一个生成地图。");
+}
+function find() {
+  var q = $("q").value.trim(); if (!q) { say("先写要搜的地址。"); return; }
+  acted = true; clearResults();
+  if (found[q]) { showResults(found[q], q); return; }
+  if (asking) return;
+  asking = true; $("find").disabled = true; say("在搜「" + q + "」…");
+  var wait = Math.max(0, 1100 - (Date.now() - lastAsk));
+  setTimeout(function () {
+    lastAsk = Date.now();
+    fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=zh-CN,zh,en&q=" + encodeURIComponent(q), { headers: { Accept: "application/json" }, referrerPolicy: "no-referrer-when-downgrade" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (list) { if (!Array.isArray(list)) throw new Error("回的东西看不懂"); found[q] = list; showResults(list, q); })
+      .catch(function (e) { clearResults(); say("搜索没成功：" + e.message + "。可以选一个城市、用我的位置或贴坐标。"); })
+      .then(function () { asking = false; $("find").disabled = false; });
+  }, wait);
+}
+$("find").onclick = find;
+$("q").onkeydown = function (e) { if (e.key === "Enter") { find(); e.preventDefault(); } };
 $("zoom").onchange = function () { $("go").onclick(); };
-$("place").onchange = function () { $("at").value = ""; make(chosen()); };
-$("go").onclick = function () { var t = typed(); if ($("at").value.trim() && !t) { say("坐标要写成「纬度, 经度」，比如 39.908, 116.461。"); return; } make(t || chosen()); };
+$("place").onchange = function () { acted = true; $("at").value = ""; clearResults(); make(chosen()); };
+$("go").onclick = function () { acted = true; var t = typed(); if ($("at").value.trim() && !t) { say("坐标要写成「纬度, 经度」，比如 39.908, 116.461。"); return; } clearResults(); make(t || chosen()); };
 $("at").onkeydown = function (e) { if (e.key === "Enter") $("go").onclick(); };
 var asks = /[?&]place=(\w+)/.exec(location.search), at = /[?&]at=([-\d.]+),([-\d.]+)/.exec(location.search);
 if (asks && PLACES.some(function (p) { return p.id === asks[1]; })) $("place").value = asks[1];
 var size = /[?&]zoom=(near|mid|far)/.exec(location.search); if (size) $("zoom").value = size[1];
 if (at) $("at").value = at[1] + ", " + at[2];
-make(typed() || chosen());
+/* the address names no place: start from where the phone says you are, and fall back to the chosen place if it will not say */
+if (/[?&](place=\w+|at=[-\d.]+,[-\d.]+)/.test(location.search)) make(typed() || chosen());
+else {
+  say("正在获取你的位置…");
+  locate(function (p) {
+    if (acted) return;
+    $("at").value = p.lat.toFixed(3) + ", " + p.lon.toFixed(3);
+    make(p);
+  }, function () { if (!acted) make(chosen()); });
+}
 })();
 </script>
 </body>
