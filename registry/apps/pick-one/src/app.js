@@ -6,7 +6,7 @@
   var S = M.fresh(), page = "home", readOnly = false;
   var homeDraft = "", mineDraft = "", refineDraft = "", splitNote = "";
   var session = null, aiState = "", statusMsg = "", confirmClear = false;
-  var backFn = null, menuBound = false, offlineSeed = 0;
+  var backFn = null, menuBound = false, offlineSeed = 0, bankNote = "", bankBusy = false;
   var QUICK = ["breakfast", "lunch", "dinner", "late", "drink", "weekend", "relax", "watch"];
 
   function el(tag, cls, text) {
@@ -33,11 +33,28 @@
     return null;
   }
   function sfx(n) { if (PAD.sfx) PAD.sfx(n); }
+  /* Offline pool for a scene: built-in picks plus what the AI left there and what the player imported. */
+  function bankOf(id) { return M.bankOf(W.bank[id], S.extra && S.extra[id]); }
+  function extraCount() {
+    var n = 0;
+    for (var id in S.extra) if (Object.prototype.hasOwnProperty.call(S.extra, id) && W.bank[id]) n += S.extra[id].length;
+    return n;
+  }
+  function builtinCount() {
+    var n = 0;
+    for (var i = 0; i < W.scenes.length; i++) n += (W.bank[W.scenes[i].id] || []).length;
+    return n;
+  }
+  function canFiles() { return typeof PAD.exportFile === "function" && typeof PAD.importFile === "function"; }
+  function fill(s, map) {
+    for (var k in map) if (Object.prototype.hasOwnProperty.call(map, k)) s = s.split("{" + k + "}").join(map[k]);
+    return s;
+  }
   function save() { if (!readOnly) PAD.save("save", M.trim(S)); }
   function canUseAi() { return typeof PAD.ai === "object" && !!PAD.ai && typeof PAD.ai.choose === "function"; }
   /* "ask" is not blocked: the runtime shows the aiSends sheet on the first chat() from a tap (SPEC 6.12). */
   function aiBlocked() { return !canUseAi() || aiState === "nokey" || aiState === "off" || aiState === "over"; }
-  function go(p) { page = p; statusMsg = ""; confirmClear = false; render(); }
+  function go(p) { page = p; statusMsg = ""; bankNote = ""; confirmClear = false; render(); }
   function flash(msg) { statusMsg = msg; render(); }
   function when(ts) {
     var d = new Date(ts), p = function (n) { return n < 10 ? "0" + n : "" + n; };
@@ -89,11 +106,12 @@
   }
   function syncMenu() {
     if (typeof PAD.menu !== "function") return;
-    PAD.menu([{ id: "log", text: W.logTitle }, { id: "line", text: W.aiLine }]);
+    PAD.menu([{ id: "log", text: W.logTitle }, { id: "bank", text: W.bankTitle }, { id: "line", text: W.aiLine }]);
     if (menuBound) return;
     menuBound = true;
     PAD.on("menu", function (m) {
       if (m.id === "log") { sfx("tap"); go("log"); }
+      else if (m.id === "bank") { sfx("tap"); go("bank"); }
       else if (m.id === "line") openAiLine();
     });
   }
@@ -116,8 +134,8 @@
 
   /* ---- AI and local draws ---- */
   function offlineProposal(sess, afterErr) {
-    var bank = W.bank[sess.scene];
-    if (!bank) { session = null; flash(W.aiErr); return; }
+    var bank = sess.scene ? bankOf(sess.scene) : null;
+    if (!bank || !bank.length) { session = null; flash(W.aiErr); return; }
     var key = "ai:" + sess.scene;
     var avoid = histPicks(sess).concat(S.last[key] || []);
     var p = M.offlinePick(bank, avoid, offlineSeed++);
@@ -164,6 +182,8 @@
         pick: ok.pick, hint: ok.hint || defaultHint(sess), offline: false,
         say: ""
       });
+      /* A good AI proposal for a scene is kept in that scene's offline pool, so it still works without a line. */
+      if (sess.scene) M.addExtra(S.extra, sess.scene, ok.pick, W.bank[sess.scene] || [], M.EXTRA_MAX);
       M.remember(S.last, "ai:" + (sess.scene || M.cut(sess.question, 24)), ok.pick);
       save();
       page = "proposal";
@@ -399,6 +419,75 @@
     if (splitNote) main.appendChild(el("p", "note", splitNote));
     main.appendChild(btn(W.startPick, function () { startMine(area.value); }, "primary"));
   }
+  /* ---- word bank: AI picks kept for scenes, open-source dish pack, import / export ---- */
+  function exportBank() {
+    if (bankBusy || !canFiles()) return;
+    bankBusy = true; bankNote = "";
+    var p;
+    try {
+      var doc = M.exportBank(W.bank, S.extra, PAD.lang === "en" ? "en" : "zh");
+      p = PAD.exportFile({ name: "pick-one-bank.json", type: "application/json", data: JSON.stringify(doc, null, 1) });
+    } catch (e) { bankBusy = false; bankNote = W.bankFail; render(); return; }
+    Promise.resolve(p).then(function (r) {
+      bankBusy = false;
+      bankNote = r === "saved" ? W.bankSaved : "";
+      if (page === "bank") render();
+    }, function () { bankBusy = false; bankNote = W.bankFail; if (page === "bank") render(); });
+  }
+  function importBank() {
+    if (bankBusy || !canFiles()) return;
+    bankBusy = true; bankNote = "";
+    var p;
+    try { p = PAD.importFile({ accept: ["application/json", ".json"] }); }
+    catch (e) { bankBusy = false; bankNote = W.bankFail; render(); return; }
+    Promise.resolve(p).then(function (f) {
+      bankBusy = false;
+      if (!f) { if (page === "bank") render(); return; }
+      var parsed = M.parseBank(f.data);
+      if (!parsed) { bankNote = W.bankBad; if (page === "bank") render(); return; }
+      var r = M.mergeExtra(S.extra, parsed, function (id) { return W.bank[id]; }, M.EXTRA_MAX);
+      if (r.added) { save(); sfx("ok"); }
+      bankNote = r.added
+        ? fill(W.bankDone, { n: r.added, m: r.scenes }) + (r.skipped ? (PAD.lang === "en" ? " · " : "，") + fill(W.bankSkip, { k: r.skipped }) : "")
+        : W.bankNone;
+      if (page === "bank") render();
+    }, function () { bankBusy = false; bankNote = W.bankFail; if (page === "bank") render(); });
+  }
+  function addPack() {
+    if (bankBusy || typeof POPack !== "object" || !POPack || !POPack.scenes) return;
+    var r = M.mergeExtra(S.extra, { scenes: POPack.scenes }, function (id) { return W.bank[id]; }, M.EXTRA_MAX);
+    if (r.added) { save(); sfx("ok"); } else sfx("tap");
+    bankNote = r.added ? fill(W.packDone, { n: r.added }) : W.packNone;
+    render();
+  }
+  function bankPage(main, footer) {
+    main.appendChild(heading(W.bankTitle));
+    main.appendChild(el("p", "muted", fill(W.bankSum, { b: builtinCount(), n: extraCount() })));
+    if (bankNote) main.appendChild(el("p", "note", bankNote));
+    var rows = [], sep = PAD.lang === "en" ? ", " : "、";
+    W.scenes.forEach(function (sc) {
+      var ex = S.extra && Array.isArray(S.extra[sc.id]) ? S.extra[sc.id] : [];
+      if (!ex.length) return;
+      var row = el("div", "listrow"), txt = el("div", "txt");
+      txt.appendChild(el("span", "rowline", fill(W.bankRow, { label: sc.label, n: ex.length })));
+      txt.appendChild(el("span", "muted", ex.join(sep)));
+      row.appendChild(txt);
+      rows.push(row);
+    });
+    if (!rows.length) main.appendChild(el("p", "muted", W.bankEmpty));
+    if (canFiles()) {
+      main.appendChild(btn(W.exportBank, exportBank, "primary"));
+      main.appendChild(btn(W.importBank, importBank, "quiet"));
+    } else {
+      main.appendChild(el("p", "note", W.noFiles));
+    }
+    if (typeof POPack === "object" && POPack && POPack.scenes && PAD.lang !== "en") {
+      main.appendChild(btn(W.packAdd, addPack, "quiet"));
+      main.appendChild(el("p", "muted", W.packNote));
+    }
+    rows.forEach(function (row) { main.appendChild(row); });
+    footer.appendChild(btn(W.back, function () { go("home"); }, "quiet"));
+  }
   function logPage(main, footer) {
     main.appendChild(heading(W.logTitle));
     if (!S.picks.length) main.appendChild(el("p", "note", W.emptyLog));
@@ -425,7 +514,7 @@
   }
   function helpPage(main, footer) {
     main.appendChild(el("h2", null, W.helpTitle));
-    [W.help1, W.help2, W.help3, W.help4].forEach(function (s) { main.appendChild(el("p", "muted", s)); });
+    [W.help1, W.help2, W.help3, W.help4, W.help5].forEach(function (s) { main.appendChild(el("p", "muted", s)); });
     if (PAD.ai && typeof PAD.ai.openSettings === "function")
       main.appendChild(btn(W.aiLine, function () { openAiLine(); }, "quiet"));
     footer.appendChild(btn(W.back, function () { go("home"); }, "primary"));
@@ -441,6 +530,7 @@
     else if (page === "proposal") proposalPage(main, footer);
     else if (page === "done") donePage(main, footer);
     else if (page === "mine") minePage(main, footer);
+    else if (page === "bank") bankPage(main, footer);
     else if (page === "log") logPage(main, footer);
     else helpPage(main, footer);
     stage.appendChild(main);

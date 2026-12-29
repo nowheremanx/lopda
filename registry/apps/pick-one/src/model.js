@@ -2,7 +2,12 @@
 var POModel = (function () {
   "use strict";
   var EMOJI = /[\uD800-\uDFFF\u2600-\u27BF]/;
-  var MAX_OPTIONS = 30, MAX_PICKS = 60;
+  var MAX_OPTIONS = 30, MAX_PICKS = 60, EXTRA_MAX = 40;
+  /* An extra offline pick (an AI suggestion kept for a scene, or an imported line) must be one plain,
+     actionable line: not a refusal, not a question, not "this or that", not a shrug. */
+  var REFUSE = /没有符合|没有可行|没有找到|找不到|无法满足|无法找到|无法推荐|不能同时满足|没有同时|no feasible|no suggestion|cannot satisfy|can't satisfy|cannot find|no option|nothing fits|not possible/i;
+  var MULTI = /或者|或|\bor\b|\s\/\s/i;
+  var VAGUE = /^(随便|都行|都可以|无所谓|不知道|看你|你定|whatever|anything|anything works|up to you|i don'?t know|either|any)[。.!！?？]*$/i;
 
   function clean(s) { return String(s == null ? "" : s).replace(/\s+/g, " ").trim(); }
   function cut(s, n) { s = clean(s); return s.length <= n ? s : s.slice(0, n); }
@@ -98,7 +103,94 @@ var POModel = (function () {
     return avail[i];
   }
 
-  function fresh() { return { v: 1, picks: [], last: {} }; }
+  function extraKey(x) { return String(x).toLowerCase(); }
+  function inList(list, v) {
+    var k = extraKey(v), a = list || [];
+    for (var i = 0; i < a.length; i++) if (extraKey(a[i]) === k) return true;
+    return false;
+  }
+  function goodExtra(s) {
+    if (typeof s !== "string") return false;
+    var raw = s.trim();
+    if (!plain(raw)) return false;
+    var v = clean(raw);
+    if (v.length < 2 || v.length > 36) return false;
+    if (/[?？]$/.test(v) || REFUSE.test(v) || MULTI.test(v) || VAGUE.test(v)) return false;
+    return true;
+  }
+  /* AI suggestion for a scene: kept at the front of that scene's extras, newest first, capped. */
+  function addExtra(extra, id, pick, base, max) {
+    if (!extra || typeof extra !== "object" || typeof id !== "string" || !id) return false;
+    if (!goodExtra(pick)) return false;
+    var v = clean(pick), cur = Array.isArray(extra[id]) ? extra[id].slice() : [];
+    if (inList(cur, v) || inList(base, v)) return false;
+    cur.unshift(v);
+    extra[id] = cur.slice(0, max || EXTRA_MAX);
+    return true;
+  }
+  function bankOf(base, extra) {
+    var out = (base || []).slice(), ex = extra || [];
+    for (var i = 0; i < ex.length; i++) if (!inList(out, ex[i])) out.push(ex[i]);
+    return out;
+  }
+  /* A bank file: {scenes:{<scene id>: [line, ...]}} (our export, an open list, or a bare map). */
+  function parseBank(input) {
+    var raw = input;
+    if (typeof input === "string") {
+      var s = input.trim();
+      if (!s) return null;
+      try { raw = JSON.parse(s); } catch (e) { return null; }
+    }
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    var map = raw.scenes && typeof raw.scenes === "object" && !Array.isArray(raw.scenes) ? raw.scenes
+      : (raw.bank && typeof raw.bank === "object" && !Array.isArray(raw.bank) ? raw.bank : raw);
+    var out = {}, count = 0;
+    for (var id in map) {
+      if (!Object.prototype.hasOwnProperty.call(map, id) || !/^[a-z][a-z0-9-]{0,23}$/.test(id)) continue;
+      if (!Array.isArray(map[id])) continue;
+      var arr = map[id], list = [];
+      for (var i = 0; i < arr.length && list.length < 200; i++) {
+        if (!goodExtra(arr[i])) continue;
+        var v = clean(arr[i]);
+        if (inList(list, v)) continue;
+        list.push(v);
+      }
+      if (list.length) { out[id] = list; count += list.length; }
+    }
+    return count ? { scenes: out, count: count } : null;
+  }
+  /* Import: only fills up to the cap (never evicts what is already kept), skips what is known. */
+  function mergeExtra(extra, parsed, baseOf, max) {
+    var res = { added: 0, skipped: 0, scenes: 0 };
+    if (!extra || typeof extra !== "object" || !parsed || !parsed.scenes) return res;
+    var lim = max || EXTRA_MAX;
+    for (var id in parsed.scenes) {
+      if (!Object.prototype.hasOwnProperty.call(parsed.scenes, id)) continue;
+      var base = typeof baseOf === "function" ? baseOf(id) : null, items = parsed.scenes[id] || [];
+      if (!base || !base.length) { res.skipped += items.length; continue; }
+      var cur = Array.isArray(extra[id]) ? extra[id].slice() : [], touched = 0;
+      for (var i = 0; i < items.length; i++) {
+        var v = clean(items[i]);
+        if (!goodExtra(v) || inList(cur, v) || inList(base, v) || cur.length >= lim) { res.skipped++; continue; }
+        cur.push(v); res.added++; touched++;
+      }
+      if (touched) { extra[id] = cur; res.scenes++; }
+    }
+    return res;
+  }
+  /* Export: the whole usable bank per scene (built-in plus extras), so the file stands on its own. */
+  function exportBank(base, extra, lang) {
+    var scenes = {}, ids = Object.keys(base || {});
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i], list = (base[id] || []).slice();
+      var ex = extra && Array.isArray(extra[id]) ? extra[id] : [];
+      for (var j = 0; j < ex.length; j++) if (!inList(list, ex[j])) list.push(clean(ex[j]));
+      scenes[id] = list;
+    }
+    return { v: 1, kind: "pick-one-bank", lang: lang === "en" ? "en" : "zh", scenes: scenes };
+  }
+
+  function fresh() { return { v: 1, picks: [], last: {}, extra: {} }; }
 
   function normalize(d) {
     if (!d || typeof d !== "object") return fresh();
@@ -119,6 +211,18 @@ var POModel = (function () {
         s.last[k] = arr.slice(0, 8).map(function (x) { return cut(x, 60); }).filter(Boolean);
       }
     }
+    if (d.extra && typeof d.extra === "object") {
+      for (var eid in d.extra) {
+        if (!Object.prototype.hasOwnProperty.call(d.extra, eid) || !/^[a-z][a-z0-9-]{0,23}$/.test(eid)) continue;
+        var ea = Array.isArray(d.extra[eid]) ? d.extra[eid] : [], el = [];
+        for (var m = 0; m < ea.length && el.length < EXTRA_MAX; m++) {
+          if (!goodExtra(ea[m])) continue;
+          var ev = cut(ea[m], 36);
+          if (!inList(el, ev)) el.push(ev);
+        }
+        if (el.length) s.extra[eid] = el;
+      }
+    }
     return s;
   }
 
@@ -137,10 +241,12 @@ var POModel = (function () {
   }
 
   return {
-    MAX_OPTIONS: MAX_OPTIONS, MAX_PICKS: MAX_PICKS,
+    MAX_OPTIONS: MAX_OPTIONS, MAX_PICKS: MAX_PICKS, EXTRA_MAX: EXTRA_MAX,
     clean: clean, cut: cut, plain: plain, parseOptions: parseOptions, keyOf: keyOf,
     shuffle: shuffle, draw: draw, extractJson: extractJson, cleanPick: cleanPick,
     cleanItems: cleanItems, offlinePick: offlinePick, fresh: fresh, normalize: normalize,
-    remember: remember, trim: trim
+    remember: remember, trim: trim,
+    goodExtra: goodExtra, addExtra: addExtra, bankOf: bankOf, parseBank: parseBank,
+    mergeExtra: mergeExtra, exportBank: exportBank
   };
 }());

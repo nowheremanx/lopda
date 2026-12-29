@@ -30,6 +30,8 @@ Third-party parts keep their own licenses:
   runtime/books/           Sample books, public domain: Lewis Carroll, Alice's Adventures in Wonderland
                            (Project Gutenberg eBook #11) and the Analects (論語, Project Gutenberg eBook
                            #23839); Project Gutenberg's header, footer, licence and trademark removed
+  registry/apps/pick-one/src/pack.js  Optional dish-name pack, 52 names picked from HowToCook
+                           (https://github.com/Anduin2017/HowToCook), public domain under the Unlicense
 
 Apps under registry/apps/<id>/ are the work of their authors and carry the
 license named in their own manifest.json (one of the permissive licenses

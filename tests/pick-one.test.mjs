@@ -142,7 +142,7 @@ test("pick-one: touch-first, no duplicate title header, no switching tabs, undo 
   assert.equal(m.keys, true);
   assert.doesNotMatch(s, /^header\{/m);
   assert.doesNotMatch(app, /W\.title|W\.keyHome|W\.keyPage|\.tabs/);
-  assert.match(app, /PAD\.menu\(\[\{ id: "log", text: W\.logTitle \}, \{ id: "line", text: W\.aiLine \}\]\)/);
+  assert.match(app, /PAD\.menu\(\[\{ id: "log", text: W\.logTitle \}, \{ id: "bank", text: W\.bankTitle \}, \{ id: "line", text: W\.aiLine \}\]\)/);
   assert.match(app, /W\.prev/);
   assert.match(s, /\.undoRow\{height:44px;min-height:44px/);
   assert.match(s, /\.undo\.on\{color:var\(--fg\);border-color:var\(--fg\);border-style:solid\}/);
@@ -150,6 +150,99 @@ test("pick-one: touch-first, no duplicate title header, no switching tabs, undo 
   assert.match(app, /W\.splitWithAi/);
   assert.match(m.aiSends.zh.out, /从我的里挑/);
   assert.match(m.aiSends.en.out, /From mine/);
+});
+
+test("pick-one: a good AI pick joins that scene's offline pool, filtered, newest first, capped", () => {
+  assert.equal(M.goodExtra("番茄鸡蛋面"), true);
+  assert.equal(M.goodExtra("没有符合全部条件的可行提议"), false);
+  assert.equal(M.goodExtra("No feasible suggestion meets all conditions"), false);
+  assert.equal(M.goodExtra("随便"), false);
+  assert.equal(M.goodExtra("面或饭"), false);
+  assert.equal(M.goodExtra("面？"), false);
+  assert.equal(M.goodExtra("面"), false);
+  assert.equal(M.goodExtra("x".repeat(37)), false);
+  assert.equal(M.goodExtra("一行\n两行"), false);
+  const base = ["一份鸡肉盖饭"], ex = {};
+  assert.equal(M.addExtra(ex, "lunch", "番茄鸡蛋面", base), true);
+  assert.equal(M.addExtra(ex, "lunch", "番茄鸡蛋面", base), false);
+  assert.equal(M.addExtra(ex, "lunch", "一份鸡肉盖饭", base), false);
+  assert.equal(M.addExtra(ex, "lunch", "没有符合全部条件的可行提议", base), false);
+  assert.equal(M.addExtra(ex, "lunch", "米饭", base), true);
+  assert.deepEqual([...ex.lunch], ["米饭", "番茄鸡蛋面"]);
+  for (let i = 0; i < 60; i++) M.addExtra(ex, "lunch", "备选" + i, base);
+  assert.equal(ex.lunch.length, M.EXTRA_MAX);
+  assert.equal(ex.lunch[0], "备选59");
+  assert.equal(ex.lunch.includes("番茄鸡蛋面"), false);
+  assert.equal(M.bankOf(["a", "b"], ["b", "c"]).length, 3);
+});
+
+test("pick-one: a bank file round-trips through export and import, capped and deduplicated", () => {
+  const base = { lunch: ["一份鸡肉盖饭"], watch: ["看一部轻松的喜剧"] };
+  const doc = M.exportBank(base, { lunch: ["番茄鸡蛋面"] }, "zh");
+  assert.equal(doc.kind, "pick-one-bank");
+  assert.deepEqual([...doc.scenes.lunch], ["一份鸡肉盖饭", "番茄鸡蛋面"]);
+  const parsed = M.parseBank(JSON.stringify(doc));
+  assert.equal(parsed.count, 3);
+  const imp = {}, r = M.mergeExtra(imp, parsed, (id) => base[id], 4);
+  assert.deepEqual({ added: r.added, skipped: r.skipped, scenes: r.scenes }, { added: 1, skipped: 2, scenes: 1 });
+  assert.deepEqual([...imp.lunch], ["番茄鸡蛋面"]);
+  assert.equal(imp.watch, undefined);
+  const bare = M.parseBank('{"lunch":["米饭","米饭","随便","面或饭",3],"nope":["不存在的场景词"],"watch":["看一部老电影"]}');
+  assert.equal(bare.count, 3);
+  const r2 = M.mergeExtra(imp, bare, (id) => base[id], 4);
+  assert.deepEqual({ added: r2.added, skipped: r2.skipped, scenes: r2.scenes }, { added: 2, skipped: 1, scenes: 2 });
+  assert.deepEqual([...imp.lunch], ["番茄鸡蛋面", "米饭"]);
+  assert.deepEqual([...imp.watch], ["看一部老电影"]);
+  assert.equal(imp.nope, undefined);
+  const full = { lunch: ["keep1", "keep2"] };
+  const r3 = M.mergeExtra(full, { scenes: { lunch: ["new1", "new2"] } }, () => ["base"], 3);
+  assert.deepEqual({ added: r3.added, skipped: r3.skipped }, { added: 1, skipped: 1 });
+  assert.deepEqual([...full.lunch], ["keep1", "keep2", "new1"]);
+  assert.equal(M.parseBank("not json"), null);
+  assert.equal(M.parseBank("{}"), null);
+  assert.equal(M.parseBank(JSON.stringify({ scenes: { lunch: ["随便", 3] } })), null);
+});
+
+test("pick-one: the open-source dish pack is clean, public domain and adds once", () => {
+  const PACK = load("pack.js").POPack;
+  const zh = WORDS.zh;
+  assert.equal(PACK.license, "Unlicense");
+  assert.match(PACK.source, /Anduin2017\/HowToCook/);
+  for (const id of Object.keys(PACK.scenes)) {
+    assert.ok(zh.bank[id], id);
+    const items = PACK.scenes[id];
+    assert.ok(items.length >= 8, id);
+    assert.ok(items.every((x) => M.goodExtra(x) && x.length <= 16), id);
+    assert.equal(new Set(items).size, items.length, id);
+    assert.ok(items.every((x) => !zh.bank[id].includes(x)), id);
+  }
+  assert.doesNotMatch(Object.values(PACK.scenes).flat().join("|"), /酒|啤|莫吉托|金菲士|金汤力|长岛|B52|空气炸锅|微波炉|电饭煲|老干妈/);
+  const ex = {};
+  const r1 = M.mergeExtra(ex, { scenes: PACK.scenes }, (id) => zh.bank[id], M.EXTRA_MAX);
+  assert.ok(r1.added >= 40);
+  const r2 = M.mergeExtra(ex, { scenes: PACK.scenes }, (id) => zh.bank[id], M.EXTRA_MAX);
+  assert.equal(r2.added, 0);
+});
+
+test("pick-one: saves keep the scene extras additively and drop junk", () => {
+  const s = M.normalize({ v: 1, extra: { lunch: ["番茄鸡蛋面", "番茄鸡蛋面", "随便", 3], Bad_Id: ["x"], watch: "nope" } });
+  assert.deepEqual([...s.extra.lunch], ["番茄鸡蛋面"]);
+  assert.equal(s.extra.Bad_Id, undefined);
+  assert.equal(s.extra.watch, undefined);
+  assert.deepEqual(Object.keys(M.fresh().extra), []);
+});
+
+test("pick-one: AI picks feed the scene bank, and the bank page exports, imports and adds the pack", () => {
+  const app = read("registry/apps/pick-one/src/app.js");
+  const m = JSON.parse(read("registry/apps/pick-one/manifest.json"));
+  assert.match(app, /M\.addExtra\(S\.extra, sess\.scene, ok\.pick, W\.bank\[sess\.scene\] \|\| \[\], M\.EXTRA_MAX\)/);
+  assert.match(app, /function bankOf\(id\) \{ return M\.bankOf\(W\.bank\[id\], S\.extra && S\.extra\[id\]\); \}/);
+  assert.match(app, /var bank = sess\.scene \? bankOf\(sess\.scene\) : null;/);
+  assert.match(app, /PAD\.exportFile\(\{ name: "pick-one-bank\.json", type: "application\/json"/);
+  assert.match(app, /PAD\.importFile\(\{ accept: \["application\/json", "\.json"\] \}\)/);
+  assert.match(app, /M\.mergeExtra\(S\.extra, \{ scenes: POPack\.scenes \}/);
+  assert.match(app, /if \(canFiles\(\)\) \{/);
+  assert.deepEqual([...m.permissions], ["ai", "files"]);
 });
 
 test("pick-one: proposals keep thinking room and carry all constraints added this round", () => {

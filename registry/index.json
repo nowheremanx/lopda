@@ -2325,7 +2325,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "permissions": [
-        "ai"
+        "ai",
+        "files"
       ],
       "aiSends": {
         "zh": {
@@ -2340,8 +2341,8 @@
         }
       },
       "path": "apps/pick-one/index.html",
-      "sha256": "6642a65486ad210c7cb765eba97e18d79e8606448577442bc493f02f27cf40f5",
-      "bytes": 49553
+      "sha256": "2302cd37d493498c91059c0a75f6df40c7e8036e036e869a1d31e119ae0f6d8c",
+      "bytes": 60505
     },
     {
       "spec": "lopda/1",

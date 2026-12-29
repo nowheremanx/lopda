@@ -18,7 +18,7 @@
   },
   "author": "Haowei Wu",
   "license": "MIT",
-  "permissions": ["ai"],
+  "permissions": ["ai", "files"],
   "aiSends": {
     "zh": {
       "when": "只在你点「帮我定一个」「换一个」「改」或「让 AI 分一分」的时候发；选了「不用 AI」就只用离线备选。",
