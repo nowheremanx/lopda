@@ -71,8 +71,9 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var
     r.appendChild(el("span", "n", name)); r.appendChild(t); return r;
   }
   function trend() {
-    /* whole weeks only: the running one would look like a fall. Drawn at the real width, so the words keep their size on a phone */
-    var c = card("每周", "", true), W = Math.max(260, $("board").clientWidth - 34), H = 210, L = 38, R = 44, T = 16, B = 30, w = D.weeks.filter(function (x) { return !x.running; });
+    /* from the first week that has a number. The running week is dashed with a hollow dot, so that a week half done does not look
+       like a fall. Drawn at the real width, so the words keep their size on a phone */
+    var c = card("每周", "", true), W = Math.max(260, $("board").clientWidth - 34), H = 210, L = 38, R = 44, T = 16, B = 30, first = D.weeks.findIndex(function (x) { return x.views || x.opens || x.running; }), w = D.weeks.slice(first);
     var top = Math.max.apply(null, w.map(function (x) { return Math.max(x.views, x.opens); }).concat(4)), step = Math.pow(10, Math.floor(Math.log(top / 2) / Math.LN10));
     step = [1, 2, 5, 10].map(function (k) { return k * step; }).filter(function (s) { return top / s <= 4 && s >= 1; })[0] || Math.ceil(top / 4);
     var max = Math.ceil(top / step) * step;
@@ -80,17 +81,20 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var
     var lg = el("div", "legend"); [["打开网页", "--a"], ["进掌机", "--b"]].forEach(function (s) { var x = el("span"), i = el("i"); i.style.background = "var(" + s[1] + ")"; x.appendChild(i); x.appendChild(document.createTextNode(s[0])); lg.appendChild(x); }); c.appendChild(lg);
     var s = svg("svg", { width: W, height: H, viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "每周打开网页和进掌机的次数，数字在下面的表里" });
     for (var v = 0; v <= max; v += step) { s.appendChild(svg("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: "var(--line)" })); s.appendChild(svg("text", { x: L - 8, y: Y(v) + 4, "text-anchor": "end" }, String(v))); }
-    w.forEach(function (x, i) { if (w.length < 5 || i % 2 === (w.length - 1) % 2 || W > 600) s.appendChild(svg("text", { x: X(i), y: H - 6, "text-anchor": "middle" }, md(x.week))); });
+    w.forEach(function (x, i) { if (w.length < 5 || i % 2 === (w.length - 1) % 2 || W > 600) s.appendChild(svg("text", { x: X(i), y: H - 6, "text-anchor": "middle" }, x.running ? "这周" : md(x.week))); });
     var cross = svg("line", { y1: T, y2: H - B, stroke: "var(--dim)", visibility: "hidden" }); s.appendChild(cross);
     [["views", "--a"], ["opens", "--b"]].forEach(function (k) {
-      s.appendChild(svg("path", { d: "M" + w.map(function (x, i) { return X(i) + "," + Y(x[k[0]]); }).join("L"), fill: "none", stroke: "var(" + k[1] + ")", "stroke-width": 2, "stroke-linejoin": "round" }));
-      w.forEach(function (x, i) { s.appendChild(svg("circle", { cx: X(i), cy: Y(x[k[0]]), r: 4.5, fill: "var(" + k[1] + ")", stroke: "var(--card)", "stroke-width": 2 })); });
+      var at = w.map(function (x, i) { return X(i) + "," + Y(x[k[0]]); }), whole = w.length - (w[w.length - 1].running ? 1 : 0), color = "var(" + k[1] + ")";
+      [[at.slice(0, whole), "none"], [at.slice(Math.max(0, whole - 1)), "3 5"]].forEach(function (l) {
+        if (l[0].length > 1) s.appendChild(svg("path", { d: "M" + l[0].join("L"), fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-dasharray": l[1] }));
+      });
+      w.forEach(function (x, i) { s.appendChild(svg("circle", { cx: X(i), cy: Y(x[k[0]]), r: 4.5, fill: x.running ? "var(--card)" : color, stroke: x.running ? color : "var(--card)", "stroke-width": 2 })); });
       var z = w[w.length - 1]; s.appendChild(svg("text", { x: X(w.length - 1) + 12, y: Y(z[k[0]]) + 4, "class": "v" }, String(z[k[0]])));
     });
     s.addEventListener("pointermove", function (e) {
       var b = s.getBoundingClientRect(), px = (e.clientX - b.left) / b.width * W, i = Math.max(0, Math.min(w.length - 1, Math.round((px - L) / ((W - L - R) / Math.max(1, w.length - 1)))));
       cross.setAttribute("x1", X(i)); cross.setAttribute("x2", X(i)); cross.setAttribute("visibility", "visible");
-      var t = $("tip"); t.hidden = false; t.textContent = md(w[i].week) + " 到 " + md(w[i].end) + "\n打开网页 " + w[i].views + "\n进掌机 " + w[i].opens;
+      var t = $("tip"); t.hidden = false; t.textContent = md(w[i].week) + " 到 " + md(w[i].end) + (w[i].running ? "（没过完）" : "") + "\n打开网页 " + w[i].views + "\n进掌机 " + w[i].opens;
       t.style.left = Math.min(innerWidth - t.offsetWidth - 8, e.clientX + 14) + "px"; t.style.top = Math.max(8, e.clientY - t.offsetHeight - 10) + "px";
     });
     s.addEventListener("pointerleave", function () { $("tip").hidden = true; cross.setAttribute("visibility", "hidden"); });
@@ -101,9 +105,9 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var
     d.appendChild(tb); c.appendChild(d); return c;
   }
   function draw() {
-    var b = $("board"), w = D.weeks[at], p = D.weeks[at - 1], k = el("div", "kpi");
+    var b = $("board"), w = D.weeks[at], p = D.weeks[at - 1], was = w.running ? "上周共 " : "前一周 ", k = el("div", "kpi");
     b.hidden = false; b.textContent = "";
-    [["打开网页", w.views, p ? "前一周 " + p.views : ""], ["进掌机", w.opens, p ? "前一周 " + p.opens : ""],
+    [["打开网页", w.views, p ? was + p.views : ""], ["进掌机", w.opens, p ? was + p.opens : ""],
       ["每 100 次里进掌机", w.views >= 20 ? Math.round(w.opens / w.views * 100) : "太少", w.views >= 20 ? "低就改首页" : "满 20 次再算"]].forEach(function (x) {
       var c = el("div", "card"), n = el("big", "", String(x[1])); c.appendChild(el("span", "dim", x[0])); c.appendChild(n); c.appendChild(el("span", "dim", x[2])); k.appendChild(c);
     });
@@ -115,7 +119,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var
     b.appendChild(el("p", "dim wide", "数的是次数，不是人数：同一个人刷新三次算三次。同一项不到 " + D.few + " 次的合在一起，不写名字。日期按 UTC。「进掌机」是在网页上点了「打开掌机」。掌机里什么都没数。"));
   }
   function open(d) {
-    D = d; at = Math.max(0, d.weeks.length - 2);
+    D = d; at = d.weeks.length - 1;
     var s = $("week"); s.textContent = "";
     d.weeks.forEach(function (w, i) { var o = el("option", "", md(w.week) + " 到 " + md(w.end) + (w.running ? "（这周）" : "")); o.value = i; s.insertBefore(o, s.firstChild); });
     s.value = at; s.hidden = false; s.onchange = function () { at = +s.value; draw(); };
