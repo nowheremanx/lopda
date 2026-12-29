@@ -56,8 +56,6 @@ var POWords = {
     saveErr: "存档读不出来，去「设置 → 应用存档」看看",
     aiErr: "AI 没回话，用离线提议",
     back: "返回",
-    keyHome: "A 定一个　←→ 换页",
-    keyPage: "A 主按钮　B 返回",
     aiTag: "AI",
     localTag: "本地",
     scenes: [
@@ -140,8 +138,6 @@ var POWords = {
     saveErr: "Save can't be read; see Settings → App saves",
     aiErr: "AI failed; offline pick",
     back: "Back",
-    keyHome: "A pick　←→ switch",
-    keyPage: "A main　B back",
     aiTag: "AI",
     localTag: "Local",
     scenes: [

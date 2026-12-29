@@ -306,7 +306,6 @@
         });
       }
     }
-    footer.appendChild(el("p", "muted", W.keyHome));
   }
   function proposalPage(main, footer) {
     var sess = session;
@@ -354,7 +353,6 @@
       else if (canUseAi()) askAi(sess);
       else offlineProposal(sess);
     }, "quiet"));
-    footer.appendChild(el("p", "muted", W.keyPage));
   }
   function refine(text) {
     var sess = session;
@@ -379,7 +377,6 @@
     main.appendChild(el("p", "muted", W.noted));
     footer.appendChild(btn(W.pickAnother, function () { session = null; go("home"); }, "primary"));
     footer.appendChild(btn(W.seeLog, function () { sfx("tap"); logTab = "decisions"; go("log"); }, "quiet"));
-    footer.appendChild(el("p", "muted", W.keyPage));
   }
   function logPage(main, footer) {
     var tabs = el("div", "tabs");
@@ -431,7 +428,6 @@
     } else if (S.picks.length || S.lists.length) {
       footer.appendChild(btn(W.clear, function () { confirmClear = true; render(); }, "quiet"));
     }
-    footer.appendChild(el("p", "muted", W.keyPage));
   }
   function helpPage(main, footer) {
     main.appendChild(el("h2", null, W.helpTitle));
