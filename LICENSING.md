@@ -66,6 +66,10 @@ See `CONTRIBUTING.md`.
   by TakWolf as 8-dot bitmaps, made by `tools/courier-names.py`, a modified version that stays under the SIL Open Font
   License 1.1, with the licence copied in full in that file. The app's street plans were drawn by hand with
   OpenStreetMap (© OpenStreetMap contributors) as a reference; no map data is in the repository.
+- `experiments/street-game/letters.js` has the characters of GB 2312 from the same font (from its release files), made by
+  `tools/street-letters.py`, under the same licence, copied in full in that file.
+- `runtime/streets/letters8.js` is the same character set copied for the runtime (`LopdaStreetLetters`),
+  under the same SIL Open Font License 1.1, with the licence copied in full in that file.
 - China holiday data: statutory days off and make-up workdays from holiday-cn by
   NateScarlet, MIT License, the year files copied unchanged into
   `runtime/vendor/holiday-cn/` with its license file. The calendar may download a
