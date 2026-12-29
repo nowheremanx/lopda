@@ -35,6 +35,8 @@ export async function costGame(ctx, { seed, seats, level = 0 }) {
       /* two or three seats a day draw most of the talk, as in his games */
       const inn = WW.alive(w).filter((k) => k !== i), t = inn[(w.day * 5 + (i % 4 ? 0 : 1 + i % 3)) % inn.length];
       j.say = `我怀疑${t + 1}号。` + SAY.slice(9); j.against = [t + 1]; j.claim = a.claim ? a.claim.results.map((c) => ({ seat: c.s + 1, wolf: c.wolf })) : null;
+      /* about one speech in three plays a part, with a note on it (0.11.0) */
+      if (WWAI.part) { j.as = (i + w.day) % 3 ? "good" : "villager"; j.story = (i + w.day) % 3 ? "" : "说过自己是平民，被票到再改口报真身份。"; }
     }
     const asked = req.messages[req.messages.length - 1].content, x = (i + 1 + out.calls) % n, y = (x + 1) % n;
     if (/FIRST LOOK SOMETHING UP|You may look up/.test(asked)) {
