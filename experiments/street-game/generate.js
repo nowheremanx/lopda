@@ -570,6 +570,7 @@ var generateMap = (function () {
           /* along its own water from the first letter to the last: where it ends in a bigger one it only comes near */
           var one = near(name, land.back(Math.min(W - 1, x + 4), y + 4)), end = near(name, land.back(Math.min(W - 1, x + w - 4), Math.min(H - 1, y + h - 4)));
           if (Math.max(one.d, end.d) > 11 || rivers[name].length > 1 && dist(one.at, end.at) < 9) continue;
+          var heart = land.back(Math.min(W - 1, Math.round(x + w / 2)), Math.min(H - 1, Math.round(y + h / 2))); if (all.slice(0, all.indexOf(name)).some(function (o) { return away(o, one.at) < 14 || away(o, end.at) < 14 || away(o, heart) < 14; })) continue;
           if (d + dry < top && all.every(function (o) { return o === name || away(o, q) >= d; })) { top = d + dry; best = latin(text) ? [step[0] ? text : lying(text), x + w / 2 + (step[0] ? 1 : -1), y + h / 2 + (step[0] ? -1 : 1), step[0], step[1]] : [text, x + w / 2 - 1, y + h / 2 - 1, step[0], step[1]]; }
         }
       });
