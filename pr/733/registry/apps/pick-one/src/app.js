@@ -7,7 +7,7 @@
   var homeDraft = "", mineDraft = "", refineDraft = "", splitNote = "";
   var session = null, aiState = "", statusMsg = "", confirmClear = false;
   var backFn = null, menuBound = false, offlineSeed = 0, bankNote = "", bankBusy = false;
-  var delSceneId = "", newLabel = "", newAsk = "", newHint = "", newItems = "";
+  var delSceneId = "", newLabel = "", newAsk = "", newItems = "";
   /* Six fixed chips; two more slots on the home screen go to the scenes used most recently. */
   var QUICK = ["breakfast", "lunch", "dinner", "late", "drink", "weekend"], RECENT_CHIPS = 2;
 
@@ -126,7 +126,7 @@
       (page === "home" && !!homeDraft) ||
       (page === "mine" && !!mineDraft) ||
       (page === "proposal" && !!refineDraft) ||
-      (page === "sceneNew" && !!(newLabel || newAsk || newHint || newItems));
+      (page === "sceneNew" && !!(newLabel || newAsk || newItems));
     PAD.guard(busy ? W.guard : null);
   }
   function syncMenu() {
@@ -377,22 +377,24 @@
   }
   function sceneNewPage(main, footer) {
     main.appendChild(heading(W.sceneNew));
-    main.appendChild(el("p", "muted", W.sceneFormHint));
-    function field(tag, value, ph, aria, set) {
+    /* Three fields, each with its own visible caption: the name, the question sent to the AI, the offline picks. */
+    function field(tag, cap, value, ph, set) {
+      var box = el("div", "fld");
+      box.appendChild(el("span", "muted", cap));
       var e = el(tag);
       if (tag === "input") e.type = "text";
       else e.style.minHeight = "76px";
       e.placeholder = ph;
       e.value = value;
-      e.setAttribute("aria-label", aria);
+      e.setAttribute("aria-label", cap);
       e.addEventListener("input", function () { set(e.value); syncGuard(); });
-      main.appendChild(e);
+      box.appendChild(e);
+      main.appendChild(box);
       return e;
     }
-    field("input", newLabel, W.sceneNamePh, W.sceneName, function (v) { newLabel = v; });
-    field("input", newAsk, W.sceneAskPh, W.sceneAsk, function (v) { newAsk = v; });
-    field("input", newHint, W.sceneHintPh, W.sceneHint, function (v) { newHint = v; });
-    field("textarea", newItems, W.sceneItemsPh, W.sceneItems, function (v) { newItems = v; });
+    field("input", W.sceneName, newLabel, W.sceneNamePh, function (v) { newLabel = v; });
+    field("input", W.sceneAsk, newAsk, W.sceneAskPh, function (v) { newAsk = v; });
+    field("textarea", W.sceneItems, newItems, W.sceneItemsPh, function (v) { newItems = v; });
     main.appendChild(btn(W.sceneSave, saveScene, "primary"));
     footer.appendChild(btn(W.back, function () { go("scenes"); }, "quiet"));
   }
@@ -400,12 +402,12 @@
     if (!M.clean(newLabel)) { flash(W.sceneNeedName); return; }
     var id = "c" + Date.now().toString(36);
     while (sceneOf(id)) id += "x";
-    var sc = M.addScene(S.custom, { id: id, label: newLabel, ask: newAsk, hint: newHint }, takenIds(), M.SCENE_MAX);
+    var sc = M.addScene(S.custom, { id: id, label: newLabel, ask: newAsk }, takenIds(), M.SCENE_MAX);
     if (!sc) { flash(S.custom.length >= M.SCENE_MAX ? W.sceneFull : W.sceneNeedName); return; }
     /* Optional offline picks, one per line or comma-separated; only the ones that pass goodExtra are kept. */
     var items = M.parseOptions(newItems);
     for (var i = 0; i < items.length; i++) M.addExtra(S.extra, id, items[i], [], M.EXTRA_MAX);
-    newLabel = newAsk = newHint = newItems = "";
+    newLabel = newAsk = newItems = "";
     save(); sfx("ok");
     go("scenes");
     flash(fill(W.sceneAdded, { name: sc.label }));
