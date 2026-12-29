@@ -61,11 +61,11 @@ var POWords = {
       { id: "drink", label: "喝点什么", ask: "喝点什么？", hint: "热的 / 无糖 / 少冰" },
       { id: "groceries", label: "买菜", ask: "买点什么菜？", hint: "两人份 / 好做 / 当季" },
       { id: "boardgame", label: "桌游", ask: "玩什么桌游？", hint: "两人 / 不费脑 / 半小时" },
-      { id: "watch", label: "看什么", ask: "看什么？", hint: "一部电影 / 一集 / 不用动脑" },
+      { id: "watch", label: "看什么", ask: "看部什么电影或剧？", hint: "一部电影 / 一集 / 不用动脑" },
       { id: "music", label: "听歌", ask: "听点什么歌？", hint: "安静 / 通勤 / 老歌" },
       { id: "relax", label: "放松", ask: "怎么放松一下？", hint: "不出门 / 十分钟 / 不花钱" },
       { id: "sport", label: "运动", ask: "做点什么运动？", hint: "在家 / 不跑 / 二十分钟" },
-      { id: "read", label: "读书", ask: "读点什么？", hint: "短一点 / 轻松 / 电子书" },
+      { id: "read", label: "读书", ask: "读点什么？", hint: "手边已有 / 短一点 / 轻松" },
       { id: "weekend", label: "周末", ask: "周末去哪？", hint: "不赶 / 近一点 / 一个人" },
       { id: "trip", label: "旅行", ask: "去哪旅行？", hint: "两天 / 不折腾 / 预算低" },
       { id: "commute", label: "通勤", ask: "怎么通勤？", hint: "不挤 / 快 / 省钱" },
@@ -89,8 +89,8 @@ var POWords = {
       late: ["一碗热汤面", "两个煎饺", "一杯温牛奶", "小碗馄饨", "烤红薯半个", "一碗白粥配咸菜"],
       drink: ["一杯温热的乌龙", "冰美式加一点奶", "鲜榨橙汁", "无糖的桂花茶", "一杯热可可", "柠檬气泡水"],
       groceries: ["一把青菜和两块豆腐", "番茄、鸡蛋和葱", "一条鱼配姜和青菜", "土豆、胡萝卜和洋葱", "一盒菌菇和一把面", "排骨和一根玉米"],
-      boardgame: ["一局卡坦岛", "两人对弈的棋类", "一盒简单的卡牌游戏", "拼图加一局轻量策略", "狼人杀一局短的", "UNO 连打三局"],
-      watch: ["一部老电影", "一集轻松的剧", "一段纪录片", "一场球赛集锦", "一集动画短片", "翻一部公路片"],
+      boardgame: ["一局两人对弈的棋类", "一副扑克牌的对局", "一盒轻量策略桌游", "一盒抽卡类小游戏", "一局限时拼图", "把家里有的桌游挑一套"],
+      watch: ["一部老电影", "一集轻松的剧", "一段纪录片", "一场球赛集锦", "一集动画短片", "重温一部公路片"],
       music: ["一张整张的专辑", "安静的钢琴曲", "通勤节奏的歌单", "怀旧的老歌", "雨天的爵士", "纯音乐放半小时"],
       relax: ["泡杯茶坐窗边", "洗个热水澡", "拉伸十分钟", "闭眼听一会儿雨声", "去楼下慢走一圈", "把手机放远一会儿"],
       sport: ["跟着做二十分钟拉伸", "快走三十分钟", "在家做一组自重训练", "骑一圈单车", "打一局羽毛球", "爬楼梯十层"],
@@ -109,10 +109,10 @@ var POWords = {
       date: ["找家安静的小馆吃饭", "逛一个不挤的展览", "公园里慢慢走一圈", "看一场早场电影", "去江边坐坐", "一起逛旧书店"],
       gift: ["一本对方想读的书", "一杯好茶或一包咖啡", "一只实用的小杯子", "一束当季的花", "一张手写的卡片", "一件能常用的小物"],
       parents: ["一盒当季水果", "一罐好茶", "两样朴素的点心", "一束不夸张的花", "一份家乡特产", "空手上门，多搭把手"],
-      pet: ["带它下楼慢走一圈", "陪它玩十分钟逗猫棒", "给它梳毛", "换一碗干净的水", "教一个小动作", "给它拍张照片"]
+      pet: ["带它下楼慢走一圈", "陪它玩十分钟玩具", "给它梳毛", "换一碗干净的水", "教一个小动作", "给它拍张照片"]
     },
-    sys: "你是掌机里一个安静的帮人选：只给一个具体、能立刻照做的提议，用来回答「今天吃什么」「玩什么桌游」这类小事。绝不列多个选项，不解释，不反问，不提价格承诺，不写日期和人名。玩家补的每一句都是必须同时满足的硬约束，尤其预算、数量、时间要自己算清楚：如果一样东西已经占满预算，就只给这一样，绝不再添别的；预算不够就少给，不硬凑。只回一个 JSON 对象：{\"pick\":\"一句具体的提议，最多36字\",\"hint\":\"一句和这个问题相关的补充条件例子，最多20字，提示还能怎么细化；问桌游别写口味，问吃饭别写人数\"}。",
-    splitSys: "把玩家写的一句话拆成两到八个具体备选，只回 JSON：{\"items\":[\"备选一\",\"备选二\"]}。保留原意，不追加没写的选项，每条最多40字。",
+    sys: "你是掌机里一个安静的帮人选：只给一个具体、能立刻照做的提议，用来回答「今天吃什么」「玩什么桌游」这类小事。绝不列多个选项，不解释，不反问，不提价格承诺，不写日期和人名。不编造具体的片名、书名、歌名、店名、品牌、地点或价格，只说类别、手边有的东西或马上能做的事。玩家补的每一句都是必须同时满足的硬约束，尤其预算、数量、时间要自己算清楚：如果一样东西已经占满预算，就只给这一样，绝不再添别的；预算不够就少给，不硬凑。只回一个 JSON 对象：{\"pick\":\"一句具体的提议，最多36字\",\"hint\":\"一句和这个问题相关的补充条件例子，最多20字，提示还能怎么细化；问桌游别写口味，问吃饭别写人数\"}。",
+    splitSys: "把玩家写的一句话拆成两到八个具体备选，只回 JSON：{\"items\":[\"备选一\",\"备选二\"]}。保留原意，不追加没写的选项，不编造具体的片名、书名、店名或品牌，每条最多40字。",
     ask: function (question, refine, excluded) {
       var constraints = Array.isArray(refine) ? refine : (refine ? [refine] : []);
       var s = "纠结的是：" + question;
@@ -120,7 +120,7 @@ var POWords = {
       if (excluded && excluded.length) s += "\n这一轮已经给过、这次要避开的：" + excluded.join("；");
       return s;
     },
-    badPick: "上一回答没同时满足所有硬约束，或给了空值、重复提议、无关的补充提示。请认真算过预算和数量，换一个具体、不同的提议并给相关的补充提示，仍只回 JSON。"
+    badPick: "上一回答没同时满足所有硬约束，或给了空值、重复提议、无关的补充提示，或编了具体的片名、书名、店名、品牌、地点、价格。请认真算过预算和数量，换一个具体、不同的提议并给相关的补充提示，不编造，仍只回 JSON。"
   },
   en: {
     title: "Pick One",
@@ -183,11 +183,11 @@ var POWords = {
       { id: "drink", label: "Drink", ask: "What should I drink?", hint: "hot / no sugar / less ice" },
       { id: "groceries", label: "Groceries", ask: "What should I pick up at the market?", hint: "for two / easy / in season" },
       { id: "boardgame", label: "Board games", ask: "Which board game should we play?", hint: "for two / light / 30 min" },
-      { id: "watch", label: "Watch", ask: "What should I watch?", hint: "a film / one episode / easy" },
+      { id: "watch", label: "Watch", ask: "What film or show should I watch?", hint: "a film / one episode / easy" },
       { id: "music", label: "Music", ask: "What should I listen to?", hint: "calm / commute / oldies" },
       { id: "relax", label: "Unwind", ask: "How should I unwind?", hint: "stay in / 10 min / free" },
       { id: "sport", label: "Exercise", ask: "What exercise should I do?", hint: "at home / no running / 20 min" },
-      { id: "read", label: "Read", ask: "What should I read?", hint: "short / light / ebook" },
+      { id: "read", label: "Read", ask: "What should I read?", hint: "on your shelf / short / light" },
       { id: "weekend", label: "Weekend", ask: "Where should I go this weekend?", hint: "unhurried / nearby / solo" },
       { id: "trip", label: "Travel", ask: "Where should I travel?", hint: "two days / easy / budget" },
       { id: "commute", label: "Commute", ask: "How should I get there?", hint: "uncrowded / fast / cheap" },
@@ -211,13 +211,13 @@ var POWords = {
       late: ["a small bowl of noodle soup", "two pan-fried dumplings", "a cup of warm milk", "small wonton soup", "half a roasted sweet potato", "congee with pickles"],
       drink: ["warm oolong tea", "iced coffee with a splash of milk", "fresh orange juice", "unsweetened osmanthus tea", "hot chocolate", "lemon sparkling water"],
       groceries: ["greens and two blocks of tofu", "tomatoes, eggs and scallions", "a fish with ginger and greens", "potatoes, carrots and onion", "mushrooms and a bundle of noodles", "ribs and a corn cob"],
-      boardgame: ["a short game of Catan", "a two-player chess variant", "a light card game", "a puzzle plus a quick strategy game", "one short round of werewolf", "three hands of UNO"],
+      boardgame: ["a two-player game from your shelf", "a hand of cards with a deck", "a light strategy board game", "a quick party card game", "a timed puzzle", "pick one from the games you own"],
       watch: ["an old film", "one light episode", "a short documentary", "a sports highlight reel", "a short animation", "a quiet road movie"],
       music: ["one album straight through", "quiet piano pieces", "an upbeat commute playlist", "familiar old songs", "rainy-day jazz", "half an hour of instrumentals"],
       relax: ["brew tea and sit by the window", "take a warm shower", "stretch for ten minutes", "listen to the rain with eyes shut", "take a slow walk downstairs", "put the phone away for a while"],
       sport: ["twenty minutes of stretching", "a brisk thirty-minute walk", "a short bodyweight session", "a bike ride around the block", "a game of badminton", "ten flights of stairs"],
       read: ["a short story", "a few pages of a book on the shelf", "a collection of essays", "one long magazine piece", "a page of old notes", "a light comic"],
-      weekend: ["the secondhand bookshop out of town", "a gentle hill walk", "brunch at a small cafe", "sit by the sea for an afternoon", "wander the wet market", "rent a bike in the park"],
+      weekend: ["a secondhand bookshop out of town", "a gentle hill walk", "brunch at a small cafe", "sit by the sea for an afternoon", "wander the wet market", "rent a bike in the park"],
       trip: ["a train ride to the next town", "a small hot-spring village", "two days in a seaside town", "a guesthouse in the hills", "a slow walk along a river city", "a few days back home"],
       commute: ["bike a quieter street", "get off one stop early and walk", "take the metro off-peak", "share a ride part of the way", "a less crowded bus route", "walk plus a short transit hop"],
       rain: ["make a pot of hot tea", "read a few pages by the rain", "write something by the window", "cook a warm soup", "clear one drawer", "go to bed a little early"],
@@ -231,10 +231,10 @@ var POWords = {
       date: ["a quiet little restaurant", "a small exhibition", "a slow walk in the park", "an early film screening", "sit by the river", "browse a secondhand bookshop"],
       gift: ["a book they have wanted", "good tea or a bag of coffee", "a sturdy little mug", "a small bunch of seasonal flowers", "a handwritten note", "something they will use often"],
       parents: ["a box of fruit in season", "a tin of good tea", "two simple pastries", "an understated bouquet", "a local specialty", "bring nothing and lend a hand"],
-      pet: ["take it for a slow walk", "play ten minutes with a wand toy", "brush its fur", "refresh its water bowl", "practise one small trick", "take its photo"]
+      pet: ["take it for a slow walk", "play ten minutes with a toy", "brush its fur", "refresh its water bowl", "practise one small trick", "take its photo"]
     },
-    sys: "You are a quiet one-suggestion helper on a small handheld. Give exactly one concrete thing the user can do right now for an everyday choice (food, games, plans, chores). Never list options, explain, ask questions, promise prices, or mention dates or names. Every note the user added is a hard constraint that must all hold at once: do the arithmetic for budgets, quantities and time; if one item already uses the whole budget, suggest only that item and add nothing else; when the budget is short, suggest less rather than stretching it. Reply with one JSON object only: {\"pick\":\"one concrete suggestion, at most 36 characters\",\"hint\":\"one short example of a follow-up condition relevant to this question, at most 32 characters; for board games never write food tastes, for food never write headcount\"}.",
-    splitSys: "Split the player's sentence into two to eight concrete options; reply with JSON only: {\"items\":[\"option one\",\"option two\"]}. Keep their meaning, add nothing they did not write, each at most 40 characters.",
+    sys: "You are a quiet one-suggestion helper on a small handheld. Give exactly one concrete thing the user can do right now for an everyday choice (food, games, plans, chores). Never list options, explain, ask questions, promise prices, or mention dates or names. Never invent specific film, book or song titles, shop names, brands, places or prices; name only a category or something already at hand. Every note the user added is a hard constraint that must all hold at once: do the arithmetic for budgets, quantities and time; if one item already uses the whole budget, suggest only that item and add nothing else; when the budget is short, suggest less rather than stretching it. Reply with one JSON object only: {\"pick\":\"one concrete suggestion, at most 36 characters\",\"hint\":\"one short example of a follow-up condition relevant to this question, at most 32 characters; for board games never write food tastes, for food never write headcount\"}.",
+    splitSys: "Split the player's sentence into two to eight concrete options; reply with JSON only: {\"items\":[\"option one\",\"option two\"]}. Keep their meaning, add nothing they did not write, never invent titles, shops or brands, each at most 40 characters.",
     ask: function (question, refine, excluded) {
       var constraints = Array.isArray(refine) ? refine : (refine ? [refine] : []);
       var s = "Deciding: " + question;
@@ -242,6 +242,6 @@ var POWords = {
       if (excluded && excluded.length) s += "\nAlready suggested this round, avoid these: " + excluded.join("; ");
       return s;
     },
-    badPick: "The last reply broke one of the hard constraints (check the budget arithmetic), or was empty, repeated an earlier suggestion, or gave an irrelevant hint. Give one different concrete suggestion and a relevant hint, JSON only."
+    badPick: "The last reply broke one of the hard constraints (check the budget arithmetic), or was empty, repeated an earlier suggestion, gave an irrelevant hint, or invented a specific title, shop, brand, place or price. Give one different concrete suggestion and a relevant hint, nothing invented, JSON only."
   }
 };
