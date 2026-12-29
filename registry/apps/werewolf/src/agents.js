@@ -143,6 +143,10 @@ var WWAI = (function () {
       "contradicts leads every vote. But where you sit decides how: before the real seer has spoken, your claim leads, and they can still answer it; after them, you know their check and can contradict it; near the end, " +
       "nobody is left to answer you. Claim with a story that holds, not because it is your turn. Keep a fake seer's checks consistent: the same " +
       "checks every day plus one new one; call good players good (never call a werewolf a player who is proven good), and call the real seer or a strong good player a werewolf. List your made-up checks in \"claim\". " +
+      /* a fake seer whose claim had just won the vote said "昨晚没查，因为想再听一轮发言" on day 2 (issue 734) */
+      "ONCE YOU HAVE CLAIMED, you are the seer to the table in every speech and in your last words. A real seer checks somebody EVERY night, and it takes nothing from listening by day: never say or hint " +
+      "that you did not check, forgot, had no time or waited. With no new check you care to make up, say that you keep last night's result to yourself for now and why a seer would (it tells the werewolves whom to kill), and lean on " +
+      "the checks you have given and on today's talk. Asked where a check is, answer as the seer would, never that it is your own business. " +
       "THE KILLS: you win when " + gods + " or " + vil + " are out, so count both sides and finish the one that is nearer. First the real seer, once they have claimed: that is one god down. Then the witch, before she poisons one of you: look for whoever vouches for a player " +
       "without saying how they know, or is sure about a night. Your kills are listed to you when you choose the next one, not by day: by day you have what the whole table has, and who your teammates are, so read the dawn " +
       "as any player would and never say whom the night attacked. The player the witch saved may be vouched for by her. " +
@@ -458,6 +462,10 @@ var WWAI = (function () {
           (v.hushed ? " NOBODY HAS CLAIMED YET: a claim today stands alone and leads the votes, and if the real seer comes out against you, you know whom to kill tonight." : ""));
         else out.push("YOUR TEAM'S PLAN, agreed on night 1: " + name(c.s) + (c.done ? " has claimed the seer for you." : " is the one to claim the seer, if and when they judge it right.") + " Do not claim it yourself, and do not show that you knew.");
       }
+      /* what the table has of this seat's own seer claim, and how many nights that leaves unsaid */
+      var own = v.over ? null : v.claims.filter(function (c1) { return c1.s === v.me; })[0];
+      if (own && (v.turn === "speech" || v.turn === "last words")) out.push("YOUR SEER STORY as the table has it: " + (own.checks.map(function (r) { return "seat " + (r.s + 1) + (r.wolf ? " werewolf" : " good"); }).join(", ") || "no check named yet") + ", first told on day " + own.d + ". " +
+        (own.checks.length < v.day ? "It is day " + v.day + " and a seer has a check for every night: give these again with one more in \"claim\", or say that you keep the newest result back for now. Never that you did not check." : "Give the same checks again; none may change."));
       if (f.ruse) out.push("A COIN TOSSED FOR YOUR TEAM says: tonight attack one of your own to win the witch's save. Follow it unless you have a better reason not to.");
       if (f.vouched) out.push("FOR YOUR SEER CLAIM: the witch saved " + f.vouched.map(name).join(", ") + " and may speak for them, so a check that calls them a werewolf sets her against you.");
     }
@@ -622,6 +630,31 @@ var WWAI = (function () {
     });
     return bad;
   }
+  /* a seat that calls itself the seer saying that it did not check: "昨晚没查，因为想再听一轮发言" (issue 734). A seer checks every night, so it is a
+     werewolf's slip, or a real seer's mistake. Only about itself and about the night: "7号我还没验过", "没查到狼", "他不是没查，是不敢报" and
+     "预言家不可能没查" are fine. The subject of a clause without one is that of the clause before it, as Chinese drops it */
+  var NOCHECK = /(没有?|未|忘了|忘记|来不及|没来得及|没顾上|没空|没时间|懒得|放弃|跳过|(?:选择|决定|故意|特意|先|想)不)(?:了|去|再|急着|用|动|做|进行)*(查验|验人|查人|查|验)/;
+  var NOCHECK_EN = /\bi\b[^.,;!?]{0,20}?(?:(?:did not|didn['’]t|chose not to|decided not to|forgot to|had no time to|haven['’]t|never)(?: actually| really)? (?:check(?:ed)?|inspect(?:ed)?|use my check)|(?:skipped|wasted|passed on|held off on|saved|did not use|didn['’]t use|made no|did no|had no)(?: (?:my|the|a))? check(?:ing)?)\b(?! (?:seat|player|number|no\b|#|\d|him|her|them|that|this|you))/i;
+  function skipsCheck(G, text) {
+    if (NOCHECK_EN.test(text) && !/\b(if|you say|they say|says?|ask(ed|s)?|accus\w+|would|never said)\b/i.test(text.slice(0, text.search(NOCHECK_EN) + 1).split(/[.;!?]/).pop())) return true;
+    return String(text || "").split(/[。！？!?；;\n]/).some(function (s) {
+      var me = true, hyp = /如果|要是|假如|假设|若|难道|怎么(会|可能|能)|哪(会|能)|不可能|不(会|该|应该|是)(没|不)|说我|问我|以为|质疑|怀疑我|凭什么/;
+      return s.split(/[，,、：:]/).some(function (c) {
+        var m = NOCHECK.exec(c), before = m ? c.slice(0, m.index) : c, own = Math.max(before.lastIndexOf("我"), before.lastIndexOf("本人")), other = -1, seat = /\d\s*号|[一二三四五六七八九十]\s*号/.test(before);
+        before.replace(/你|他|她|谁|别人|有人|预言家|女巫|\d\s*号|[一二三四五六七八九十]\s*号/g, function (x, k) { other = Math.max(other, k); return x; });
+        G.names.forEach(function (n) { if (n && before.indexOf(n) >= 0) { other = Math.max(other, before.lastIndexOf(n)); seat = true; } });
+        if (/(查验|验人|验谁|查谁)的?(时机|时间|节奏|安排)[^，]{0,6}(我|自己)(来|说了)?(定|算|决定|掌握|安排)/.test(c) && !hyp.test(c)) return true;
+        /* a clause that says who: the first one named is what the next clause is about ("我建议投8号，昨晚没查") */
+        var first = /我|本人|你|他|她|谁|预言家|\d\s*号|[一二三四五六七八九十]\s*号/.exec(c), mine = own > other || (own < 0 && other < 0 && me);
+        /* "我是预言家" is about oneself, though it names the seer */
+        if (/我[^，]{0,8}预言家/.test(before)) mine = true;
+        if (first) me = /我|本人/.test(first[0]);
+        /* what follows must leave the night empty: not "没查到狼", "没查杀", "没验过7号", "没查清" */
+        return !!m && mine && !seat && !hyp.test(c) && /^(任何人|人|别人|谁)?(了|啊|呀|呢|的|过)?\s*(是?因为|是?为了|是?想|只|就|而|但|所以|$)/.test(c.slice(m.index + m[0].length));
+      });
+    });
+  }
+
   /* an answer sent back once and wrong again: the sentences that hold are said, and only when none does does the seat stay silent, which
      the table is told is a fault. Until 0.10.5 a canned "我先听听大家的" was said in its place, and a witch was voted out for it */
   function mend(say, max, fault) {
@@ -898,9 +931,14 @@ var WWAI = (function () {
             "If you are not going to claim the seer, put a question to one player by name, or say who has sounded least like a good player so far and why.")) +
         /* the real seer, a good check in hand, asked the table to "listen carefully" and named nobody; it then abstained */
         (w.roles[i] === "seer" && !found.length ? " Claiming or hidden, name the one player you want voted out today, on a guess if you have no werewolf: with nobody leading, the good side scatters and the werewolves choose." : "");
-      var sent = 0, cut = 0, fault = function (say) {
+      var sent = 0, cut = 0, listed = null, fault = function (say) {
         var ask = last ? null : WWRef.pledge(w, say, G.names);
-        return ask !== null && !w.alive[ask] ? "that speech asks for a vote on seat " + (ask + 1) + ", who is out of the game. Still in: seats " + seats(WW.alive(w)) + "." : tells(G, i, say, last);
+        if (ask !== null && !w.alive[ask]) return "that speech asks for a vote on seat " + (ask + 1) + ", who is out of the game. Still in: seats " + seats(WW.alive(w)) + ".";
+        /* whoever is the seer to the table: a werewolf, or the real one when there was a check to tell */
+        var seer = w.roles[i] === "wolf" || mine && mine.checks.some(function (c) { return c.d === w.day; });
+        if (seer && (WWRef.claimed(w, i) || WWRef.heard(w, i, say, G.names)) && skipsCheck(G, String(say || ""))) return "a seer checks somebody every night, and it takes nothing from listening: saying that you did not check gives your seer claim away. " +
+          "Stay the seer: add last night's check to those you gave, or say only that you keep that result to yourself for now. Leave your checks in \"claim\". Answer in the full format: " + form + ".";
+        return tells(G, i, say, last);
       };
       /* one text for the question and for the word on a missing "say": shown a shorter one, a seer who answers again leaves its claim out */
       var form = '{"think": "...", "say": "...", "against": [seat numbers], "claim": null or [{"seat": number, "wolf": true or false}]}';
@@ -910,11 +948,14 @@ var WWAI = (function () {
           if (typeof j.say !== "string") return { error: 'missing "say": put your spoken words in a string "say". Answer in the full format: ' + form + "." };
           var bad = LoAgents.checkLine(j.say, { max: max }) || fault(j.say);
           if (bad) {
+            /* the checks of the answer sent back: a model that says its speech again often leaves the list out */
+            if (Array.isArray(j.claim) && j.claim.length) listed = j.claim;
             if (!sent++) return { error: bad.replace(/\.?$/, ".") };
             if (!(bad = mend(j.say, max, fault))) return { error: "nothing in that speech could be said." };
             j.say = bad; cut = 1;
           }
           var claim = null;
+          if (listed && (j.claim == null || Array.isArray(j.claim) && !j.claim.length) && /预言家|查验|验了|\bseer\b|\bcheck/i.test(j.say)) j.claim = listed;
           /* an empty list beside a speech that never says seer is no claim; and a claim still malformed after one word of warning is left out */
           if (Array.isArray(j.claim) && !j.claim.length && !/预言家|查验|验了|\bseer\b/i.test(j.say)) j.claim = null;
           if (j.claim != null) {
@@ -1041,5 +1082,5 @@ var WWAI = (function () {
     });
   }
   return { system: system, afterSeats: afterSeats, eventLine: eventLine, decide: decide, after: after, readRate: readRate, LIM: LIM, BOT: BOT, nobody: nobody, noZero: noZero,
-    mentions: mentions, tied: tied, LOOKS: LOOKS, lookText: lookText };
+    mentions: mentions, tied: tied, skipsCheck: skipsCheck, LOOKS: LOOKS, lookText: lookText };
 })();

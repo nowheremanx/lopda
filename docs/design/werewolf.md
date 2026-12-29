@@ -837,3 +837,16 @@ at a table of several lines where one of them is broken for good, the seats on i
 
 `runon` found one more: `mend()` keeps whole sentences, so a speech of one sentence over 100 letters, twice, was lost. It is now cut at a comma. The prompts did not change, so a game costs what it did (tools/werewolf-cost.mjs, 20 games).
 **Not tried with a real model.**
+
+## A fake seer stays the seer (0.10.15, issue 734)
+
+In a twelve-seat game a werewolf claimed the seer on day 1 and won the vote; on day 2 it said 「我是预言家，昨晚没查，因为想再听一轮发言」, and when asked, 「查验时机由我定」. Nothing in its prompt forbade it: "the same checks every
+day plus one new one" says what to give, not what never to say when it has nothing to give. Three things now:
+
+- **The playbook** says that a seer checks every night and that it costs no listening, so a claimed seer never says that it did not check; with nothing to make up it says that it keeps last night's result back, and why a seer would.
+- **YOUR SEER STORY**, every speech and in last words: the checks it gave, from the public record, and whether the nights have outrun them. Its own old answers fold into a recap, and the story went with them.
+- **`skipsCheck()`** reads the speech. Said of oneself and of the night (「昨晚没查」, 「忘了验」, 「查验时机由我定」, "I skipped my check") by a seat that is the seer to the table, it goes back once with the reason. Of others, of a named seat, of a supposed
+  case it passes: none of 232 speeches of seven real games trips it. The checks listed in the answer sent back are kept if the second one leaves them out; wrong twice, that sentence is dropped and the rest is said with its checks.
+  A real seer that says so by mistake is held to it too, unless its line really sat the night out.
+
+2 to 3% more tokens (6 / 9 / 12 seats: 106k / 209k / 398k to 109k / 213k / 404k at 初级). **Not tried with a real model**: `node tools/werewolf-ai.mjs --compare 3041336 --games 0 --story 10` with one's own key plays that second day, one call a trial.
