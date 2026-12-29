@@ -131,7 +131,11 @@ gallery/        the app gallery (index.html, ?app=<id> for one app): the best st
                 Playwright and ffmpeg; writes media.js); after them a 掌机自带 / Built in section (LOPDA_GALLERY_BUILTINS in
                 gallery.js), media in media/builtin/<id>/ and builtin-icons.js from tools/gallery-builtins.mjs, cut from
                 tools/launch-video.mjs's clips
-site/           the top bar every page of the website shares (site.js writes it and keeps the page language, site.css)
+site/           the top bar every page of the website shares (site.js writes it and keeps the page language, site.css), and count.js: how often a page of the
+                website is opened, the line that says so at its foot, and the one address (`TO`, empty = nothing is sent anywhere); never loaded by runtime/
+server/         runs outside GitHub Pages (left out of the published site, kept in PR previews): stats/ is the website's page counts on Cloudflare Pages
+                Functions + D1, day / name / number and nothing else; src/rules.js says what is accepted and README.md says it in words, change both
+                together (tests/stats.test.mjs); public/?demo is the owner's board with made-up numbers; decisions.md section 164
 special/        special projects (index.html lists them, the newest leads): courier/ is ten years of food delivery as reportage, a sourced fact for every
                 line, with the film of 单王 (720p copies of courier-film.mjs --trailer in both languages, with posters) and its doors as pictures (art/, and
                 floor-market/night-<lang>.png, from tools/special-stills.mjs); decisions.md section 161; floor-market/ is the character page for 地板夜市, drawing with
