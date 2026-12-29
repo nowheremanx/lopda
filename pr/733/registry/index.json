@@ -2340,8 +2340,8 @@
         }
       },
       "path": "apps/pick-one/index.html",
-      "sha256": "bf450c9c06b33ce1fd924daf272777f9dcca53c61958ba62bbd402930a1e0060",
-      "bytes": 45683
+      "sha256": "6642a65486ad210c7cb765eba97e18d79e8606448577442bc493f02f27cf40f5",
+      "bytes": 49553
     },
     {
       "spec": "lopda/1",
