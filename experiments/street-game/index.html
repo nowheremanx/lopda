@@ -46,6 +46,7 @@ a{color:inherit}
 <script src="../../registry/apps/courier-king/src/00-map.js"></script>
 <script src="../../registry/apps/courier-king/src/10-rules.js"></script>
 <!-- v: raise it with every change, or a phone may pair a new page with old scripts for ten minutes -->
+<script src="../../runtime/streets.js"></script>
 <script src="tiles.js?v=21"></script>
 <script src="land.js?v=21"></script>
 <script src="letters.js?v=21"></script>
@@ -212,8 +213,27 @@ function facts(m, ms, p) {
   var names = m.map.marks.filter(function (k) { return k.name; }).map(function (k) { return k.name; });
   if (names.length) line("画上去的地标：" + names.join("、") + "。");
   if (m.lost.length) line("街区太小，没放下：" + m.lost.join("、") + "。");
+  if (/[?&]check/.test(location.search) && !p.fake) against(p, line);
   if (/[?&]all/.test(location.search)) m.tried.forEach(function (k) { line([k.half, k.apart, k.reach, k.off.join("/"), "分 " + k.score.toFixed(1), k.map.nodes.length + "/" + k.map.roads.length, "桥 " + k.bridges, "空 " + k.bare, "挤 " + k.small.toFixed(1), "歪 " + k.skew.toFixed(2), "缺 " + k.lost.join("、")].join(" | ")); });
   if (m.dropped.length) line("为了好骑又去掉了 " + m.dropped.length + " 条路。");
+}
+/* ?check: the same place through runtime/streets.js, the copy the handheld will use, held against this page's own reading */
+function against(p, line) {
+  var tag = document.createElement("script"); tag.src = "../../runtime/streets/letters8.js"; document.head.appendChild(tag);
+  var font = new Promise(function (ok, no) { tag.onload = function () { ok(LopdaStreetLetters); }; tag.onerror = no; }), t0 = performance.now();
+  var env = { fetch: function (u, o) { return fetch(u, o); }, url: "https://vector.openstreetmap.org/shortbread_v1/14/{x}/{y}.mvt", letters: function () { return font; },
+    setTimeout: function (f, ms) { return setTimeout(f, ms); }, clearTimeout: function (t) { clearTimeout(t); }, AbortController: window.AbortController };
+  Promise.all([worldAt(p, 1600), LopdaStreets.load({ lat: p.lat, lon: p.lon, name: p.name, reach: 1600 }, env)]).then(function (two) {
+    var was = two[0], now = two[1], wrong = 0, far = 0, n = 0;
+    function same(a, b) {
+      if (typeof a === "number") { n++; far = Math.max(far, Math.abs(a - b)); if (!(Math.abs(a - b) <= 0.051)) wrong++; }
+      else if (a && typeof a === "object") { var k = Object.keys(a); if (!b || Object.keys(b).length !== k.length) wrong++; else k.forEach(function (i) { same(a[i], b[i]); }); }
+      else if (a !== b) wrong++;
+    }
+    Object.keys(was).forEach(function (k) { same(was[k], now[k]); });
+    line("掌机的取图模块：" + (wrong ? "有 " + wrong + " 处不一样" : "和这一页读出来的一样") + "，比了 " + n + " 个数，" + now.streets.length + " 段路，最多差 " + far.toFixed(2) + " 米，" +
+      Object.keys(now.letters).length + " 个字，" + Math.round(JSON.stringify(now).length / 1024) + " KB，" + Math.round(performance.now() - t0) + " ms。");
+  }).catch(function (e) { line("掌机的取图模块没读成：" + (e.code || "") + " " + e.message); });
 }
 PLACES.forEach(function (p) { var o = document.createElement("option"); o.value = p.id; o.textContent = p.name; $("place").appendChild(o); });
 function chosen() { return PLACES.filter(function (p) { return p.id === $("place").value; })[0]; }

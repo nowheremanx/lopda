@@ -6,7 +6,7 @@
  *   LopdaStreets.readTile(bytes) -> { streets, lines, water, green, marks, lakes }  (tile units 0-1)
  *   LopdaStreets.tilesFor(lat, lon, reach) -> [{x, y}]                              (z14, wrapped x)
  *   LopdaStreets.join(tiles, lat, lon, reach) -> plan without name and letters      (metres, 0.1 m)
- *   LopdaStreets.load(place, env) -> Promise<plan>                                  (fetch, url, letters, timers)
+ *   LopdaStreets.load(place, env) -> Promise<plan>                                  (fetch, url, letters, timers; AbortController if there is one)
  *
  * Plan: {v:1, name, reach, credit, streets, lines, water, green, lakes, marks, letters}.
  * No latitude, longitude, tile number or address is ever put into a plan. Bad tiles throw on bounds
@@ -259,6 +259,19 @@
     return out;
   }
 
+  /* tile units of the tile at (x, y) -> metres from the centre c */
+  function metres(x, y, c, metre) {
+    return function (q) { return [r1(((x + q[0]) / N - c[0]) / metre), r1(((y + q[1]) / N - c[1]) / metre)]; };
+  }
+  function area(l, to) {
+    return l.map(function (a) { return { rings: a.rings.map(function (r) { return r.map(to); }) }; });
+  }
+  function streetsInto(out, l, to) {
+    l.forEach(function (s) {
+      inside(s.points).forEach(function (part) { out.push({ kind: s.kind, name: s.name, points: part.map(to) }); });
+    });
+  }
+
   function join(tiles, lat, lon, reach) {
     if (!validPos(lat, lon) || !validReach(reach)) throw fail("empty", "invalid position");
     var c = mercator(lat, lon), metre = 1 / (EARTH * Math.cos(lat * Math.PI / 180)), cx = c[0] * N;
@@ -270,21 +283,13 @@
       var t = j.tile, dx = j.x - cx;
       /* place a wrapped tile next to the centre, so longitude 179.999 joins -179.999 smoothly */
       if (dx > N / 2) dx -= N; else if (dx < -N / 2) dx += N;
-      var x = cx + dx, y = j.y;
-      function to(q) {
-        return [r1(((x + q[0]) / N - c[0]) / metre), r1(((y + q[1]) / N - c[1]) / metre)];
-      }
-      function area(l) {
-        return l.map(function (a) { return { rings: a.rings.map(function (r) { return r.map(to); }) }; });
-      }
+      var to = metres(cx + dx, j.y, c, metre);
       world.lines = world.lines.concat(t.lines.map(function (l) { return { name: l.name, points: l.points.map(to) }; }));
-      world.water = world.water.concat(area(t.water));
-      world.green = world.green.concat(area(t.green));
+      world.water = world.water.concat(area(t.water, to));
+      world.green = world.green.concat(area(t.green, to));
       world.lakes = world.lakes.concat(t.lakes.map(function (l) { return { name: l.name, at: to(l.at) }; }));
       world.marks = world.marks.concat(t.marks.map(function (m) { return { what: m.what, name: m.name, at: to(m.at) }; }));
-      t.streets.forEach(function (l) {
-        inside(l.points).forEach(function (part) { world.streets.push({ kind: l.kind, name: l.name, points: part.map(to) }); });
-      });
+      streetsInto(world.streets, t.streets, to);
     }
     /* the buildings everybody knows, and nothing small in their place */
     var known = [];
@@ -338,25 +343,35 @@
     return out;
   }
 
-  function attempt(url, env) {
+  /* job: {over, ends}: a load that has failed stops here, so that nothing more is asked of the map's host */
+  function attempt(url, env, job) {
     return new Promise(function (resolve, reject) {
-      var done = false, timer = null, p;
+      var done = false, timer = null, p, ctl = typeof env.AbortController === "function" ? new env.AbortController() : null;
+      if (job.over) { reject(fail("offline", "stopped")); return; }
+      function end() { settle(true, fail("offline", "stopped")); }
+      job.ends.push(end);
       function settle(rejectIt, val) {
         if (done) return;
         done = true;
         if (timer !== null && env.clearTimeout) env.clearTimeout(timer);
+        job.ends.splice(job.ends.indexOf(end), 1);
+        if (rejectIt && ctl) ctl.abort();
         if (rejectIt) reject(val); else resolve(val);
       }
       try {
         if (env.setTimeout) timer = env.setTimeout(function () { settle(true, fail("offline", "tile timeout")); }, TIMEOUT);
       } catch (e) { settle(true, fail("offline", "no timer")); return; }
-      try { p = env.fetch(url); } catch (e) { settle(true, fail("offline", "fetch failed")); return; }
+      try { p = ctl ? env.fetch(url, { signal: ctl.signal }) : env.fetch(url); } catch (e) { settle(true, fail("offline", "fetch failed")); return; }
       if (!p || typeof p.then !== "function") { settle(true, fail("offline", "bad fetch")); return; }
       p.then(function (r) {
         if (done) return;
         try {
           if (r && (r.status === 404 || r.status === 204)) { settle(false, EMPTY_TILE); return; }
-          if (!r || !r.ok || typeof r.arrayBuffer !== "function") { settle(true, fail("offline", "HTTP " + (r && r.status))); return; }
+          if (!r || !r.ok || typeof r.arrayBuffer !== "function") {
+            var no = fail("offline", "HTTP " + (r && r.status));
+            no.final = !!r && r.status >= 400 && r.status < 500;      // refused or asked to slow down: do not knock again
+            settle(true, no); return;
+          }
           return r.arrayBuffer();
         } catch (e) { settle(true, fail("offline", "read failed")); }
       }).then(function (buf) {
@@ -369,24 +384,28 @@
     });
   }
 
-  function fetchOne(job, env) {
-    var url = env.url.replace(/\{x\}/g, String(job.x)).replace(/\{y\}/g, String(job.y));
-    return attempt(url, env).catch(function () { return attempt(url, env); });
+  function fetchOne(at, env, job) {
+    var url = env.url.replace(/\{x\}/g, String(at.x)).replace(/\{y\}/g, String(at.y));
+    return attempt(url, env, job).then(null, function (e) { if (e.final) throw e; return attempt(url, env, job); });
   }
 
   function fetchAll(jobs, env) {
-    var results = new Array(jobs.length), next = 0;
+    var results = new Array(jobs.length), next = 0, job = { over: false, ends: [] };
     function worker() {
       if (next >= jobs.length) return Promise.resolve();
       var i = next++;
-      return fetchOne(jobs[i], env).then(function (tile) {
+      return fetchOne(jobs[i], env, job).then(function (tile) {
         results[i] = { x: jobs[i].x, y: jobs[i].y, tile: tile };
         return worker();
       });
     }
     var count = Math.min(MAX_JOBS, jobs.length), pool = [], k;
     for (k = 0; k < count; k++) pool.push(worker());
-    return Promise.all(pool).then(function () { return results; });
+    return Promise.all(pool).then(function () { return results; }, function (e) {
+      job.over = true;
+      job.ends.slice().forEach(function (end) { end(); });
+      throw e;
+    });
   }
 
   function load(place, env) {

@@ -151,7 +151,7 @@ function makeEnv(opts) {
         await Promise.resolve();
       }
     },
-    calls, maxInflight
+    calls, get maxInflight() { return maxInflight; }
   };
   return env;
 }
@@ -310,6 +310,30 @@ test("load: persistent failure rejects with offline after one retry per tile", a
   assert.equal(env.calls.length, new Set(env.calls).size * 2, "each tile tried twice");
 });
 
+test("load: once it has failed nothing more is asked for, and what is on its way is let go", async () => {
+  let aborted = 0;
+  const env = makeEnv({ fetch: (url) => url === env.calls[0] ? Promise.resolve(response(new Uint8Array(0), 429)) : new Promise(() => {}) });
+  env.AbortController = function () { this.signal = {}; this.abort = () => { aborted++; }; };
+  assert.ok(S.tilesFor(39.9087, 116.4610, 3200).length > 4);
+  await assert.rejects(S.load({ lat: 39.9087, lon: 116.4610, name: "忙", reach: 3200 }, env), (e) => e.code === "offline");
+  for (let k = 0; k < 50; k++) await Promise.resolve();
+  assert.equal(env.calls.length, 4, "a refusal is not asked again, and the tiles still waiting are never asked for");
+  assert.equal(aborted, 4);
+});
+
+test("the file parses where strict mode allows no function inside a block (ES5 engines)", () => {
+  let depth = 0;                                    // two spaces a level: a declaration may only open a function's own body
+  const lines = read("runtime/streets.js").split("\n"), open = [];
+  for (const l of lines) {
+    const at = l.search(/\S/); if (at < 0) continue;
+    while (open.length && open[open.length - 1].at >= at && /^\s*\}/.test(l)) open.pop();
+    if (/^\s*function \w+\(/.test(l) && open.length) assert.ok(open[open.length - 1].fn, "function in a block: " + l.trim());
+    if (/\{\s*(\/\/.*|\/\*.*\*\/)?$/.test(l)) open.push({ at, fn: /function\b[^{]*\{\s*(\/\/.*)?$/.test(l) });
+    depth = Math.max(depth, open.length);
+  }
+  assert.ok(depth > 3);
+});
+
 test("load: invalid place or reach fails with empty, and load stays usable after failure", async () => {
   await assert.rejects(S.load({ lat: 999, lon: 0, name: "坏", reach: 1600 }, makeEnv()), (e) => e.code === "empty");
   await assert.rejects(S.load({ lat: 39.9, lon: 116.4, name: "坏", reach: 800 }, makeEnv()), (e) => e.code === "empty");
@@ -351,7 +375,7 @@ test("load: never more than four requests in flight at once", async () => {
     assert.ok(env.maxInflight <= 4, "at most 4 in flight, got " + env.maxInflight);
   }
   const plan = await p;
-  assert.ok(env.maxInflight <= 4);
+  assert.equal(env.maxInflight, 4, "four at once, and no more");
   assert.ok(env.calls.length >= 9);
   assert.ok(plan.streets.length >= 1);
 });
