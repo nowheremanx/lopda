@@ -393,7 +393,7 @@ var generateMap = (function () {
   /* a name in letters the game can write, eight dots each: Chinese (Simplified and Traditional) and Japanese as they stand, Latin in a small hand, two letters to a square */
   var TINY = { A: "25755", B: "65656", C: "34443", D: "65556", E: "74647", F: "74644", G: "34553", H: "55755", I: "72227", J: "11152", K: "55655", L: "44447", M: "57755", N: "65555", O: "25552", P: "65644", Q: "25563", R: "65655", S: "34216", T: "72222", U: "55557", V: "55552", W: "55775", X: "55255", Y: "55222", Z: "71247",
     0: "75557", 1: "26227", 2: "61247", 3: "61216", 4: "55711", 5: "74616", 6: "34757", 7: "71222", 8: "75757", 9: "75716", "-": "00700", ".": "00002", " ": "00000" };
-  var dots = null;
+  var dots = null, keepForeign = false;
   function letter(c) {
     if (!dots) { dots = { at: {}, raw: typeof atob === "function" ? atob(LETTERS.dots) : "" }; Array.from(LETTERS.chars).forEach(function (k, i) { dots.at[k] = i; }); }
     var i = dots.at[c], h = ""; if (i == null) return "";
@@ -424,8 +424,24 @@ var generateMap = (function () {
     "RUE R,QUAI Q,PONT PT,ALLEE AL,PASSAGE PAS,COURS CRS,VOIE V,CHEMIN CH,VIA V,VIALE V,CORSO C,PIAZZA P,PIAZZALE P,LUNGOTEVERE L,CALLE C,AVENIDA AV,PASEO P,PLAZA P,CARRER C,CAMINO C,RUA R,PRACA P,STRASSE STR,PLATZ PL,ALLE AL,STRAAT STR,LAAN LN,GRACHT GR,PLEIN PL")
     .split(",").forEach(function (p) { p = p.split(" "); KIND[p[0]] = p[1]; });
   function native(name) { return /[\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef]/.test(name); }      /* Chinese, Japanese kana and kanji */
+  /* scripts the 8-dot letters have no glyphs for: Greek, Cyrillic, Hebrew, Arabic, Indic, Thai, Hangul. Only kept (as they stand,
+     for the browser's own font to draw) when the page asks for them with o.foreign, which is the system-font experiment */
+  function foreign(name) { return /[\u0370-\u03ff\u0400-\u052f\u0590-\u06ff\u0900-\u0dff\u0e00-\u0e7f\uac00-\ud7af]/.test(name); }
+  /* the word for "street" and its kin, which a small sign can do without, in the scripts above */
+  var FOREIGN_WORDS = {};
+  ("شارع,طريق,كوبري,كوبرى,ميدان,улица,ул,проспект,переулок,набережная,площадь,бульвар,проезд,шоссе,аллея,ถนน,ซอย,สะพาน,שדרות,רחוב,דרך,כביש,סמטה,οδός,λεωφόρος,πλατεία").split(",").forEach(function (w) { FOREIGN_WORDS[w] = 1; });
+  /* a foreign name, made as short as the Latin ones: without the word for the kind of street, then its last two words, then its last */
+  function foreignShort(name, room) {
+    name = name.replace(/\s*[（(][^）)]*[）)]/g, "").replace(/\s+[A-Za-z\u00c0-\u024f][A-Za-z\u00c0-\u024f0-9.'’\-–—]*(\s+[A-Za-z\u00c0-\u024f][A-Za-z\u00c0-\u024f0-9.'’\-–—]*)*$/, "").trim();
+    var words = name.split(/\s+/).filter(Boolean), core = words.filter(function (w) { return !FOREIGN_WORDS[w.toLowerCase()]; });
+    if (!core.length) core = words.slice(0, 1);
+    var tries = [core.join(" "), core.slice(-2).join(" "), core[core.length - 1]], most = room || 56;
+    for (var i = 0; i < tries.length; i++) if (tries[i] && tries[i].length * 8 <= most + 2) return tries[i];
+    return tries[tries.length - 1] || null;
+  }
   /* -> the characters to write it with, or null; `letters` gets the dots of each */
   function spell(name, letters, room) {
+    if (keepForeign && foreign(name)) return foreignShort(name, room);
     name = short(name); if (!name) return null;
     if (native(name)) {
       var ok = Array.from(name).every(function (c) { var h = letter(c); if (h) letters[c] = h; return h; });
@@ -450,7 +466,7 @@ var generateMap = (function () {
   function lying(text) { return Array.from(text).map(function (c) { return String.fromCharCode(c.charCodeAt(0) + 64); }).join(""); }
 
   function dress(g, o, land, marks, world) {
-    var n = g.nodes, notes = [], letters = {};
+    var n = g.nodes, notes = [], letters = {}; keepForeign = !!o.foreign;
     function flat(e) { var u = unit(n[e.a], n[e.b]); return Math.abs(u[1]) < 0.45; }
     function mid(e) { return [(n[e.a][0] + n[e.b][0]) / 2, (n[e.a][1] + n[e.b][1]) / 2]; }
     /* the straight ways through the map, corner by corner */
