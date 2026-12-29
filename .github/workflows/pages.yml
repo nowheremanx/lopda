@@ -102,8 +102,9 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "push" ]; then
             DEST=../site
-            # pr/ holds the open previews and .nojekyll must survive --delete.
-            EXTRA="--exclude=/pr/ --exclude=/.nojekyll"
+            # pr/ holds the open previews and .nojekyll must survive --delete. server/ runs elsewhere (Cloudflare);
+            # a preview keeps it, so the board can be looked at with made-up numbers (server/stats/public/?demo).
+            EXTRA="--exclude=/pr/ --exclude=/.nojekyll --exclude=/server"
           else
             DEST=../site/pr/$PR
             mkdir -p "$DEST"
