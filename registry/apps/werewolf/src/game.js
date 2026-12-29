@@ -530,8 +530,9 @@
       /* a seer claim in your own words is read by code (WWRef.heard), and what it reads is what every seat gets: shown while you type, so that
          a claim it missed can be said another way (the owner's was, 2026-12-24) */
       var note = el("p", "q", ""), sayBack = function () {
-        var t = String(inp.value || ""), h = /预言家|查|验|金水|\bseer\b|\bcheck/i.test(t) ? WWRef.heard(G.w, G.me, t, G.names) : null;
-        var s = h ? T.heardClaim + claimText(h) : /预言家|\bseer\b/i.test(t) ? T.heardNone : "";
+        var t = String(inp.value || ""), h = /预言家|查|验|金水|\bseer\b|\bcheck/i.test(t) ? WWRef.heard(G.w, G.me, t, G.names) : null, card = h ? null : WWRef.card(t);
+        /* any other card you say you hold goes on the same record, true or not */
+        var s = h ? T.heardClaim + claimText(h) : /预言家|\bseer\b/i.test(t) && (!card || card === "seer") ? T.heardNone : card ? T.heardClaim + fmt(T.heardCard, { role: T.roleName[card] }) : "";
         if (note.textContent === s) return;
         note.textContent = s; note.hidden = !s;
         if (follow) toEnd();
@@ -713,6 +714,8 @@
       if (m.via !== "ai" && (m.k === "speech" || m.k === "runoff speech" || m.k === "last words") && m.why === "invalid") return; /* the speech itself says so */
       if (m.via !== "ai") { b.appendChild(el("small", "why", by + fmt(T.bot, { why: T.why[m.why] || m.why || "" }))); return; }
       if (m.looks && m.looks.length) b.appendChild(el("small", "why", by + T.looked + m.looks.map(lookedAt).join(LANG === "en" ? "; " : "；")));
+      var pt = playsPart(m);
+      if (pt) b.appendChild(el("small", "why part", by + pt));
       if (showThink && m.think) {
         var t = el("small", "why", by + m.think);
         b.appendChild(t);
@@ -721,6 +724,14 @@
           text: e.k === "votes" ? (e.votes[m.s] == null ? T.abst : fmt(T.didVote, { who: who(e.votes[m.s]) })) : did });
       }
     });
+  }
+  /* the part a seat started to play with this speech, or gave up: only where it changes, or every line of a villager's would carry it */
+  function playsPart(m) {
+    if (!m.as || !showThink) return "";
+    var was = "good", role = G.w.roles[m.s], now = m.as === role ? "good" : m.as;
+    G.minds.some(function (o) { if (o === m) return true; if (o.s === m.s && o.as) was = o.as === role ? "good" : o.as; return false; });
+    if (now === was) return "";
+    return now === "good" ? T.partOff : fmt(T.partOn, { role: T.roleName[now] }) + (m.story ? (LANG === "en" ? ": " : "：") + m.story : "");
   }
   function head(e) { return fmt(e.ph === "night" ? T.night : T.day, { d: e.d }); }
   /* what a seat looked up before it answered (the AI level) */
