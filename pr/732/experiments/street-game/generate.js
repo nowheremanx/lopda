@@ -396,13 +396,15 @@ var generateMap = (function () {
     return name.replace(/\b(DE|DU|DES|LA|LE|LES|L|D|OF|THE)\b/g, " ").replace(/[^A-Z0-9 -]/g, "").replace(/(\d)(TH|ST|ND|RD)\b/g, "$1").replace(/\s+/g, " ").trim();
   }
   /* -> the characters to write it with, or null; `letters` gets the dots of each */
-  function spell(name, letters) {
+  function spell(name, letters, room) {
     name = short(name); if (!name) return null;
     if (/[\u4e00-\u9fff]/.test(name)) {
       var ok = Array.from(name).every(function (c) { var h = letter(c); if (h) letters[c] = h; return h; });
       return ok ? name : null;
     }
-    if (name.length > 14) name = name.split(" ").filter(function (w, i, all) { return i === 0 && w.length < 4 || i === all.length - 1; }).join(" ");
+    /* four dots a letter: the whole name, or its last word with what kind of street it is, or the last word */
+    var words = name.split(" "), last = words[words.length - 1];
+    [name, words.length > 1 && words[0].length < 4 ? words[0] + " " + last : last, last].some(function (w) { name = w; return w.length * 4 <= (room || 56); });
     if (name.length % 2) name += " ";
     var out = "";
     for (var i = 0; i < name.length; i += 2) {
@@ -510,7 +512,7 @@ var generateMap = (function () {
     }
     g.edges.slice().sort(function (p, q) { return q.rank - p.rank || dist(n[q.a], n[q.b]) - dist(n[p.a], n[p.b]); }).forEach(function (e) {
       if (!e.name || said[e.name]) return;
-      var own = {}, text = spell(e.name, own); if (!text) { missing[e.name] = 1; return; }
+      var own = {}, text = spell(e.name, own, dist(n[e.a], n[e.b]) + 2); if (!text) { missing[e.name] = 1; return; }
       var way = [e.a, e.b], room = dist(n[e.a], n[e.b]); if (text.length * 8 > room + 2) { way = run(e); room = dist(n[way[0]], n[way[way.length - 1]]); }
       if (text.length * 8 > room + 2) { missing[e.name] = 1; return; }
       /* the game spreads the characters over the road: a Latin word would fall apart, so blanks go round it */
@@ -525,15 +527,19 @@ var generateMap = (function () {
     /* the names on the water, along or down, where nothing covers it */
     var waters = [], rivers = {};
     world.lines.forEach(function (l) { if (l.name) rivers[l.name] = (rivers[l.name] || []).concat(l.points); }); world.lakes.forEach(function (l) { rivers[l.name] = rivers[l.name] || [l.at]; });
-    Object.keys(rivers).forEach(function (name) {
+    function away(name, q) { var d = 1e9; rivers[name].forEach(function (p) { d = Math.min(d, dist(p, q)); }); return d; }
+    /* the longest river first, and each name only where no other river is nearer */
+    var all = Object.keys(rivers).sort(function (a, b) { return lengthOf(rivers[b].filter(seenAt)) - lengthOf(rivers[a].filter(seenAt)); });
+    function seenAt(p) { return p[0] > 0 && p[1] > 0 && p[0] < W && p[1] < H; }
+    all.forEach(function (name) {
       var own = {}, text = spell(name, own), best = null, top = 60; if (!text || waters.length > 2) return;
       [[8, 0], [1, 9]].forEach(function (step) {
         var l = text.length, w = step[0] * (l - 1) + 9, h = step[1] * (l - 1) + 9;
         for (var y = 4; y + h < H; y += 2) for (var x = 1; x + w < W; x += 2) {
           var dry = 0; for (var i = 0; i < l && dry < 7 * l; i++) for (var v = 0; v < 8; v += 2) for (var u = 0; u < 8; u += 2) { var k = (y + i * step[1] + v) * W + x + i * step[0] + u; if (!land.wet[k]) dry += 2; if (roads[k]) dry += 9; }
           if (dry >= l * 6) continue;
-          var q = land.back(Math.round(x + w / 2), Math.round(y + h / 2)), d = 1e9; rivers[name].forEach(function (p) { d = Math.min(d, dist(p, q)); });
-          if (d + dry < top) { top = d + dry; best = [text, x + w / 2 - 1, y + h / 2 - 1, step[0], step[1]]; }
+          var q = land.back(Math.round(x + w / 2), Math.round(y + h / 2)), d = away(name, q);
+          if (d + dry < top && all.every(function (o) { return o === name || away(o, q) >= d; })) { top = d + dry; best = [text, x + w / 2 - 1, y + h / 2 - 1, step[0], step[1]]; }
         }
       });
       if (best) { waters.push(best); for (var k in own) letters[k] = own[k]; take(Math.round(best[1] - best[3] * text.length / 2) - 5, Math.round(best[2] - best[4] * text.length / 2) - 5, best[3] * text.length + 10, best[4] * text.length + 10); }
