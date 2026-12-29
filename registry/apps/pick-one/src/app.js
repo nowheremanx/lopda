@@ -65,15 +65,11 @@
   }
   function syncMenu() {
     if (typeof PAD.menu !== "function") return;
-    PAD.menu([{ id: "theme", text: W.theme, on: S.theme === "paper" }, { id: "line", text: W.aiLine }]);
+    PAD.menu([{ id: "line", text: W.aiLine }]);
     if (menuBound) return;
     menuBound = true;
     PAD.on("menu", function (m) {
-      if (m.id === "theme") {
-        S.theme = m.on ? "paper" : "ink";
-        save();
-        render();
-      } else if (m.id === "line") openAiLine();
+      if (m.id === "line") openAiLine();
     });
   }
   function openAiLine() {
@@ -446,7 +442,7 @@
   }
 
   function render() {
-    stage.className = S.theme + ((page === "proposal" || page === "done") ? " p-card" : "");
+    stage.className = (page === "proposal" || page === "done") ? "p-card" : "";
     stage.textContent = "";
     stage.appendChild(head());
     var main = el("main"), footer = el("footer");

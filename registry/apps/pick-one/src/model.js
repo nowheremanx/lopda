@@ -86,13 +86,12 @@ var POModel = (function () {
     return avail[i];
   }
 
-  function fresh() { return { v: 1, theme: "ink", lists: [], picks: [], last: {} }; }
+  function fresh() { return { v: 1, lists: [], picks: [], last: {} }; }
 
   function normalize(d) {
     if (!d || typeof d !== "object") return fresh();
     if (d.v > 1) return null;                       /* never overwrite a newer save */
     var s = fresh();
-    s.theme = d.theme === "paper" ? "paper" : "ink";
     if (Array.isArray(d.lists)) {
       for (var i = 0; i < d.lists.length && s.lists.length < MAX_LISTS; i++) {
         var l = d.lists[i];

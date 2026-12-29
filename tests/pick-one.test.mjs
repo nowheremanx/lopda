@@ -60,7 +60,7 @@ test("pick-one: offline picks avoid the ones already shown this round and wrap a
 test("pick-one: saves stay additive and a newer schema is never overwritten", () => {
   assert.equal(M.normalize({ v: 2 }), null);
   const s = M.normalize({ v: 1, theme: "paper", lists: [{ id: "l1", name: "午饭", items: ["面", "饭"] }] });
-  assert.equal(s.theme, "paper");
+  assert.equal(s.theme, undefined);             /* an old theme field is ignored, never written back */
   assert.equal(s.lists.length, 1);
   assert.equal(M.normalize(null).v, 1);
   M.remember(s.last, "ai:lunch", "面");
@@ -82,5 +82,18 @@ test("pick-one: both languages carry the same six scenes and clean offline sugge
     }
     assert.ok(lang.ask("午饭吃什么？", "微辣", ["面"]).includes("微辣"));
     assert.ok(lang.ask("午饭吃什么？", "", ["面"]).includes("面"));
+    assert.equal(lang.theme, undefined);
   }
+});
+
+test("pick-one: one flat paper look, no reverse video, and no text under 14 px on a mid band", () => {
+  const css = read("registry/apps/pick-one/index.html").slice(0, 5000);
+  assert.match(css, /--bg:#a3ad7e;--fg:#1f2a14;--band:#7d8a58/);
+  assert.doesNotMatch(css, /#stage\.(ink|paper)/);
+  assert.match(css, /\.btn\.primary\{background:var\(--band\);border-color:var\(--fg\)\}/);
+  assert.match(css, /\.tab\.on\{background:var\(--band\)/);
+  assert.match(css, /\.card\{background:var\(--band\);color:var\(--fg\)/);
+  for (const sel of [".muted", ".note", ".card .where", ".tags span"])
+    assert.ok(Number(css.match(new RegExp(sel.replaceAll(".", "\\.") + "\\{[^}]*font-size:(\\d+)px"))[1]) >= 14, sel);
+  assert.equal(M.fresh().theme, undefined);
 });

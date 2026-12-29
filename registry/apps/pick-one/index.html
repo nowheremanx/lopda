@@ -11,9 +11,9 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#a3ad7e;color:#1f2a14;font-family:monospace;font-size:15px;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
-#stage{height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--fg)}
-#stage.ink{--bg:#1f2a14;--fg:#a3ad7e;--card:#a3ad7e;--cardfg:#1f2a14;--muted:#7d8a58;--line:#4a5a32;--dot:#a3ad7e}
-#stage.paper{--bg:#a3ad7e;--fg:#1f2a14;--card:#1f2a14;--cardfg:#a3ad7e;--muted:#4a5a32;--line:#7d8a58;--dot:#1f2a14}
+/* One flat LCD look, no reverse video: ink text everywhere, mid tone as the only highlight band. */
+#stage{height:100%;display:flex;flex-direction:column;--bg:#a3ad7e;--fg:#1f2a14;--band:#7d8a58;
+  --muted:#4a5a32;--line:#4a5a32;--dot:#1f2a14;background:var(--bg);color:var(--fg)}
 header{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:8px 14px;border-bottom:2px solid var(--line)}
 main{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:14px;display:flex;flex-direction:column;gap:12px}
 main>*{flex:none}
@@ -23,33 +23,33 @@ h1,h2,p{margin:0}
 h1{font-size:20px;line-height:1.3;font-weight:bold}
 h2{font-size:18px;line-height:1.3;font-weight:bold}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--dot);vertical-align:middle;margin-right:8px}
-.muted{color:var(--muted);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.muted{color:var(--muted);font-size:14px;line-height:1.5;overflow-wrap:anywhere}
 .btn,.tab,.chip,.rowbtn{min-height:44px;font:inherit;font-size:15px;color:var(--fg);background:var(--bg);
   border:2px solid var(--line);border-radius:4px;padding:8px 10px;display:flex;align-items:center;justify-content:center;
   text-align:center;touch-action:manipulation;cursor:pointer;overflow:hidden;overflow-wrap:anywhere}
 .btn:focus,.tab:focus,.chip:focus,.rowbtn:focus,.mini:focus{outline:none}
 .btn:focus-visible,.tab:focus-visible,.chip:focus-visible,.rowbtn:focus-visible,.mini:focus-visible{outline:2px solid var(--fg);outline-offset:-5px}
 .btn{width:100%;font-weight:bold}
-.btn.primary{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.btn.primary{background:var(--band);border-color:var(--fg)}
 .btn.quiet{border-style:dashed}
 .btn:disabled{opacity:0.6}
 .tabs{display:flex;gap:8px}
 .tab{flex:1}
-.tab.on{background:var(--fg);color:var(--bg);border-color:var(--fg);font-weight:bold}
+.tab.on{background:var(--band);border-color:var(--fg);font-weight:bold}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{min-height:44px;padding:6px 12px;font-size:14px}
-.chip.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.chip.on{background:var(--band);border-color:var(--fg)}
 input,textarea{width:100%;font:inherit;font-size:16px;line-height:1.45;color:var(--fg);background:var(--bg);
   border:2px solid var(--line);border-radius:4px;padding:10px;resize:none;-webkit-user-select:text;user-select:text}
 textarea{min-height:104px}
 input::placeholder,textarea::placeholder{color:var(--muted)}
-.card{background:var(--card);color:var(--cardfg);padding:18px 16px;min-height:132px;display:flex;flex-direction:column;
+.card{background:var(--band);color:var(--fg);padding:18px 16px;min-height:132px;display:flex;flex-direction:column;
   justify-content:center;gap:12px;border-radius:4px;overflow-wrap:anywhere}
-.card .where{font-size:13px;line-height:1.4;display:flex;align-items:center;gap:2px}
-.card .dot{background:var(--cardfg);margin:0;width:9px;height:9px;flex:none}
+.card .where{font-size:14px;line-height:1.4;display:flex;align-items:center;gap:2px}
+.card .dot{background:var(--dot);margin:0;width:9px;height:9px;flex:none}
 .card .pick{font-size:21px;line-height:1.45;font-weight:bold}
 .tags{display:flex;flex-wrap:wrap;gap:6px}
-.tags span{font-size:13px;border:1px solid currentColor;border-radius:10px;padding:2px 8px}
+.tags span{font-size:14px;border:1px solid currentColor;border-radius:10px;padding:2px 8px}
 .rowline{font-size:15px;overflow-wrap:anywhere}
 .refine{display:flex;gap:8px}
 .refine input{flex:1;min-width:0}
@@ -58,12 +58,12 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 .listrow .txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .mini{min-height:44px;min-width:44px;font:inherit;font-size:14px;color:var(--fg);background:var(--bg);
   border:2px solid var(--line);border-radius:4px;padding:4px 8px;touch-action:manipulation;cursor:pointer}
-.mini.primary{background:var(--fg);color:var(--bg);border-color:var(--fg);font-weight:bold}
+.mini.primary{background:var(--band);border-color:var(--fg);font-weight:bold}
 .mini:disabled{opacity:0.6}
-.note{padding:10px;border:2px dashed var(--line);border-radius:4px;color:var(--muted);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.note{padding:10px;border:2px dashed var(--line);border-radius:4px;color:var(--muted);font-size:14px;line-height:1.5;overflow-wrap:anywhere}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .bar .muted{flex:1}
-kbd{font:inherit;font-size:13px;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:1px 4px}
+kbd{font:inherit;font-size:14px;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:1px 4px}
 </style>
 </head>
 <body>
@@ -71,10 +71,10 @@ kbd{font:inherit;font-size:13px;color:var(--muted);border:1px solid var(--line);
 <script data-src="src/words.js">
 /* Pick One: every word the screen shows, plus the offline suggestions for the six built-in scenes.
    Original text and original suggestions, MIT. */
-var POWords={zh:{title:"定一个",question:"在纠结什么？",tabAi:"帮我想",tabMine:"从我的里挑",placeholder:"一句话就行：午饭吃什么 / 今晚干嘛",pickForMe:"帮我定一个",hintOne:"一次只给一个，不喜欢就换，也能补一句",noAi:"还没接 AI 线路，场景可用离线提议",setupAi:"接上 AI 线路",log:"记",orMaybe:"要不，就这个？",offline:"离线提议",justThis:"就这个",another:"换一个",refinePlaceholder:"补一句：微辣 / 清淡点",refine:"改",thinking:"在想…",retrying:"再问一次…",done:"好，那就它了",noted:"记下了",pickAnother:"再选一件",seeLog:"看记录",mineTitle:"把备选丢进来",mineHint:"两个以上就行，纯本地抽，断网也能用",minePlaceholder:"一行一个，也能用逗号隔开",listName:"清单名（可不填）",startPick:"挑一个",savedLists:"存下的清单",atLeastTwo:"至少两个备选",tooMany:"最多三十条",editOptions:"改选项",useList:"用清单",logTitle:"记录与清单",tabLog:"决定",tabLists:"清单",emptyLog:"还没有定下什么",emptyLists:"还没有存下清单",clear:"清空",confirmClear:"清空所有决定和清单？",cancel:"取消",del:"删",edit:"改",draw:"抽",aiLine:"AI 线路",theme:"纸 / 墨",help:"说明",helpTitle:"怎么用",help1:"「帮我想」只给一个具体提议，把你的那一句发给选定的 AI 线路；不喜欢就换一个，或补一句「微辣 / 清淡点」。",help2:"没接线路时，点内置场景给的是离线备选；自由输入仍需要 AI 线路。",help3:"「从我的里挑」完全在本机抽签，不联网、不发任何东西，断网照用。",help4:"没有账号、打卡、推送和广告。决定和清单都存在这台掌机里。",guard:"写了一半的话还没定",saveErr:"存档读不出来，去「设置 → 应用存档」看看",aiErr:"AI 没回话，先用离线提议",back:"返回",keyHome:"A 定一个　←→ 换页",keyPage:"A 主按钮　B 返回",aiTag:"AI",localTag:"本地",scenes:[{id:"lunch",label:"午饭",ask:"午饭吃什么？"},{id:"dinner",label:"晚饭",ask:"晚饭吃什么？"},{id:"tonight",label:"今晚干嘛",ask:"今晚干嘛？"},{id:"weekend",label:"周末去哪",ask:"周末去哪？"},{id:"drink",label:"喝点什么",ask:"喝点什么？"},{id:"shop",label:"买点什么",ask:"买点什么？"}
+var POWords={zh:{title:"定一个",question:"在纠结什么？",tabAi:"帮我想",tabMine:"从我的里挑",placeholder:"一句话就行：午饭吃什么 / 今晚干嘛",pickForMe:"帮我定一个",hintOne:"一次只给一个，不喜欢就换，也能补一句",noAi:"还没接 AI 线路，场景可用离线提议",setupAi:"接上 AI 线路",log:"记",orMaybe:"要不，就这个？",offline:"离线提议",justThis:"就这个",another:"换一个",refinePlaceholder:"补一句：微辣 / 清淡点",refine:"改",thinking:"在想…",retrying:"再问一次…",done:"好，那就它了",noted:"记下了",pickAnother:"再选一件",seeLog:"看记录",mineTitle:"把备选丢进来",mineHint:"两个以上就行，纯本地抽，断网也能用",minePlaceholder:"一行一个，也能用逗号隔开",listName:"清单名（可不填）",startPick:"挑一个",savedLists:"存下的清单",atLeastTwo:"至少两个备选",tooMany:"最多三十条",editOptions:"改选项",useList:"用清单",logTitle:"记录与清单",tabLog:"决定",tabLists:"清单",emptyLog:"还没有定下什么",emptyLists:"还没有存下清单",clear:"清空",confirmClear:"清空所有决定和清单？",cancel:"取消",del:"删",edit:"改",draw:"抽",aiLine:"AI 线路",help:"说明",helpTitle:"怎么用",help1:"「帮我想」只给一个具体提议，把你的那一句发给选定的 AI 线路；不喜欢就换一个，或补一句「微辣 / 清淡点」。",help2:"没接线路时，点内置场景给的是离线备选；自由输入仍需要 AI 线路。",help3:"「从我的里挑」完全在本机抽签，不联网、不发任何东西，断网照用。",help4:"没有账号、打卡、推送和广告。决定和清单都存在这台掌机里。",guard:"写了一半的话还没定",saveErr:"存档读不出来，去「设置 → 应用存档」看看",aiErr:"AI 没回话，先用离线提议",back:"返回",keyHome:"A 定一个　←→ 换页",keyPage:"A 主按钮　B 返回",aiTag:"AI",localTag:"本地",scenes:[{id:"lunch",label:"午饭",ask:"午饭吃什么？"},{id:"dinner",label:"晚饭",ask:"晚饭吃什么？"},{id:"tonight",label:"今晚干嘛",ask:"今晚干嘛？"},{id:"weekend",label:"周末去哪",ask:"周末去哪？"},{id:"drink",label:"喝点什么",ask:"喝点什么？"},{id:"shop",label:"买点什么",ask:"买点什么？"}
 ],bank:{lunch:["广式腊味煲仔饭","番茄牛腩拌面","一碗酸汤馄饨","青椒肉丝盖饭","烤鸡腿配杂粮饭","麻婆豆腐配米饭","虾仁蛋炒饭","巷子里的牛肉粉"],dinner:["清蒸鲈鱼配青菜","砂锅羊肉粉丝","宫保鸡丁配米饭","一锅番茄炖牛腩","煎饺和紫菜蛋花汤","照烧鸡腿饭","蒜蓉粉丝蒸虾","热汤面加一颗卤蛋"],tonight:["去河边走半小时","窝着看一部老电影","把书桌收拾一遍","去楼下打一局球","给自己煮一壶热茶","听一张整张专辑","去夜市逛一圈","早点睡，明天再说"],weekend:["去城郊的旧书店","爬一座不高的山","找家小馆吃早午餐","去海边坐一下午","逛一趟菜市场","看一场早场电影","去公园租辆单车","在家哪也不去"],drink:["一杯温热的乌龙","冰美式加一点奶","鲜榨橙汁","无糖的桂花茶","一杯热可可","柠檬气泡水","一碗热豆浆","白开水加一片柠檬"],shop:["一袋当季的水果","一本想读很久的书","两卷挂面和一些葱","一双厚一点的袜子","一盆好养的绿植","一块刚出炉的面包","一盒鸡蛋","给自己买束花"]
 },sys:"你是掌机里一个安静的帮人选：只给一个具体、能立刻照做的提议，用来回答「今天吃什么」「今晚干嘛」这类小事。绝不列多个选项，不解释，不反问，不提价格承诺，不写日期和人名。只回一个 JSON 对象：{\"pick\":\"一句具体的提议，最多36字\",\"tags\":[\"最多2个短标签，各不超过6字\"]}。tags 可以为空数组。",ask:function(question,refine,excluded){var s="纠结的是："+question;if(refine)s+="\n补的那一句："+refine;if(excluded&&excluded.length)s+="\n这一轮已经给过、这次要避开的："+excluded.join("；");return s;},badPick:"上一回答只给了「」或和刚才重复，请换一个具体、不同的提议，仍只回 JSON。"
-},en:{title:"Pick One",question:"What's on your mind?",tabAi:"Suggest",tabMine:"From mine",placeholder:"Lunch? Tonight?",pickForMe:"Pick for me",hintOne:"One suggestion at a time. Swap it, or add a note",noAi:"No AI line yet; scenes use built-in picks",setupAi:"Connect an AI line",log:"Log",orMaybe:"Or maybe this?",offline:"Offline pick",justThis:"That's one",another:"Another",refinePlaceholder:"Add a note: mild / lighter",refine:"Refine",thinking:"Thinking…",retrying:"Asking once more…",done:"Good, that's it",noted:"Noted",pickAnother:"Pick another",seeLog:"See log",mineTitle:"Drop in your options",mineHint:"Two or more, picked locally. Works offline",minePlaceholder:"One per line, or separated by commas",listName:"List name (optional)",startPick:"Pick one",savedLists:"Saved lists",atLeastTwo:"Need at least two options",tooMany:"At most thirty options",editOptions:"Edit options",useList:"Use list",logTitle:"Log & lists",tabLog:"Decisions",tabLists:"Lists",emptyLog:"Nothing picked yet",emptyLists:"No saved lists yet",clear:"Clear",confirmClear:"Clear all decisions and lists?",cancel:"Cancel",del:"Del",edit:"Edit",draw:"Draw",aiLine:"AI line",theme:"Paper / Ink",help:"Help",helpTitle:"How it works",help1:"\"Suggest\" gives one concrete proposal, sending your line to the AI line you chose. Swap it, or add a note like \"mild / lighter\".",help2:"Without a line, the built-in scenes give offline picks; free text still needs an AI line.",help3:"\"From mine\" draws from your own options entirely on the device. Nothing is sent, offline included.",help4:"No account, check-ins, push or ads. Decisions and lists stay on this handheld.",guard:"A half-written line isn't settled yet",saveErr:"Save can't be read; see Settings → App saves",aiErr:"AI didn't answer; using an offline pick",back:"Back",keyHome:"A pick　←→ switch",keyPage:"A main　B back",aiTag:"AI",localTag:"Local",scenes:[{id:"lunch",label:"Lunch",ask:"What's for lunch?"},{id:"dinner",label:"Dinner",ask:"What's for dinner?"},{id:"tonight",label:"Tonight",ask:"What should I do tonight?"},{id:"weekend",label:"Weekend",ask:"Where should I go this weekend?"},{id:"drink",label:"Drink",ask:"What should I drink?"},{id:"shop",label:"Shopping",ask:"What should I pick up?"}
+},en:{title:"Pick One",question:"What's on your mind?",tabAi:"Suggest",tabMine:"From mine",placeholder:"Lunch? Tonight?",pickForMe:"Pick for me",hintOne:"One suggestion at a time. Swap it, or add a note",noAi:"No AI line yet; scenes use built-in picks",setupAi:"Connect an AI line",log:"Log",orMaybe:"Or maybe this?",offline:"Offline pick",justThis:"That's one",another:"Another",refinePlaceholder:"Add a note: mild / lighter",refine:"Refine",thinking:"Thinking…",retrying:"Asking once more…",done:"Good, that's it",noted:"Noted",pickAnother:"Pick another",seeLog:"See log",mineTitle:"Drop in your options",mineHint:"Two or more, picked locally. Works offline",minePlaceholder:"One per line, or separated by commas",listName:"List name (optional)",startPick:"Pick one",savedLists:"Saved lists",atLeastTwo:"Need at least two options",tooMany:"At most thirty options",editOptions:"Edit options",useList:"Use list",logTitle:"Log & lists",tabLog:"Decisions",tabLists:"Lists",emptyLog:"Nothing picked yet",emptyLists:"No saved lists yet",clear:"Clear",confirmClear:"Clear all decisions and lists?",cancel:"Cancel",del:"Del",edit:"Edit",draw:"Draw",aiLine:"AI line",help:"Help",helpTitle:"How it works",help1:"\"Suggest\" gives one concrete proposal, sending your line to the AI line you chose. Swap it, or add a note like \"mild / lighter\".",help2:"Without a line, the built-in scenes give offline picks; free text still needs an AI line.",help3:"\"From mine\" draws from your own options entirely on the device. Nothing is sent, offline included.",help4:"No account, check-ins, push or ads. Decisions and lists stay on this handheld.",guard:"A half-written line isn't settled yet",saveErr:"Save can't be read; see Settings → App saves",aiErr:"AI didn't answer; using an offline pick",back:"Back",keyHome:"A pick　←→ switch",keyPage:"A main　B back",aiTag:"AI",localTag:"Local",scenes:[{id:"lunch",label:"Lunch",ask:"What's for lunch?"},{id:"dinner",label:"Dinner",ask:"What's for dinner?"},{id:"tonight",label:"Tonight",ask:"What should I do tonight?"},{id:"weekend",label:"Weekend",ask:"Where should I go this weekend?"},{id:"drink",label:"Drink",ask:"What should I drink?"},{id:"shop",label:"Shopping",ask:"What should I pick up?"}
 ],bank:{lunch:["a bowl of beef noodle soup","grilled chicken with rice","tomato and egg on toast","spicy tofu with rice","shrimp fried rice","a tuna melt","lamb kebab with flatbread","mushroom risotto"],dinner:["steamed fish with greens","lamb hotpot with noodles","kung pao chicken with rice","braised beef stew","pan-fried dumplings and soup","teriyaki chicken bowl","garlic prawns with noodles","a warm noodle soup"],tonight:["take a half-hour walk by the river","watch an old film at home","clear off the desk","play a quick game downstairs","brew a pot of tea","listen to one album straight through","wander the night market","go to bed early"],weekend:["the secondhand bookshop out of town","a gentle hill walk","brunch at a small cafe","sit by the sea for an afternoon","wander the wet market","a morning film","rent a bike in the park","stay home and do nothing"],drink:["warm oolong tea","iced coffee with a splash of milk","fresh orange juice","unsweetened osmanthus tea","hot chocolate","lemon sparkling water","warm soy milk","plain water with a slice of lemon"],shop:["a bag of fruit in season","a book you have wanted","noodles and a bunch of scallions","a pair of thick socks","an easy houseplant","a fresh loaf of bread","a dozen eggs","a small bunch of flowers"]
 },sys:"You are a quiet one-suggestion helper on a small handheld. Give exactly one concrete thing the user can do right now for an everyday choice (what to eat, drink, do or where to go). Never list options, explain, ask questions, promise prices, or mention dates or names. Reply with one JSON object only: {\"pick\":\"one concrete suggestion, at most 36 characters\",\"tags\":[\"at most 2 short tags, each at most 6 characters\"]}. tags may be an empty array.",ask:function(question,refine,excluded){var s="Deciding: "+question;if(refine)s+="\nAdded note: "+refine;if(excluded&&excluded.length)s+="\nAlready suggested this round, avoid these: "+excluded.join("; ");return s;},badPick:"The last reply was empty or repeated an earlier suggestion. Give one different concrete suggestion, JSON only."
 }
@@ -99,8 +99,8 @@ function cleanPick(raw,excluded){if(!raw||typeof raw!=="object")return null;if(t
 }
 return{pick:pick,tags:tags};}
 function offlinePick(bank,excluded,seed){if(!bank||!bank.length)return null;var seen=(excluded||[]).map(function(x){return String(x).toLowerCase();});var avail=bank.filter(function(x){return seen.indexOf(x.toLowerCase())<0;});if(!avail.length)avail=bank;var i=((seed||0)%avail.length+avail.length)%avail.length;return avail[i];}
-function fresh(){return{v:1,theme:"ink",lists:[],picks:[],last:{}};}
-function normalize(d){if(!d||typeof d!=="object")return fresh();if(d.v>1)return null;var s=fresh();s.theme=d.theme==="paper"?"paper":"ink";if(Array.isArray(d.lists)){for(var i=0;i<d.lists.length&&s.lists.length<MAX_LISTS;i++){var l=d.lists[i];if(!l||typeof l!=="object")continue;var items=parseOptions(Array.isArray(l.items)?l.items.join("\n"):"");if(items.length)s.lists.push({id:cut(l.id,24)||"l"+i,name:cut(l.name,24),items:items});}
+function fresh(){return{v:1,lists:[],picks:[],last:{}};}
+function normalize(d){if(!d||typeof d!=="object")return fresh();if(d.v>1)return null;var s=fresh();if(Array.isArray(d.lists)){for(var i=0;i<d.lists.length&&s.lists.length<MAX_LISTS;i++){var l=d.lists[i];if(!l||typeof l!=="object")continue;var items=parseOptions(Array.isArray(l.items)?l.items.join("\n"):"");if(items.length)s.lists.push({id:cut(l.id,24)||"l"+i,name:cut(l.name,24),items:items});}
 }
 if(Array.isArray(d.picks)){for(var j=0;j<d.picks.length&&s.picks.length<MAX_PICKS;j++){var p=d.picks[j];if(!p||typeof p!=="object")continue;var t=cut(p.text,60);if(t)s.picks.push({i:cut(p.i,24),mode:p.mode==="ai"?"ai":"mine",text:t,at:Number(p.at)||0});}
 }
@@ -129,7 +129,7 @@ if(page!=="home"&&typeof PAD.on==="function"){backFn=function(){if(session&&sess
 session=null;go("home");};PAD.on("back",backFn);}
 }
 function syncGuard(){if(typeof PAD.guard!=="function")return;var busy=(session&&session.loading)||(page==="home"&&(!!homeDraft||!!mineDraft))||(page==="proposal"&&!!refineDraft);PAD.guard(busy?W.guard:null);}
-function syncMenu(){if(typeof PAD.menu!=="function")return;PAD.menu([{id:"theme",text:W.theme,on:S.theme==="paper"},{id:"line",text:W.aiLine}]);if(menuBound)return;menuBound=true;PAD.on("menu",function(m){if(m.id==="theme"){S.theme=m.on?"paper":"ink";save();render();}else if(m.id==="line")openAiLine();});}
+function syncMenu(){if(typeof PAD.menu!=="function")return;PAD.menu([{id:"line",text:W.aiLine}]);if(menuBound)return;menuBound=true;PAD.on("menu",function(m){if(m.id==="line")openAiLine();});}
 function openAiLine(){if(canUseAi()){PAD.ai.choose().then(function(st){aiState=(st&&st.state)||"";if(page==="home")flash("");else render();}).catch(function(){flash(W.aiErr);});}else if(PAD.ai&&typeof PAD.ai.openSettings==="function")PAD.ai.openSettings();}
 function refreshAi(){if(!canUseAi()||typeof PAD.ai.status!=="function")return;PAD.ai.status().then(function(st){aiState=(st&&st.state)||"";render();}).catch(function(){});}
 function offlineProposal(sess,afterErr){var bank=W.bank[sess.scene];if(!bank){session=null;flash(W.aiErr);return;}
@@ -181,7 +181,7 @@ if(confirmClear){main.appendChild(el("p","note",W.confirmClear));footer.appendCh
 footer.appendChild(el("p","muted",W.keyPage));}
 function helpPage(main,footer){main.appendChild(el("h2",null,W.helpTitle));[W.help1,W.help2,W.help3,W.help4].forEach(function(s){main.appendChild(el("p","muted",s));});if(PAD.ai&&typeof PAD.ai.openSettings==="function"){main.appendChild(btn(W.aiLine,function(){openAiLine();},"quiet"));}
 footer.appendChild(btn(W.back,function(){go("home");},"primary"));}
-function render(){stage.className=S.theme+((page==="proposal"||page==="done")?" p-card":"");stage.textContent="";stage.appendChild(head());var main=el("main"),footer=el("footer");if(statusMsg)main.appendChild(el("p","note",statusMsg));if(page==="home")homePage(main,footer);else if(page==="proposal")proposalPage(main,footer);else if(page==="done")donePage(main,footer);else if(page==="log")logPage(main,footer);else helpPage(main,footer);stage.appendChild(main);stage.appendChild(footer);syncBack();syncGuard();syncMenu();}
+function render(){stage.className=(page==="proposal"||page==="done")?"p-card":"";stage.textContent="";stage.appendChild(head());var main=el("main"),footer=el("footer");if(statusMsg)main.appendChild(el("p","note",statusMsg));if(page==="home")homePage(main,footer);else if(page==="proposal")proposalPage(main,footer);else if(page==="done")donePage(main,footer);else if(page==="log")logPage(main,footer);else helpPage(main,footer);stage.appendChild(main);stage.appendChild(footer);syncBack();syncGuard();syncMenu();}
 if(typeof PAD.on==="function"){PAD.on("press",function(b){if(b==="a"){var p=stage.querySelector(".btn.primary");if(p)p.click();}else if(b==="b"){if(confirmClear){confirmClear=false;render();}
 else if(confirmId){confirmId="";render();}
 else if(page==="home"){if(tab==="mine"){tab="ai";sfx("tap");render();}}
