@@ -9,7 +9,7 @@ body{margin:0;background:#a3ad7e;color:#1f2a14;font:15px/1.6 system-ui,sans-seri
 main{max-width:720px;margin:0 auto;padding:12px 0 32px}
 h1{font-size:18px;margin:0 12px 4px} p{margin:8px 12px}
 .row{display:flex;gap:8px;margin:8px 12px;justify-content:center;flex-wrap:wrap}
-button,select,input{font:inherit;min-height:44px;border:2px solid #1f2a14;border-radius:0;background:#a3ad7e;color:#1f2a14;padding:0 12px;box-sizing:border-box;touch-action:manipulation}
+button:disabled{opacity:.45} button,select,input{font:inherit;min-height:44px;border:2px solid #1f2a14;border-radius:0;background:#a3ad7e;color:#1f2a14;padding:0 12px;box-sizing:border-box;touch-action:manipulation}
 input{width:210px} input::placeholder{color:#4a5a32}
 #say{text-align:center;min-height:1.6em}
 #game{display:block;margin:0 auto;width:100%;max-width:390px;height:557px;box-sizing:border-box;border:2px solid #1f2a14;background:#1f2a14}
@@ -28,6 +28,7 @@ a{color:inherit}
   </select>
   <input id="at" inputmode="text" placeholder="或贴坐标：39.908, 116.461" aria-label="坐标">
   <button id="go">生成</button>
+  <button id="copy" disabled>复制链接</button>
 </div>
 <div id="say" role="status"></div>
 <iframe id="game" title="单王" sandbox="allow-scripts"></iframe>
@@ -173,7 +174,7 @@ function say(t) { $("say").textContent = t; }
 
 /* ---- */
 function make(p) {
-  var mine = ++turn; say("在读街道…"); $("facts").textContent = "";
+  var mine = ++turn; say("在读街道…"); $("facts").textContent = ""; $("copy").disabled = true;
   if (chip) chip.stop();
   var zoom = $("zoom").value, wide = zoom === "far", ms = 0;
   function build(halves, reach) {
@@ -195,7 +196,7 @@ function make(p) {
   }).then(function (m) {
       if (mine !== turn) return;
       if (!m) { say("这里的路太少，拼不出一张能骑的地图。换个地方试试。"); return; }
-      show(m);
+      show(m); address(p, zoom);
       return html.then(function (h) {
         store = {}; game.srcdoc = lopdaWrapApp(gameWith(h, m.map, MARKS), { lang: "zh", music: !!chip, ambience: !!chip });
         say(p.name + "：" + m.map.nodes.length + " 个路口，" + m.map.roads.length + " 条路，" + m.map.shops.length + " 家店" + "，约 " + (m.half * 2 / 1000).toFixed(1) + " 公里见方" + (m.bridges ? "，" + m.bridges + " 座桥" : "") + (m.angle ? "，转正了 " + Math.round(Math.abs(m.angle) * 180 / Math.PI) + " 度" : ""));
@@ -236,11 +237,30 @@ function against(p, line) {
   }).catch(function (e) { line("掌机的取图模块没读成：" + (e.code || "") + " " + e.message); });
 }
 PLACES.forEach(function (p) { var o = document.createElement("option"); o.value = p.id; o.textContent = p.name; $("place").appendChild(o); });
+/* the page's own address says which map this is, so that it can be passed on: the place, how much of it, and nothing else.
+   half, apart and north change the map too, so they stay when they were asked for */
+function address(p, zoom) {
+  var q = [p.id === "typed" ? "at=" + p.lat + "," + p.lon : "place=" + p.id], kept = location.search.match(/[?&](half=\d+|apart=\d+|north)(?=&|$)/g) || [];
+  if (zoom !== "auto") q.push("zoom=" + zoom);
+  history.replaceState(null, "", "?" + q.concat(kept.map(function (k) { return k.slice(1); })).join("&"));
+  $("copy").disabled = false;
+}
+$("copy").onclick = function () {
+  var link = location.href, tell = $("say").textContent, b = this;
+  function done(text) { b.textContent = text; setTimeout(function () { b.textContent = "复制链接"; }, 1800); }
+  function byHand() {
+    var t = document.createElement("textarea"), ok = false; t.value = link; t.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(t); t.select();
+    try { ok = document.execCommand("copy"); } catch (e) {}
+    t.remove(); if (ok) done("已复制"); else say(tell + "。没能复制，网址栏里就是这张图的链接。");
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(function () { done("已复制"); }, byHand); else byHand();
+};
 function chosen() { return PLACES.filter(function (p) { return p.id === $("place").value; })[0]; }
 function typed() {
   var m = /(-?\d+(?:\.\d+)?)\s*[,，\s]\s*(-?\d+(?:\.\d+)?)/.exec($("at").value); if (!m) return null;
-  var lat = +m[1], lon = +m[2]; if (Math.abs(lat) > 85 || Math.abs(lon) > 180) return null;
-  return { id: "typed", name: lat.toFixed(4) + ", " + lon.toFixed(4), lat: lat, lon: lon };
+  /* to about 100 metres: a map is a kilometre or more across, and a link that is passed on should not name somebody's door */
+  var lat = Math.round(m[1] * 1000) / 1000, lon = Math.round(m[2] * 1000) / 1000; if (Math.abs(lat) > 85 || Math.abs(lon) > 180) return null;
+  return { id: "typed", name: lat.toFixed(3) + ", " + lon.toFixed(3), lat: lat, lon: lon };
 }
 $("zoom").onchange = function () { $("go").onclick(); };
 $("place").onchange = function () { $("at").value = ""; make(chosen()); };

@@ -31,3 +31,5 @@ tried in six sizes, from 0.9 to 3.2 km across, and further where streets are few
 **Not there yet.** Stairs, one-way streets, railways. A street name that is longer than its road is left out.
 
 `?check` 把同一个地方再用 `runtime/streets.js`（掌机要用的取图模块）取一遍，和这一页自己读出来的逐个数字比，结果写在页面下方。
+
+网址就是地图：图一出来，网址变成 `?at=纬度,经度&zoom=near|mid|far`（自带的地方是 `?place=`，自动范围不写 `zoom`），「复制链接」复制的就是它。坐标只留三位小数，约 100 米。
