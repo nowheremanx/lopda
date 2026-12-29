@@ -869,13 +869,13 @@ test("nine seats: 开一局 and 观战 ask six or nine on a page of their own, k
   press("a");
   assert.equal(app.els.seatsPage.hidden, false, "the board's page");
   assert.match(setup(app, "n6").className, /primary/, "six is chosen first");
-  assert.match(text(setup(app, "start")), /开始.*6 人，AI 初级，约 10 万 token/, "the key that starts says what it starts and what it costs");
+  assert.match(text(setup(app, "start")), /开始.*6 人，AI 初级，约 11 万 token/, "the key that starts says what it starts and what it costs");
   press("right");
   assert.match(setup(app, "n9").className, /primary/);
-  assert.match(text(setup(app, "start")), /9 人，AI 初级，约 21 万 token/);
+  assert.match(text(setup(app, "start")), /9 人，AI 初级，约 23 万 token/);
   click(setup(app, "n12"));
   assert.match(text(app.els.boards), /4 狼、预女猎白、4 平民/);
-  assert.match(text(setup(app, "start")), /12 人，AI 初级，约 40 万 token/);
+  assert.match(text(setup(app, "start")), /12 人，AI 初级，约 44 万 token/);
   assert.equal(p.saves.seats, undefined, "a choice starts nothing");
   press("b");
   assert.equal(app.els.seatsPage.hidden, true, "B goes back to the menu");
@@ -988,7 +988,7 @@ test("the fixed position replays the owner's game to day 3's vote, and the werew
   for (const q of asked.filter((x) => /NOW:/.test(x))) {
     assert.match(q, /THE COUNT: 5 players are in: 3 werewolves \(you and your teammates\) and 2 others/);
     assert.match(q, /Your votes alone decide every vote now/);
-    assert.doesNotMatch(q.slice(q.lastIndexOf("NOW:")), /villager|hunter/i, "no role of the others is told");
+    assert.doesNotMatch(q.slice(q.lastIndexOf("NOW:")).replace(/Said of their own card, their word and no proof: [^.]*\./, ""), /villager|hunter/i, "no role of the others is told, but what they said themselves");
   }
 });
 
@@ -1340,7 +1340,7 @@ test("twelve seats: the third choice, two rows of six, a whole watched game, lin
     await run(app, () => false, 5);
     pick(app, "watch", 12);
     assert.match(text(app.els.boards), /4 狼、预女猎白、4 平民/);
-    assert.match(text(setup(app, "start")), /12 人，AI 初级，约 40 万 token/);
+    assert.match(text(setup(app, "start")), /12 人，AI 初级，约 44 万 token/);
     await run(app, () => p.saves.game && p.saves.game.post, 9000);
     const g = p.saves.game;
     assert.equal(g.names.length, 12); assert.equal(new Set(g.names.join("").replace(/七七|豆豆/g, "七豆")).size >= 20, true);
@@ -1569,7 +1569,7 @@ test("a hunter who keeps the shot is told to nobody: not in the log, not by who 
   assert.doesNotMatch(text(app.els.log), /猎人/);
   const after = p.calls.filter((c) => /Day 2/.test(lastMsg(c)) && !c.messages[0].content.includes("YOU ARE seat " + (hunter + 1) + " "));
   assert.ok(after.length >= 2);
-  for (const c of after) assert.doesNotMatch(c.messages.slice(1).map((m) => m.content).join("\n"), /hunter/, "no AI seat is told");
+  for (const c of after) assert.doesNotMatch(c.messages.slice(1).map((m) => m.content).join("\n").replace(/In "as", for you alone[^;]*;|Choose the witch[^.]*\./g, ""), /hunter/, "no AI seat is told");
 });
 test("a hunter's line that drops while deciding is said without naming the seat", async () => {
   let seen = 0;
@@ -1611,7 +1611,7 @@ test("the AI level is picked with the board, by finger or left and right, kept, 
   assert.notEqual(cost(), low, "a level is a price, and the price is shown");
   press("left");
   assert.match(text(app.els.boards), /查一次记录/);
-  assert.match(cost(), /6 人，AI 中级，约 17 万 token/);
+  assert.match(cost(), /6 人，AI 中级，约 19 万 token/);
   press("a");
   assert.deepEqual(p.saves.seats, { n: 6, level: 1 });
   await run(app, () => p.saves.game && p.saves.game.w.events.length > 2);
@@ -1648,6 +1648,42 @@ test("at the middle level a seat looks something up before it speaks, the watche
   await run(app3, () => /查了：/.test(text(app3.els.log)), 9000);
   assert.match(text(app3.els.log), /查了：1 号\S*、2 号\S*的票合不合/);
   assert.equal(r.calls.length, 0);
+});
+
+/* a table where every seat passes for a villager with a note of its own (0.11.0) */
+const poser = (req) => { const j = JSON.parse(legal(req)); if (!/last words/.test(lastMsg(req).split("NOW:").pop())) Object.assign(j, { as: "villager", story: "暗号" + /\d+/.exec(req.who)[0] + "，说自己是平民" }); else j.as = "good"; return JSON.stringify(j); };
+test("the part a seat plays shows where it begins and ends, with the cards open only, is exported and plays back", async () => {
+  const q = pad({ ai: poser }), app = bootDom(FILE, { pad: q });
+  await run(app, () => false, 5);
+  pick(app, "watch");
+  await run(app, () => q.saves.game && q.saves.game.w.winner, 9000);
+  await run(app, () => q.ended.length > 0, 200);
+  const g = q.saves.game, false1 = g.w.roles.map((r, i) => i).filter((i) => g.w.roles[i] !== "villager" && g.minds.some((m) => m.s === i && m.as === "villager"));
+  const log = text(app.els.log), starts = [...new Set(log.match(/开始装平民：暗号\d+，说自己是平民/g))]; /* the fake page keeps old lines */
+  assert.ok(false1.length > 1); assert.equal(starts.length, false1.length, "one note a seat, none for a real villager");
+  if (g.minds.some((m) => m.k === "last words" && false1.includes(m.s))) assert.match(log, /不装了/);
+  click(app.els.exportBtn);
+  await run(app, () => q.exports.length > 0, 50);
+  const out = JSON.parse(q.exports[0].data);
+  assert.ok(out.game.minds.some((m) => m.as === "villager" && /暗号/.test(m.story)));
+  Object.assign(out.game.minds.find((m) => m.as === "villager"), { as: "sheriff" });
+  const r = pad({ file: () => JSON.stringify(out) }), app2 = bootDom(FILE, { pad: r });
+  await run(app2, () => false, 5);
+  pick(app2, "load");
+  await run(app2, () => /开始装平民/.test(text(app2.els.log)), 9000);
+  assert.match(text(app2.els.log), /开始装平民：暗号/); assert.doesNotMatch(text(app2.els.log), /sheriff|undefined/);
+  /* in your own game not a word of it while you are in */
+  const { p: y, app: app3 } = await seated("villager", { ai: poser });
+  let n = 0;
+  for (let i = 0; i < 1500; i++) {
+    app3.advance(100); await flush();
+    const g3 = y.saves.game;
+    if (!g3 || g3.w.winner || !g3.w.alive[g3.me]) break;
+    if (g3.minds.some((m) => m.as)) { n++; assert.doesNotMatch(text(app3.els.log), /暗号|开始装/); }
+    const bs = actButtons(app3), say = bs.length && walk(actPanel(app3)).find((e) => e.id === "say");
+    if (say) { say.value = "我先听听。"; click(bs.find(sayKey)); } else if (bs.length) click(bs.find((b) => b.getAttribute("data-v") === "none") || bs.find((b) => /^\d$/.test(b.getAttribute("data-v"))));
+  }
+  assert.ok(n > 0);
 });
 
 test("a line stays on the table long enough to read while the next seat thinks; a tap on the talk goes on", async () => {
@@ -2105,13 +2141,13 @@ test("the start key says about how much money, by whose prices; free on one's ow
     click(setup(app, "n9"));
     return text(setup(app, "start"));
   };
-  assert.match(await say({ price: FLASH }), /9 人，AI 初级，约 21 万 token 按 DeepSeek 官方价约 2 毛钱$/);
+  assert.match(await say({ price: FLASH }), /9 人，AI 初级，约 23 万 token 按 DeepSeek 官方价约 2 毛钱$/);
   const twice = (r) => ({ cached: r.cached * 2, in: r.in * 2, out: r.out * 2 });
-  assert.match(await say({ price: { ...FLASH, peak: true, CNY: twice(FLASH.CNY), USD: twice(FLASH.USD) } }), /按 DeepSeek 高峰价约 3 毛钱$/);
+  assert.match(await say({ price: { ...FLASH, peak: true, CNY: twice(FLASH.CNY), USD: twice(FLASH.USD) } }), /按 DeepSeek 高峰价约 4 毛钱$/);
   assert.match(await say({ price: HERE }), /自己电脑上的模型，不花钱$/);
-  assert.match(await say({ price: null }), /约 21 万 token$/);
-  assert.match(await say({}), /约 21 万 token$/, "an older runtime");
-  assert.match(await say({ price: FLASH, lang: "en" }), /~210k tokens about \$0\.03 at DeepSeek's prices$/);
+  assert.match(await say({ price: null }), /约 23 万 token$/);
+  assert.match(await say({}), /约 23 万 token$/, "an older runtime");
+  assert.match(await say({ price: FLASH, lang: "en" }), /~230k tokens about \$0\.03 at DeepSeek's prices$/);
 });
 
 test("the end says what came from the cache and what it came to", async () => {

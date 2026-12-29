@@ -102,6 +102,35 @@ var WWRef = (function () {
     return claimed || res.length ? { role: "seer", results: res } : null;
   }
 
+  /* the card a person says they hold, read from the words alone: "我是猎人", "本人平民一张", "I'm the witch". Not what is denied, supposed, told of
+     others or put in somebody's mouth. The last one said counts ("昨天说是平民，其实我是女巫"). "good" is no card. null: none named */
+  var CARD = { "预言家": "seer", "女巫": "witch", "猎人": "hunter", "白痴": "idiot", "平民": "villager", "村民": "villager", "闭眼民": "villager" };
+  function card(text) {
+    var got = null, before = "";
+    String(text || "").split(/[，,。.；;！!？?、：:\n]/).forEach(function (c) {
+      var no = /如果|假如|假设|要是|不是|并非|别|当我|以为|怀疑|觉得|认为|猜|说我|像|难道|[你他她谁号]|[吗么]\s*$/, m;
+      var self = "(?:我|俺|本人|在下|这边)", mid = "(?:这边|这里|就|才|是|真的?|确实|其实|只|的|一?[个张名把]|虽然?|普通|身份|底牌|底|牌|拿到?了?|明牌|直接|也|跳|认|老实|唯一|闭眼|全场|场上)*";
+      if ((m = new RegExp(self + mid + "(预言家|女巫|猎人|白痴|平民|村民)").exec(c) || /^\s*(?:真)?(预言家|女巫|猎人|白痴|平民)(?:是我|在这|在此)/.exec(c)) && !no.test(c)) got = CARD[m[1]];
+      else if ((m = /\b(?:i am|i['’]m|i was) (?:really |actually |just |only )*(?:the |a |an )?(?:real |true |plain |simple |ordinary |only )*(seer|witch|hunter|idiot|villager)\b/i.exec(c)) && !/\b(if|not|never|says?|said|thinks?|pretend\w*|as if)\b|n['’]t\b/i.test(before + " " + c.slice(0, m.index))) got = m[1].toLowerCase();
+      before = /\b(if|you (say|said|think)|they (say|said|think))\b[^,]*$/i.test(c) ? c : "";
+    });
+    return got;
+  }
+  /* who has named a card of their own aloud, in seat order: [{s, said: [{d, r, last}], now}], the same for the whole table. A card the table has
+     seen (the hunter's shot, the idiot turned over) says more than words and is left out; so is a seer claim, which has a list of its own */
+  function cards(w) {
+    var by = {}, seen = proven(w).good, seers = claims(w).map(function (c) { return c.s; });
+    w.events.forEach(function (e) {
+      if (!talk(e) || e.drop || seen[e.s]) return;
+      var r = card(e.text);
+      if (!r) return;
+      var c = by[e.s] = by[e.s] || { s: e.s, said: [], now: null };
+      if (c.now !== r) c.said.push({ d: e.d, r: r, last: e.k === "last" });
+      c.now = r;
+    });
+    return Object.keys(by).map(function (s) { return by[s]; }).filter(function (c) { return c.said.some(function (o) { return o.r !== "seer"; }) || seers.indexOf(c.s) < 0; });
+  }
+
   /* the seer claims held against each other and the record; all public. The owner's second twelve-seat game (2026-12-24): the
      real seer, whom nobody contradicted, was voted out by a table waiting for the accused to answer, and next day the witch
      believed a werewolf whose "check" was the dead seer's own, and who had abstained the day it should have known.
@@ -401,7 +430,7 @@ var WWRef = (function () {
          without the tied players. A werewolf alone with a villager and the flipped idiot gave up a game it had won (2026-12-25) */
       holds: !w.winner && inW >= live.length - inW - (live.length - WW.voters(w).length), alone: WW.voters(w).length === 2,
       hunt: turn === "kill" && w.day > 1 && !claims(w).some(function (c) { return !isWolf(w, c.s); }),
-      kills: null, saveSpent: null, seers: null, vouched: null, bait: null, ruse: false, claimer: null
+      kills: null, saveSpent: null, seers: null, vouched: null, cured: null, gods: null, bait: null, ruse: false, claimer: null
     };
     /* who claims the seer for them if anybody does, agreed on night 1; when, or whether, is that seat's to judge. gone: they are
        out and never did, so another may */
@@ -423,7 +452,9 @@ var WWRef = (function () {
          does the same thing every game, and a ruse that is always or never played fools nobody */
       v.ruse = w.day === 1 && inW > 1 && (Math.imul(w.seed ^ 0x2c1b3c6d, 0x297a2d39) >>> 24) % 4 === 0;
       v.seers = live.filter(function (x) { return !isWolf(w, x) && claimed(w, x); });
-    } else if (turn !== "after" && saved.length && claimed(w, i)) v.vouched = saved; /* playing the seer already: the witch will doubt that check */
+      v.gods = cards(w).filter(function (c) { return w.alive[c.s] && !isWolf(w, c.s) && c.now !== "seer" && WW.GODS[c.now]; }).map(function (c) { return { s: c.s, r: c.now }; });
+    } else if (turn !== "after" && saved.length && cards(w).some(function (c) { return c.s === i && c.now === "witch"; })) v.cured = saved; /* it plays the witch, who knows this name */
+    else if (turn !== "after" && saved.length && claimed(w, i)) v.vouched = saved; /* playing the seer already: the witch will doubt that check */
     return v;
   }
 
@@ -432,10 +463,17 @@ var WWRef = (function () {
   function view(w, i, turn) {
     var r = w.roles[i], over = !!w.winner, B = board(w);
     var v = { me: i, role: r, board: B, day: w.day, phase: w.phase, turn: turn, over: over, live: WW.alive(w), voters: WW.voters(w), out: dead(w),
-      flip: (w.flip || []).slice(), claims: claims(w), hushed: over ? null : hushed(w), nights: over ? nights(w) : null, stories: over ? null : stories(w), votes: votes(w), cases: over ? null : cases(w), floor: turn === "speech" || turn === "vote" || turn === "runoff vote" ? floor(w) : null, proven: over ? null : proven(w), count: null, wolf: null, seer: null, witch: null, hunter: null };
+      flip: (w.flip || []).slice(), claims: claims(w), cards: over ? [] : cards(w), hushed: over ? null : hushed(w), nights: over ? nights(w) : null, stories: over ? null : stories(w), votes: votes(w), cases: over ? null : cases(w), floor: turn === "speech" || turn === "vote" || turn === "runoff vote" ? floor(w) : null, proven: over ? null : proven(w), count: null, wolf: null, seer: null, witch: null, hunter: null };
     v.table = over ? null : bounds(w, null); /* the werewolves in as the whole table can count them */
     if (!over && r !== "wolf") { v.count = bounds(w, i); v.count.table = v.table; }
     if (r === "wolf") v.wolf = wolfView(w, i, turn);
+    /* the others who say they hold the very card this seat holds: only it knows at once that they do not */
+    v.posers = over || r === "wolf" || r === "seer" || r === "villager" ? [] : v.cards.filter(function (c) { return c.s !== i && w.alive[c.s] && c.now === r; }).map(function (c) { return c.s; });
+    /* one villager drawing the night's kill away from the gods (挡刀) is worth three to five games in a hundred to the good side at nine and twelve
+       (tools/werewolf-sim.mjs --bluffs), as long as villagers can be spared and one does it at a time. Asked cold, a model always does it or never:
+       a coin of the deal and the seat picks about one villager. It goes by the seat and what the table knows, so it tells nobody a card */
+    v.lure = !over && r === "villager" && turn === "speech" && B.n >= 9 && w.day > 1 && !v.count.lastV && (Math.imul((w.seed + 1) ^ ((i + 1) * 0x9e3779b1 | 0), 0x297a2d39) >>> 20) % B.villagers === 0 &&
+      !v.cards.some(function (c) { return c.s !== i && w.alive[c.s] && WW.GODS[c.now]; });
     if (r === "seer") v.seer = { checks: w.events.filter(function (e) { return e.k === "check"; }).map(function (e) { return { s: e.s, wolf: e.wolf, d: e.d }; }),
       /* whoever else claims the seer lies, and the seer alone knows it at once: a check on them is a night lost (the owner's
          game, 2026-12-24). good: still in and proven good to all */
@@ -467,6 +505,7 @@ var WWRef = (function () {
     if (q.k === "player") return { k: q.k, s: x, alive: w.alive[x],
       said: w.events.filter(function (e) { return talk(e) && e.s === x; }).map(function (e) { return { d: e.d, k: e.k, text: e.text, drop: !!e.drop }; }),
       claim: claims(w).filter(function (c) { return c.s === x; })[0] || null,
+      cards: ((cards(w).filter(function (c) { return c.s === x; })[0]) || { said: [] }).said,
       unheard: ((floor(w) || {}).unheard || []).filter(function (u) { return u.s === x; }).map(function (u) { return u.by; }),
       voted: vs.map(function (v) { return { d: v.d, pk: v.pk, t: target(v, x) }; }).filter(function (v) { return v.t !== undefined; }),
       against: vs.map(function (v) { var b = v.by.filter(function (c) { return c.t === x; })[0]; return { d: v.d, pk: v.pk, from: b ? b.from : [] }; }).filter(function (v) { return v.from.length; }) };
@@ -546,5 +585,5 @@ var WWRef = (function () {
     return t;
   }
 
-  return { view: view, stories: stories, pledge: pledge, charged: charged, cases: cases, turned: turned, claims: claims, look: look, heard: heard, floor: floor, spoken: spoken, table: table, hears: hears, board: board, proven: proven, bounds: bounds, claimed: claimed, spared: spared };
+  return { view: view, card: card, cards: cards, stories: stories, pledge: pledge, charged: charged, cases: cases, turned: turned, claims: claims, look: look, heard: heard, floor: floor, spoken: spoken, table: table, hears: hears, board: board, proven: proven, bounds: bounds, claimed: claimed, spared: spared };
 })();
