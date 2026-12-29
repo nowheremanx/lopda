@@ -460,16 +460,18 @@ var generateMap = (function () {
     function stand(m, most, island) {
       var size = MARK.size(m.what), best = null, d = most * most, f = -1, near = 1e9, x, y, q; if (!size) return false;
       for (y = 0; y < H; y += 2) for (x = 0; x < W; x += 2) { q = land.back(x, y); var e = (q[0] - m.at[0]) * (q[0] - m.at[0]) + (q[1] - m.at[1]) * (q[1] - m.at[1]); if (e < near) { near = e; f = y * W + x; } }
-      if (f < 0 || near > 30) return false;
+      /* what stands a little way off, over the water, is still in the view: at the edge, on the water */
+      var away = near > 30; if (f < 0 || away && !(m.famous && near < 90 * 90 && land.wet[f])) return null;
+      if (away) { if (!island) return false; most = 60; }
       var tx = f % W, ty = (f - tx) / W, block = land.face[f];
-      for (y = Math.max(1, ty - 34); y < ty + 30; y++) for (x = Math.max(0, tx - 34); x < tx + 30; x++) {
+      for (y = Math.max(1, ty - 50); y < ty + 50; y++) for (x = Math.max(0, tx - 50); x < tx + 50; x++) {
         var cx = x + (size[0] >> 1), cy = y + (size[1] >> 1), e2 = (cx - tx) * (cx - tx) + (cy - ty) * (cy - ty);
         if (e2 < d && cx < W && cy < H && (land.face[cy * W + cx] === block || island) && free(island ? roads : used, x, y, size[0], size[1])) { d = e2; best = [x, y]; }
       }
       if (!best) return false;
       take(best[0] - 1, best[1] - 1, size[0] + 2, size[1] + 2); put.push({ art: m.what, name: m.name, x: best[0], y: best[1], famous: !!m.famous }); return true;
     }
-    var lost = []; marks.filter(function (m) { return m.famous; }).forEach(function (m) { if (!stand(m, 30) && !stand(m, 34, true)) lost.push(m.name); });
+    var lost = []; marks.filter(function (m) { return m.famous; }).forEach(function (m) { if (stand(m, 30) === false && !stand(m, 34, true)) lost.push(m.name); });
     function clear(e) { var q = shopAt(e); return !put.some(function (p) { var s = MARK.size(p.art); return q[0] < p.x + s[0] && p.x < q[0] + q[2] && q[1] < p.y + s[1] && p.y < q[1] + q[3]; }); }
 
     /* a first order that needs no corner: three roads in a row, the shop on the second, the door on the third */
@@ -497,7 +499,7 @@ var generateMap = (function () {
       if (!best) break; shops.push(best); take.apply(null, shopAt(best));
     }
     var seen = {};
-    marks.filter(function (m) { return !m.famous && (seen[m.what] = (seen[m.what] || 0) + 1) <= 3; }).some(function (m) { stand(m, 16); return put.length > 7; });
+    marks.filter(function (m) { if (m.famous || seen[m.name]) return false; seen[m.name] = 1; return (seen[m.what] = (seen[m.what] || 0) + 1) <= 3; }).some(function (m) { stand(m, 16); return put.length > 7; });
 
     /* the names, each once, where they fit: along one road, or along two that carry the same one */
     var signs = [], said = {}, missing = {}, written = [];
