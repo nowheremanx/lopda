@@ -2,7 +2,7 @@
 var POModel = (function () {
   "use strict";
   var EMOJI = /[\uD800-\uDFFF\u2600-\u27BF]/;
-  var MAX_OPTIONS = 30, MAX_LISTS = 20, MAX_PICKS = 60;
+  var MAX_OPTIONS = 30, MAX_PICKS = 60;
 
   function clean(s) { return String(s == null ? "" : s).replace(/\s+/g, " ").trim(); }
   function cut(s, n) { s = clean(s); return s.length <= n ? s : s.slice(0, n); }
@@ -55,7 +55,8 @@ var POModel = (function () {
     try { return JSON.parse(s.slice(a, b + 1)); } catch (e) { return null; }
   }
 
-  /* An answer is a proposal, never a command: one short single line, no repeats from this round. */
+  /* An answer is a proposal, never a command: one short single line, no repeats from this round,
+     plus a short follow-up hint relevant to the question. */
   function cleanPick(raw, excluded) {
     if (!raw || typeof raw !== "object") return null;
     if (typeof raw.pick !== "string") return null;
@@ -65,16 +66,27 @@ var POModel = (function () {
     if (!pick) return null;
     var ex = (excluded || []).map(function (x) { return String(x).toLowerCase(); });
     if (ex.indexOf(pick.toLowerCase()) >= 0) return null;
-    var tags = [];
-    if (Array.isArray(raw.tags)) {
-      for (var i = 0; i < raw.tags.length && tags.length < 2; i++) {
-        if (typeof raw.tags[i] !== "string") continue;
-        var rt = raw.tags[i];
-        var t = plain(rt) ? cut(rt, 6) : "";
-        if (t && tags.indexOf(t) < 0) tags.push(t);
-      }
+    var hint = "";
+    if (typeof raw.hint === "string" && plain(raw.hint.trim()) && raw.hint.trim().length <= 32)
+      hint = cut(raw.hint, 32);
+    return { pick: pick, hint: hint };
+  }
+
+  /* AI sentence splitting: a cleaned list of two or more concrete options. */
+  function cleanItems(raw) {
+    var arr = Array.isArray(raw) ? raw : (raw && typeof raw === "object" ? raw.items : null);
+    if (!Array.isArray(arr)) return null;
+    var out = [], seen = {};
+    for (var i = 0; i < arr.length && out.length < MAX_OPTIONS; i++) {
+      if (typeof arr[i] !== "string") continue;
+      var s = arr[i].trim();
+      if (!plain(s) || s.length > 40) continue;
+      var k = s.toLowerCase();
+      if (seen[k]) continue;
+      seen[k] = 1;
+      out.push(s);
     }
-    return { pick: pick, tags: tags };
+    return out.length >= 2 ? out : null;
   }
 
   function offlinePick(bank, excluded, seed) {
@@ -86,20 +98,12 @@ var POModel = (function () {
     return avail[i];
   }
 
-  function fresh() { return { v: 1, lists: [], picks: [], last: {} }; }
+  function fresh() { return { v: 1, picks: [], last: {} }; }
 
   function normalize(d) {
     if (!d || typeof d !== "object") return fresh();
     if (d.v > 1) return null;                       /* never overwrite a newer save */
     var s = fresh();
-    if (Array.isArray(d.lists)) {
-      for (var i = 0; i < d.lists.length && s.lists.length < MAX_LISTS; i++) {
-        var l = d.lists[i];
-        if (!l || typeof l !== "object") continue;
-        var items = parseOptions(Array.isArray(l.items) ? l.items.join("\n") : "");
-        if (items.length) s.lists.push({ id: cut(l.id, 24) || "l" + i, name: cut(l.name, 24), items: items });
-      }
-    }
     if (Array.isArray(d.picks)) {
       for (var j = 0; j < d.picks.length && s.picks.length < MAX_PICKS; j++) {
         var p = d.picks[j];
@@ -125,8 +129,6 @@ var POModel = (function () {
   }
 
   function trim(s) {
-    s.lists = s.lists.slice(0, MAX_LISTS);
-    for (var i = 0; i < s.lists.length; i++) s.lists[i].items = s.lists[i].items.slice(0, MAX_OPTIONS);
     s.picks = s.picks.slice(0, MAX_PICKS);
     var keys = Object.keys(s.last);
     if (keys.length > 24) keys.sort(function (a, b) { return s.last[b][0] > s.last[a][0] ? 1 : -1; });
@@ -135,9 +137,10 @@ var POModel = (function () {
   }
 
   return {
-    MAX_OPTIONS: MAX_OPTIONS, MAX_LISTS: MAX_LISTS, MAX_PICKS: MAX_PICKS,
+    MAX_OPTIONS: MAX_OPTIONS, MAX_PICKS: MAX_PICKS,
     clean: clean, cut: cut, plain: plain, parseOptions: parseOptions, keyOf: keyOf,
     shuffle: shuffle, draw: draw, extractJson: extractJson, cleanPick: cleanPick,
-    offlinePick: offlinePick, fresh: fresh, normalize: normalize, remember: remember, trim: trim
+    cleanItems: cleanItems, offlinePick: offlinePick, fresh: fresh, normalize: normalize,
+    remember: remember, trim: trim
   };
 }());

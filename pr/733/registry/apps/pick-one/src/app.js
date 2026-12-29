@@ -1,12 +1,13 @@
-/* Pick One: screens and PAD wiring. One page at a time on #stage; drafts are kept across renders. */
+/* Pick One: screens and PAD wiring. Touch first, no chin D-pad, flat paper LCD. */
 (function () {
   "use strict";
   var M = POModel, W = POWords[PAD.lang === "en" ? "en" : "zh"];
   var stage = document.getElementById("stage");
-  var S = M.fresh(), page = "home", tab = "ai", logTab = "decisions", readOnly = false;
-  var homeDraft = "", refineDraft = "", mineDraft = "", listNameDraft = "", editingId = "";
-  var session = null, aiState = "", statusMsg = "", confirmClear = false, confirmId = "";
+  var S = M.fresh(), page = "home", readOnly = false;
+  var homeDraft = "", mineDraft = "", refineDraft = "", splitNote = "";
+  var session = null, aiState = "", statusMsg = "", confirmClear = false;
   var backFn = null, menuBound = false, offlineSeed = 0;
+  var QUICK = ["breakfast", "lunch", "dinner", "late", "drink", "weekend", "relax", "watch"];
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -34,15 +35,37 @@
   function sfx(n) { if (PAD.sfx) PAD.sfx(n); }
   function save() { if (!readOnly) PAD.save("save", M.trim(S)); }
   function canUseAi() { return typeof PAD.ai === "object" && !!PAD.ai && typeof PAD.ai.choose === "function"; }
-  function go(p) { page = p; statusMsg = ""; confirmClear = false; confirmId = ""; render(); }
+  /* "ask" is not blocked: the runtime shows the aiSends sheet on the first chat() from a tap (SPEC 6.12). */
+  function aiBlocked() { return !canUseAi() || aiState === "nokey" || aiState === "off" || aiState === "over"; }
+  function go(p) { page = p; statusMsg = ""; confirmClear = false; render(); }
   function flash(msg) { statusMsg = msg; render(); }
   function when(ts) {
     var d = new Date(ts), p = function (n) { return n < 10 ? "0" + n : "" + n; };
     return (d.getMonth() + 1) + "/" + d.getDate() + " " + p(d.getHours()) + ":" + p(d.getMinutes());
   }
-  function listById(id) {
-    for (var i = 0; i < S.lists.length; i++) if (S.lists[i].id === id) return S.lists[i];
-    return null;
+  function histPicks(sess) {
+    return sess.history.map(function (h) { return h.pick; });
+  }
+  function defaultHint(sess) {
+    var sc = sess.scene ? sceneOf(sess.scene) : null;
+    return sc ? sc.hint : W.genericHint;
+  }
+  function recordPick(sess, entry) {
+    sess.history = sess.history.slice(0, sess.cursor + 1);
+    sess.history.push(entry);
+    sess.cursor = sess.history.length - 1;
+    sess.pick = entry.pick;
+    sess.hint = entry.hint || defaultHint(sess);
+    sess.offline = !!entry.offline;
+    sess.say = entry.say || "";
+  }
+  function restore(sess) {
+    var e = sess.history[sess.cursor];
+    if (!e) return;
+    sess.pick = e.pick;
+    sess.hint = e.hint || defaultHint(sess);
+    sess.offline = !!e.offline;
+    sess.say = "";
   }
 
   function syncBack() {
@@ -59,17 +82,19 @@
   function syncGuard() {
     if (typeof PAD.guard !== "function") return;
     var busy = (session && session.loading) ||
-      (page === "home" && (!!homeDraft || !!mineDraft)) ||
+      (page === "home" && !!homeDraft) ||
+      (page === "mine" && !!mineDraft) ||
       (page === "proposal" && !!refineDraft);
     PAD.guard(busy ? W.guard : null);
   }
   function syncMenu() {
     if (typeof PAD.menu !== "function") return;
-    PAD.menu([{ id: "line", text: W.aiLine }]);
+    PAD.menu([{ id: "log", text: W.logTitle }, { id: "line", text: W.aiLine }]);
     if (menuBound) return;
     menuBound = true;
     PAD.on("menu", function (m) {
-      if (m.id === "line") openAiLine();
+      if (m.id === "log") { sfx("tap"); go("log"); }
+      else if (m.id === "line") openAiLine();
     });
   }
   function openAiLine() {
@@ -94,32 +119,31 @@
     var bank = W.bank[sess.scene];
     if (!bank) { session = null; flash(W.aiErr); return; }
     var key = "ai:" + sess.scene;
-    var p = M.offlinePick(bank, sess.excluded.concat(S.last[key] || []), offlineSeed++);
-    sess.pick = p;
-    sess.tags = [];
-    sess.offline = true;
-    sess.loading = false;
-    sess.say = afterErr ? W.aiErr : "";
-    sess.excluded.push(p);
+    var avoid = histPicks(sess).concat(S.last[key] || []);
+    var p = M.offlinePick(bank, avoid, offlineSeed++);
+    var sc = sceneOf(sess.scene);
+    recordPick(sess, {
+      pick: p, hint: sc ? sc.hint : W.genericHint, offline: true,
+      say: afterErr ? W.aiErr : "", refinement: sess.refinement
+    });
     M.remember(S.last, key, p);
     save();
     page = "proposal";
     render();
   }
   function askAi(sess, badAnswer) {
-    if (!canUseAi()) { offlineProposal(sess); return; }
+    if (aiBlocked()) { offlineProposal(sess); return; }
     sess.loading = true;
-    sess.offline = false;
     sess.say = badAnswer ? W.retrying : W.thinking;
     render();
     var msgs = [
       { role: "system", content: W.sys },
-      { role: "user", content: W.ask(sess.question, sess.refinement, sess.excluded) + (badAnswer ? "\n" + W.badPick : "") }
+      { role: "user", content: W.ask(sess.question, sess.refinement, histPicks(sess)) + (badAnswer ? "\n" + W.badPick : "") }
     ];
     var call;
     try {
       call = PAD.ai.chat({
-        messages: msgs, max: 120, json: true, quick: true, temperature: 0.9, game: "pickone",
+        messages: msgs, max: 140, json: true, quick: true, temperature: 0.9, game: "pickone",
         onRetry: function () { if (session === sess) { sess.say = W.retrying; render(); } }
       });
     } catch (e) { askFail(sess); return; }
@@ -128,17 +152,17 @@
       if (session !== sess) return;
       sess.call = null;
       var raw = r && r.json ? r.json : M.extractJson(r && r.text);
-      var ok = M.cleanPick(raw, sess.excluded);
+      var ok = M.cleanPick(raw, histPicks(sess));
       if (!ok) {
         if (!badAnswer) { askAi(sess, true); return; }
         askFail(sess);
         return;
       }
-      sess.pick = ok.pick;
-      sess.tags = ok.tags;
       sess.loading = false;
-      sess.say = "";
-      sess.excluded.push(ok.pick);
+      recordPick(sess, {
+        pick: ok.pick, hint: ok.hint || defaultHint(sess), offline: false,
+        say: "", refinement: sess.refinement
+      });
       M.remember(S.last, "ai:" + (sess.scene || M.cut(sess.question, 24)), ok.pick);
       save();
       page = "proposal";
@@ -157,62 +181,61 @@
   function startAi(text, sceneId) {
     var q = M.clean(text), sc = sceneId ? sceneOf(sceneId) : null;
     if (!q && !sc) { flash(W.placeholder); return; }
-    var blocked = !canUseAi() || aiState === "ask" || aiState === "nokey" || aiState === "off" || aiState === "over";
+    var blocked = aiBlocked();
     if (!sc && blocked) { flash(W.noAi); return; }
     homeDraft = "";
     session = {
       mode: "ai", scene: sc ? sc.id : "", question: sc ? sc.ask : q,
-      refinement: "", excluded: [], pick: "", tags: [], offline: false,
-      loading: false, say: "", call: null
+      refinement: "", history: [], cursor: -1, pick: "", hint: "",
+      offline: false, loading: false, say: "", call: null
     };
-    if (blocked && sc) { offlineProposal(session); return; }
+    if (blocked) { offlineProposal(session); return; }
     go("proposal");
     askAi(session);
   }
   function drawMine(sess) {
-    var key = "mine:" + (sess.listId || M.keyOf(sess.options).slice(0, 60));
+    var key = "mine:" + M.keyOf(sess.options).slice(0, 60);
     var last = (S.last[key] || [])[0] || "";
     var r = M.draw(sess.options, sess.bag, last);
-    sess.pick = r.pick;
     sess.bag = r.bag;
+    recordPick(sess, { pick: r.pick, hint: "", offline: false, say: "" });
     M.remember(S.last, key, r.pick);
     save();
     page = "proposal";
     render();
   }
-  function startMine(options, name, id) {
-    var list = M.parseOptions(options);
+  function startMine(text) {
+    var list = M.parseOptions(text);
     if (list.length < 2) { flash(W.atLeastTwo); return; }
     mineDraft = "";
-    listNameDraft = "";
-    editingId = "";
+    splitNote = "";
     sfx("tap");
     session = {
-      mode: "mine", options: list, name: name || "", listId: id || "",
-      bag: null, pick: "", tags: [], excluded: [], offline: false, loading: false, say: ""
+      mode: "mine", options: list, bag: null, history: [], cursor: -1,
+      pick: "", hint: "", offline: false, loading: false, say: "", call: null
     };
     drawMine(session);
   }
-  function startMineFromDraft() {
-    var list = M.parseOptions(mineDraft);
-    if (list.length < 2) { flash(W.atLeastTwo); return; }
-    if (list.length >= M.MAX_OPTIONS && !editingId) { flash(W.tooMany); return; }
-    var name = M.cut(listNameDraft, 24) || (editingId ? (listById(editingId) || {}).name || "" : "");
-    var id = editingId;
-    if (name) {
-      var existing = id ? listById(id) : null;
-      if (existing) { existing.name = name; existing.items = list; }
-      else {
-        id = "l" + Date.now().toString(36);
-        S.lists.unshift({ id: id, name: name, items: list });
-      }
-      save();
-    } else if (id) {
-      var old = listById(id);
-      if (old) old.items = list;
-      save();
-    }
-    startMine(list, name, id);
+  function splitWithAi() {
+    var text = M.clean(mineDraft);
+    if (!text) { flash(W.minePlaceholder); return; }
+    if (aiBlocked()) { flash(W.noAi); return; }
+    splitNote = W.thinking;
+    render();
+    var call;
+    try {
+      call = PAD.ai.chat({
+        messages: [{ role: "system", content: W.splitSys }, { role: "user", content: text }],
+        max: 300, json: true, quick: true, temperature: 0.2, game: "pickone"
+      });
+    } catch (e) { splitNote = W.splitFail; render(); return; }
+    Promise.resolve(call).then(function (r) {
+      var items = M.cleanItems(r && r.json ? r.json : M.extractJson(r && r.text));
+      if (!items) { splitNote = W.splitFail; render(); return; }
+      mineDraft = items.join("\n");
+      splitNote = W.splitDone.replace("{n}", items.length);
+      render();
+    }).catch(function () { splitNote = W.splitFail; render(); });
   }
   function settle() {
     if (!session || !session.pick || session.loading) return;
@@ -224,88 +247,57 @@
   }
 
   /* ---- pages ---- */
-  function head() {
-    var h = el("header");
-    var t = el("h1");
-    t.appendChild(el("span", "dot"));
-    t.appendChild(document.createTextNode(W.title));
-    h.appendChild(t);
-    if (page === "home") h.appendChild(mini(W.log, function () { sfx("tap"); go("log"); }));
-    else if (typeof PAD.guard !== "function") h.appendChild(mini(W.back, function () { go("home"); }));
+  function heading(text) {
+    var h = el("h2"), dot = el("span", "dot");
+    h.appendChild(dot);
+    h.appendChild(document.createTextNode(text));
     return h;
   }
   function homePage(main, footer) {
-    var tabs = el("div", "tabs");
-    [W.tabAi, W.tabMine].forEach(function (label, i) {
-      var b = el("button", "tab" + (tab === (i ? "mine" : "ai") ? " on" : ""), label);
-      b.type = "button";
-      b.addEventListener("click", function () { sfx("tap"); tab = i ? "mine" : "ai"; statusMsg = ""; render(); });
-      tabs.appendChild(b);
+    main.appendChild(heading(W.question));
+    var inp = el("input");
+    inp.type = "text";
+    inp.placeholder = W.placeholder;
+    inp.value = homeDraft;
+    inp.addEventListener("input", function () { homeDraft = inp.value; syncGuard(); });
+    inp.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.isComposing) startAi(inp.value, null); });
+    main.appendChild(inp);
+    main.appendChild(btn(W.pickForMe, function () { startAi(inp.value, null); }, "primary"));
+
+    var chips = el("div", "chips");
+    QUICK.forEach(function (id) {
+      var sc = sceneOf(id);
+      if (!sc) return;
+      var c = el("button", "chip", sc.label);
+      c.type = "button";
+      c.addEventListener("click", function () { sfx("tap"); startAi("", sc.id); });
+      chips.appendChild(c);
     });
-    main.appendChild(el("h2", null, W.question));
-    main.appendChild(tabs);
+    var more = el("button", "chip", W.moreScenes);
+    more.type = "button";
+    more.addEventListener("click", function () { sfx("tap"); go("scenes"); });
+    chips.appendChild(more);
+    main.appendChild(chips);
+    main.appendChild(el("p", "muted", W.hintOne));
 
-    if (tab === "ai") {
-      var inp = el("input");
-      inp.type = "text";
-      inp.placeholder = W.placeholder;
-      inp.value = homeDraft;
-      inp.addEventListener("input", function () { homeDraft = inp.value; syncGuard(); });
-      inp.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.isComposing) startAi(inp.value, null); });
-      main.appendChild(inp);
-
-      var chips = el("div", "chips");
-      W.scenes.forEach(function (sc) {
-        var c = el("button", "chip", sc.label);
-        c.type = "button";
-        c.addEventListener("click", function () { sfx("tap"); startAi("", sc.id); });
-        chips.appendChild(c);
-      });
-      main.appendChild(chips);
-      main.appendChild(btn(W.pickForMe, function () { startAi(inp.value, null); }, "primary"));
-      main.appendChild(el("p", "muted", W.hintOne));
-
-      var blocked = !canUseAi() || aiState === "ask" || aiState === "nokey" || aiState === "off" || aiState === "over";
-      if (blocked) {
-        main.appendChild(el("p", "note", W.noAi));
-        if (PAD.ai && typeof PAD.ai.openSettings === "function") {
-          main.appendChild(btn(W.setupAi, function () { openAiLine(); }, "quiet"));
-        }
-      }
-    } else {
-      main.appendChild(el("h2", null, W.mineTitle));
-      main.appendChild(el("p", "muted", W.mineHint));
-      var area = el("textarea");
-      area.placeholder = W.minePlaceholder;
-      area.value = mineDraft;
-      area.addEventListener("input", function () { mineDraft = area.value; syncGuard(); });
-      main.appendChild(area);
-      var nm = el("input");
-      nm.type = "text";
-      nm.placeholder = W.listName;
-      nm.value = listNameDraft;
-      nm.addEventListener("input", function () { listNameDraft = nm.value; });
-      main.appendChild(nm);
-      main.appendChild(btn(W.startPick, startMineFromDraft, "primary"));
-      if (S.lists.length) {
-        main.appendChild(el("p", "muted", W.savedLists));
-        S.lists.forEach(function (l) {
-          var row = el("div", "rowline listrow"), txt = el("div", "txt");
-          txt.appendChild(el("span", null, l.name));
-          txt.appendChild(el("span", "muted", l.items.length + " / " + M.MAX_OPTIONS));
-          row.appendChild(txt);
-          row.appendChild(mini(W.draw, function () { sfx("tap"); startMine(l.items, l.name, l.id); }, "primary", W.useList));
-          row.appendChild(mini(W.edit, function () {
-            sfx("tap"); tab = "mine"; mineDraft = l.items.join("\n"); listNameDraft = l.name; editingId = l.id; render();
-          }));
-          row.appendChild(mini(W.del, function () {
-            if (confirmId === l.id) { S.lists = S.lists.filter(function (x) { return x.id !== l.id; }); confirmId = ""; save(); sfx("tap"); render(); }
-            else { confirmId = l.id; render(); }
-          }));
-          main.appendChild(row);
-        });
-      }
+    if (aiBlocked()) {
+      main.appendChild(el("p", "note", W.noAi));
+      if (PAD.ai && typeof PAD.ai.openSettings === "function")
+        main.appendChild(btn(W.setupAi, function () { openAiLine(); }, "quiet"));
     }
+    main.appendChild(btn(W.mineEntry, function () { sfx("tap"); go("mine"); }, "quiet"));
+  }
+  function scenesPage(main, footer) {
+    main.appendChild(heading(W.sceneTitle));
+    W.scenes.forEach(function (sc) {
+      var row = el("button", "sceneRow");
+      row.type = "button";
+      row.appendChild(el("span", "nm", sc.label));
+      row.appendChild(el("span", "muted", sc.ask));
+      row.addEventListener("click", function () { sfx("tap"); startAi("", sc.id); });
+      main.appendChild(row);
+    });
+    footer.appendChild(btn(W.back, function () { go("home"); }, "quiet"));
   }
   function proposalPage(main, footer) {
     var sess = session;
@@ -313,7 +305,7 @@
     main.appendChild(el("h2", null, W.orMaybe));
     var card = el("div", "card"), where = el("div", "where");
     where.appendChild(el("span", "dot"));
-    var label = sess.mode === "mine" ? (sess.name || W.tabMine) :
+    var label = sess.mode === "mine" ? W.mineEntry :
       (sess.scene ? sceneOf(sess.scene).label : M.cut(sess.question, 18));
     where.appendChild(document.createTextNode(label));
     where.appendChild(el("span", "sp"));
@@ -324,129 +316,126 @@
     where.appendChild(load);
     card.appendChild(where);
     card.appendChild(el("div", "pick", sess.pick));
-    var foot = el("div", "foot"), tags = el("div", "tags");
-    (sess.tags || []).forEach(function (t) { tags.appendChild(el("span", null, t)); });
-    foot.appendChild(tags);
+    var foot = el("div", "foot");
+    foot.appendChild(el("div", "tags"));
     foot.appendChild(el("span", "status", sess.loading ? W.thinking : (sess.say || (sess.offline ? W.offline : ""))));
     card.appendChild(foot);
     main.appendChild(card);
+
     if (sess.mode === "ai") {
       var row = el("div", "refine"), ri = el("input");
       ri.type = "text";
-      ri.placeholder = W.refinePlaceholder;
+      ri.placeholder = W.refinePrefix + (sess.hint || defaultHint(sess));
       ri.value = refineDraft;
       ri.addEventListener("input", function () { refineDraft = ri.value; syncGuard(); });
-      ri.addEventListener("keydown", function (e) {
-        if (e.key === "Enter" && !e.isComposing) refine(ri.value);
-      });
+      ri.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.isComposing) refine(ri.value); });
       row.appendChild(ri);
       row.appendChild(mini(W.refine, function () { refine(ri.value); }, "primary"));
       main.appendChild(row);
     } else {
-      main.appendChild(el("p", "muted", sess.name || W.mineHint));
+      main.appendChild(el("p", "muted", W.mineHint));
     }
+
     footer.appendChild(btn(W.justThis, settle, "primary"));
-    footer.appendChild(btn(W.another, function () {
+    var duo = el("div", "duo");
+    duo.appendChild(btn(W.another, function () {
       sfx("tap");
       if (sess.loading) return;
       if (sess.mode === "mine") drawMine(sess);
-      else if (canUseAi()) askAi(sess);
-      else offlineProposal(sess);
+      else askAi(sess);
     }, "quiet"));
+    var prev = btn(W.prev, function () {
+      if (sess.loading || sess.cursor <= 0) return;
+      sfx("tap");
+      sess.cursor--;
+      restore(sess);
+      render();
+    }, "quiet");
+    if (sess.cursor <= 0) prev.className += " idle";
+    duo.appendChild(prev);
+    footer.appendChild(duo);
   }
   function refine(text) {
     var sess = session;
     if (!sess || sess.loading || sess.mode !== "ai") return;
     var v = M.cut(text, 60);
-    if (!v) { flash(W.refinePlaceholder); return; }
+    if (!v) return;
     refineDraft = "";
     sess.refinement = v;
     sfx("tap");
     go("proposal");
-    if (canUseAi()) askAi(sess);
-    else offlineProposal(sess);
+    askAi(sess);
   }
   function donePage(main, footer) {
     main.appendChild(el("h2", null, W.done));
     var card = el("div", "card"), where = el("div", "where");
     where.appendChild(el("span", "dot"));
     where.appendChild(document.createTextNode(session ? (session.mode === "ai" ? W.aiTag : W.localTag) : ""));
+    where.appendChild(el("span", "sp"));
     card.appendChild(where);
     card.appendChild(el("div", "pick", session ? session.pick : ""));
+    var foot = el("div", "foot");
+    foot.appendChild(el("div", "tags"));
+    card.appendChild(foot);
     main.appendChild(card);
     main.appendChild(el("p", "muted", W.noted));
     footer.appendChild(btn(W.pickAnother, function () { session = null; go("home"); }, "primary"));
-    footer.appendChild(btn(W.seeLog, function () { sfx("tap"); logTab = "decisions"; go("log"); }, "quiet"));
+    footer.appendChild(btn(W.seeLog, function () { sfx("tap"); go("log"); }, "quiet"));
+  }
+  function minePage(main, footer) {
+    main.appendChild(heading(W.mineTitle));
+    var area = el("textarea");
+    area.placeholder = W.minePlaceholder;
+    area.value = mineDraft;
+    area.addEventListener("input", function () { mineDraft = area.value; syncGuard(); });
+    main.appendChild(area);
+    main.appendChild(el("p", "muted", W.mineHint));
+    if (!aiBlocked()) main.appendChild(btn(W.splitWithAi, splitWithAi, "quiet"));
+    if (splitNote) main.appendChild(el("p", "note", splitNote));
+    main.appendChild(btn(W.startPick, function () { startMine(area.value); }, "primary"));
   }
   function logPage(main, footer) {
-    var tabs = el("div", "tabs");
-    [W.tabLog, W.tabLists].forEach(function (label, i) {
-      var b = el("button", "tab" + (logTab === (i ? "lists" : "decisions") ? " on" : ""), label);
-      b.type = "button";
-      b.addEventListener("click", function () { sfx("tap"); logTab = i ? "lists" : "decisions"; render(); });
-      tabs.appendChild(b);
+    main.appendChild(heading(W.logTitle));
+    if (!S.picks.length) main.appendChild(el("p", "note", W.emptyLog));
+    S.picks.forEach(function (p) {
+      var row = el("div", "listrow"), txt = el("div", "txt");
+      txt.appendChild(el("span", "rowline", p.text));
+      txt.appendChild(el("span", "muted", when(p.at) + " · " + (p.mode === "ai" ? W.aiTag : W.localTag)));
+      row.appendChild(txt);
+      row.appendChild(mini(W.del, function () {
+        S.picks = S.picks.filter(function (x) { return x.i !== p.i; });
+        save(); sfx("tap"); render();
+      }));
+      main.appendChild(row);
     });
-    main.appendChild(el("h2", null, W.logTitle));
-    main.appendChild(tabs);
-    if (logTab === "decisions") {
-      if (!S.picks.length) main.appendChild(el("p", "note", W.emptyLog));
-      S.picks.forEach(function (p) {
-        var row = el("div", "listrow"), txt = el("div", "txt");
-        txt.appendChild(el("span", "rowline", p.text));
-        txt.appendChild(el("span", "muted", when(p.at) + " · " + (p.mode === "ai" ? W.aiTag : W.localTag)));
-        row.appendChild(txt);
-        row.appendChild(mini(W.del, function () {
-          S.picks = S.picks.filter(function (x) { return x.i !== p.i; });
-          save(); sfx("tap"); render();
-        }));
-        main.appendChild(row);
-      });
-    } else {
-      if (!S.lists.length) main.appendChild(el("p", "note", W.emptyLists));
-      S.lists.forEach(function (l) {
-        var row = el("div", "listrow"), txt = el("div", "txt");
-        txt.appendChild(el("span", "rowline", l.name));
-        txt.appendChild(el("span", "muted", l.items.length + " / " + M.MAX_OPTIONS));
-        row.appendChild(txt);
-        row.appendChild(mini(W.draw, function () { sfx("tap"); startMine(l.items, l.name, l.id); }, "primary", W.useList));
-        row.appendChild(mini(W.edit, function () {
-          sfx("tap"); tab = "mine"; mineDraft = l.items.join("\n"); listNameDraft = l.name; editingId = l.id; go("home");
-        }));
-        row.appendChild(mini(W.del, function () {
-          if (confirmId === l.id) { S.lists = S.lists.filter(function (x) { return x.id !== l.id; }); confirmId = ""; save(); sfx("tap"); render(); }
-          else { confirmId = l.id; render(); }
-        }));
-        main.appendChild(row);
-      });
-    }
     if (confirmClear) {
       main.appendChild(el("p", "note", W.confirmClear));
       footer.appendChild(btn(W.cancel, function () { confirmClear = false; render(); }, "primary"));
       footer.appendChild(btn(W.clear, function () {
-        S.lists = []; S.picks = []; S.last = {}; confirmClear = false; save(); sfx("tap"); render();
+        S.picks = []; S.last = {}; confirmClear = false; save(); sfx("tap"); render();
       }, "quiet"));
-    } else if (S.picks.length || S.lists.length) {
+    } else if (S.picks.length) {
       footer.appendChild(btn(W.clear, function () { confirmClear = true; render(); }, "quiet"));
     }
   }
   function helpPage(main, footer) {
     main.appendChild(el("h2", null, W.helpTitle));
     [W.help1, W.help2, W.help3, W.help4].forEach(function (s) { main.appendChild(el("p", "muted", s)); });
-    if (PAD.ai && typeof PAD.ai.openSettings === "function") {
+    if (PAD.ai && typeof PAD.ai.openSettings === "function")
       main.appendChild(btn(W.aiLine, function () { openAiLine(); }, "quiet"));
-    }
     footer.appendChild(btn(W.back, function () { go("home"); }, "primary"));
   }
 
   function render() {
     stage.className = (page === "proposal" || page === "done") ? "p-card" : "";
     stage.textContent = "";
-    stage.appendChild(head());
     var main = el("main"), footer = el("footer");
     if (statusMsg) main.appendChild(el("p", "note", statusMsg));
     if (page === "home") homePage(main, footer);
+    else if (page === "scenes") scenesPage(main, footer);
     else if (page === "proposal") proposalPage(main, footer);
     else if (page === "done") donePage(main, footer);
+    else if (page === "mine") minePage(main, footer);
     else if (page === "log") logPage(main, footer);
     else helpPage(main, footer);
     stage.appendChild(main);
@@ -463,13 +452,11 @@
         if (p) p.click();
       } else if (b === "b") {
         if (confirmClear) { confirmClear = false; render(); }
-        else if (confirmId) { confirmId = ""; render(); }
-        else if (page === "home") { if (tab === "mine") { tab = "ai"; sfx("tap"); render(); } }
-        else { if (session && session.call) { try { session.call.stop(); } catch (e) {} session.call = null; } session = null; go("home"); }
-      } else if (b === "left" || b === "right") {
-        var d = b === "right" ? 1 : -1;
-        if (page === "home") { tab = d > 0 ? "mine" : "ai"; sfx("tap"); render(); }
-        else if (page === "log") { logTab = d > 0 ? "lists" : "decisions"; sfx("tap"); render(); }
+        else if (page !== "home") {
+          if (session && session.call) { try { session.call.stop(); } catch (e) {} session.call = null; }
+          session = null;
+          go("home");
+        }
       }
     });
     PAD.on("help", function () { go("help"); });

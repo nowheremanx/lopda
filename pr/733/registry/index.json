@@ -2329,19 +2329,19 @@
       ],
       "aiSends": {
         "zh": {
-          "when": "只在你点「帮我定一个」「换一个」或「改」的时候发；选了「不用 AI」就只用离线备选。",
-          "out": "你写的那一句或点下的场景、补的那一句（如「微辣 / 清淡点」）、这一轮已经给过而要避开的提议。",
-          "not": "以前轮次的句子、记录、存下的清单、日期、你在哪、你的名字。"
+          "when": "只在你点「帮我定一个」「换一个」「改」或「让 AI 分一分」的时候发；选了「不用 AI」就只用离线备选。",
+          "out": "你写的那一句或点下的场景、补的那一句（如「微辣 / 清淡点」）、这一轮已经给过而要避开的提议；在「从我的里挑」里写的那一句（用于分出备选）。",
+          "not": "以前轮次的句子、决定、日期、你在哪、你的名字。"
         },
         "en": {
-          "when": "Sent only when you press \"Pick for me\", \"Another\" or \"Refine\"; \"No AI\" uses built-in offline picks.",
-          "out": "the line you wrote or the scene you tapped, your refinement (such as \"mild / lighter\"), and the suggestions already given in this round so they can be avoided.",
-          "not": "earlier rounds, your decisions, your saved lists, the date, where you are, your name."
+          "when": "Sent only on \"Pick for me\", \"Another\", \"Refine\" or \"Split with AI\"; \"No AI\" uses offline picks.",
+          "out": "your line or the scene you tapped, your refinement, suggestions already shown this round to avoid; and the line you wrote in \"From mine\" when splitting options.",
+          "not": "earlier rounds, your decisions, the date, where you are, your name."
         }
       },
       "path": "apps/pick-one/index.html",
-      "sha256": "4a8162085ff72cedf55051c36b708e47dfcff5f27565738f7578034e576e3dc0",
-      "bytes": 33783
+      "sha256": "f39e0be23fc41e422b88d3f55c7fdda1be6b0487eb52e63cc873ca91f6662ae0",
+      "bytes": 44140
     },
     {
       "spec": "lopda/1",
