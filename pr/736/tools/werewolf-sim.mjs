@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 狼人杀 / Werewolf balance lab for the six-, nine- and twelve-seat boards (docs/design/werewolf.md). Usage:
 //   node tools/werewolf-sim.mjs [--seats 6|9|12] [--games 5000] [--seed 1] [--json]
+//   node tools/werewolf-sim.mjs --bluffs [--seats 6|9|12] [--games 4000]  what pretending to be another role is worth
 //   node tools/werewolf-sim.mjs --plans [--seats 6|9|12] [--games 2500]   one role plays differently, all else the same
 // Loads registry/apps/werewolf/src/rules.js and bots.js in a vm and plays whole games with rule bots under a few
 // assumptions about how the players behave. No AI, no dependencies; the tests import playGame from here.
@@ -144,6 +145,95 @@ export function planRate(eng, plan, sense, games, seed0 = 1, seats = 6, save = 1
   return wolf / games;
 }
 
+/* bluffing (假装, --bluffs): what a false word about one's own card is worth to each side. Here the werewolves look for the gods, not at random:
+   once no seer claim is left to kill, their pick lands on a living god with chance NOSE. What is said moves that pick and the votes:
+   bite: the chance that the werewolves believe a villager who shows as a god; trust: the chance that the table lets go of a player who, about
+   to be voted out, names a god that nobody else claims; harm: the chance that the witch, with nobody better, poisons whoever shows as a god (her own
+   card, or a second hunter). Facts a bot cannot know (whom they believe) are these knobs; everything else goes by the rules */
+export const NOSE = 0.5;
+const god = (s, x) => !!{ seer: 1, witch: 1, hunter: 1, idiot: 1 }[s.roles[x]];
+const inn = (s, f) => s.roles.map((r, x) => x).filter((x) => s.alive[x] && f(x));
+const flipped = (s, x) => !!(s.flip && s.flip.includes(x));
+export function bluff({ nose = NOSE, lure = null, night = false, bite = 0.5, harm = 0, trust = 0.5, wolfOut = false, goodOut = false, fakeSeer = null, godsSpeak = false } = {}) {
+  return ({ WW, WWBots }, s, d, a, p, rng) => {
+    const z = s.z = s.z || { lure: null, out: {}, day: 0 };
+    if (d.kind === "wolf") {
+      const k = WWBots.know(s, d.seats[0]);
+      const seers = k.order.filter((x) => d.options.includes(x) && !isWolf(s, x));
+      /* the claimed seer first; of two, one whose check is false to their own eyes (a werewolf called good) is not the real one */
+      if (seers.length) { const ok = seers.filter((x) => !k.claims[x].some((c) => c.wolf !== isWolf(s, c.s))); return { target: oneOf(rng, ok.length ? ok : seers) }; }
+      if (z.lure !== null && s.alive[z.lure] && rng() < bite) return { target: z.lure };
+      const told = Object.keys(z.out).map(Number).filter((x) => s.alive[x] && !isWolf(s, x) && god(s, x)); /* a god who had to say so */
+      if (told.length) return { target: told[0] };
+      const g = d.options.filter((x) => god(s, x) && !flipped(s, x)), all = d.options.filter((x) => !isWolf(s, x) && !flipped(s, x));
+      return g.length && rng() < nose ? { target: oneOf(rng, g) } : all.length ? { target: oneOf(rng, all) } : undefined;
+    }
+    if (d.kind === "witch" && harm && d.canPoison && !a.save && a.poison == null && s.day > 1 && z.lure !== null && s.alive[z.lure] && rng() < harm) return { poison: z.lure };
+    if (d.kind === "speak" && !d.pk) {
+      /* a villager shows as a god (not the seer) from the day `when` says so; one at a time */
+      if (night && z.lure === d.seat && s.day > z.day) { z.lure = null; (z.done = z.done || {})[d.seat] = 1; } /* one night, then the truth */
+      if (lure && s.roles[d.seat] === "villager" && !(z.done && z.done[d.seat]) && (z.lure === null || !s.alive[z.lure]) && lure(s)) { z.lure = d.seat; z.day = s.day; }
+      /* a villager claims the seer on day 1 with a good check on somebody, and takes it back in the next speech (or keeps it). Between three claims
+         the true one is harder to tell than between two: the same odds against each false one (the bots' read is for a pair) */
+      if (fakeSeer && s.roles[d.seat] === "villager") {
+        if (z.read === undefined) z.read = p.read;
+        const odds = z.read / (1 - z.read), on = z.fake === undefined && s.day === 1 || z.fake !== d.seat || fakeSeer === "kept";
+        p.read = on && z.dilute !== false ? odds / (odds + 2) : z.read;
+        if (s.day === 1 && z.fake === undefined) {
+          z.fake = d.seat;
+          return { text: "", claim: { role: "seer", results: [{ s: oneOf(rng, inn(s, (x) => x !== d.seat)), wolf: false }] } };
+        }
+        if (z.fake === d.seat && fakeSeer === "back") { z.dilute = false; p.read = z.read; }
+        if (z.fake === d.seat && fakeSeer === "back") s.events.forEach((e) => { if (e.s === d.seat && e.claim) delete e.claim; });
+      }
+      return;
+    }
+    if (d.kind === "vote" && !d.pk && (wolfOut || goodOut || godsSpeak)) {
+      const n = {}; a.votes.forEach((t) => { if (t !== null) n[t] = (n[t] || 0) + 1; });
+      const top = +Object.keys(n).sort((x, y) => n[y] - n[x])[0];
+      if (!(top >= 0) || z.out[top] || s.events.some((e) => e.s === top && e.claim)) return;
+      const wolf = isWolf(s, top), real = god(s, top);
+      if (wolf ? !wolfOut : !(real || goodOut)) return;
+      z.out[top] = 1;
+      /* it names a god; a liar is answered when the real one is in, half of the time (the other half they keep hiding), and then goes out all
+         the same, with that god known to the werewolves */
+      if (!real && board(s) > 6) { const r = inn(s, (x) => s.roles[x] === "hunter"); if (r.length && rng() < 0.5) { z.out[r[0]] = 1; return; } }
+      if (!real && board(s) === 6) { const r = inn(s, (x) => s.roles[x] === "witch"); if (r.length && rng() < 0.5) { z.out[r[0]] = 1; return; } }
+      if (rng() >= trust) return;
+      const o = d.options.filter((x) => x !== top && !z.out[x]);
+      if (!o.length) return;
+      const t = hunch(s, o, p, rng);
+      return { votes: a.votes.map((v, i) => (v === top && !isWolf(s, i) ? (t === i ? null : t) : v)) };
+    }
+  };
+}
+const board = (s) => s.roles.length;
+/* as many villagers left as gods, or more, and two at least: a night spent on one of them is a night lost to the werewolves */
+const spare = (s) => { const v = inn(s, (x) => s.roles[x] === "villager").length, g = inn(s, (x) => god(s, x)).length; return v >= 2 && v >= g; };
+const late = (s) => s.day >= 2;
+export const BLUFFS = [
+  { id: "nobody-bluffs", zh: "没人伪装，狼一半时候能认出神", o: {} },
+  { id: "gods-blend-in", zh: "神也自称平民，狼认不出来（刀人全靠猜）", o: { nose: 0 } },
+  { id: "gods-in-the-open", zh: "平民都老实认平民，狼每次都认得出神", o: { nose: 1 } },
+  { id: "lure-day-1", zh: "一个平民第一天起装神，狼一半会信", o: { lure: () => true } },
+  { id: "lure-day-2", zh: "第二天起", o: { lure: late } },
+  { id: "lure-spare", zh: "第二天起，平民比神多或一样多才装", o: { lure: (s) => late(s) && spare(s) } },
+  { id: "lure-one-night", zh: "同上，只装一晚，第二天没死就说实话", o: { lure: (s) => late(s) && spare(s), night: true } },
+  { id: "lure-spare-sure", zh: "同上，狼一定信", o: { lure: (s) => late(s) && spare(s), bite: 1 } },
+  { id: "lure-always-sure", zh: "一直有平民装神，狼一定信", o: { lure: late, bite: 1 } },
+  { id: "lure-poisoned", zh: "平民多时才装，但女巫三成会误毒", o: { lure: (s) => late(s) && spare(s), harm: 0.3 } },
+  { id: "fake-seer", zh: "平民第一天假跳预言家，第二天收回", o: { fakeSeer: "back" } },
+  { id: "fake-seer-kept", zh: "平民假跳预言家，不收回", o: { fakeSeer: "kept" } },
+  { id: "truth-saves", zh: "快被投时只有真神报身份，一半人信", o: { godsSpeak: true } },
+  { id: "wolf-names-a-god", zh: "快被投的狼也自称神", o: { wolfOut: true } },
+  { id: "all-name-a-god", zh: "狼和平民快被投时都自称神", o: { wolfOut: true, goodOut: true } },
+  /* what the prompts of 0.11.0 ask for, all of it at once: the gods better hidden, one villager luring while there are villagers to spare, everybody naming a god when voted */
+  { id: "everybody", zh: "三样一起：神藏得更好、平民多时挡刀、快被投时谁都自称神", o: { nose: 0.25, lure: (s) => late(s) && spare(s), night: true, harm: 0.1, wolfOut: true, goodOut: true } },
+];
+export function bluffRate(eng, b, sense, games, seed0 = 1, seats = 6) {
+  return planRate(eng, { fn: bluff(b.o) }, sense, games, seed0, seats);
+}
+
 export const SENSE = [null, 0.33, 0.5, 0.67, 0.8];
 
 export function scenario(mode, sense) {
@@ -172,6 +262,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? +process.argv[i + 1] : d; };
   const games = arg("--games", 5000), seed = arg("--seed", 1), seats = arg("--seats", 6);
   const eng = loadEngine();
+  if (process.argv.includes("--bluffs")) {
+    const n = arg("--games", 4000), only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1] : null;
+    console.log(`${seats} seats: wolf win rate when somebody bluffs, ${n} games a cell; columns: how often a guess lands on a wolf`);
+    console.log("bluff".padEnd(18) + PLAN_SENSE.map((x) => String(x).padStart(6)).join(""));
+    for (const b of BLUFFS) if (!only || b.id.includes(only)) console.log(b.id.padEnd(18) + PLAN_SENSE.map((x) => ((100 * bluffRate(eng, b, x, n, seed, seats)).toFixed(0) + "%").padStart(6)).join("") + "   " + b.zh);
+    process.exit(0);
+  }
   if (process.argv.includes("--plans")) {
     const n = arg("--games", 2500);
     console.log(`${seats} seats: wolf win rate, ${n} games a cell; columns: how often a guess lands on a wolf`);

@@ -44,14 +44,24 @@ switch on Global Privacy Control or Do Not Track. A number below 5 in a week is 
 
 Until `TO` in `site/count.js` holds an address, nothing is sent. Menu names are from Cloudflare's docs of December 2026.
 
-1. Make a free Cloudflare account. Then **D1 → Create database**, name `lopda-stats`. The table makes itself.
-2. **Workers & Pages → Create → Pages → connect to Git**, this repository only. Production branch `main`, root directory
-   `server/stats`, build command empty, output directory `public`.
+1. Make a free Cloudflare account. Then make a **D1** database named `lopda-stats`. The table makes itself.
+2. A **Pages** project, not a Worker (a page that asks for a deploy command is the Worker one: go back). **Workers & Pages →
+   Create application**, then the small link at the very bottom, **Looking to deploy Pages? Get started** (or "Continue to
+   Pages"), **Import an existing Git repository**, this repository, **Begin setup**, and:
+
+   | Field | Value |
+   |---|---|
+   | Production branch | `main`; before this folder is on `main`, the pull request's branch, and `main` after the merge |
+   | Framework preset | None |
+   | Build command | `exit 0` |
+   | Build output directory | `public` |
+   | Root directory (advanced) | `server/stats` |
+
 3. In the project's **Settings → Bindings → Add → D1 database**: name `DB`, database `lopda-stats`, for production.
 4. **Settings → Variables and Secrets → Add**: name `VIEW_KEY`, a long random password, press **Encrypt**. It opens the board.
 5. **Settings → Build → Branch control**: set preview branches to **None**, so pull requests are not deployed there.
 6. Deploy again (bindings count from the next deployment). `https://<project>.pages.dev/` asks for the password.
-7. Put `https://<project>.pages.dev/count` into `TO`, in a pull request of its own.
+7. Put `https://<project>.pages.dev/count` into `TO` in `site/count.js`.
 
 Do not use a `workers.dev` address: it is blocked in mainland China. To move, change `TO`; the table can be exported from D1.
 `PUBLIC` = `1` as a variable opens the board to everyone. Free limits (100,000 requests and 100,000 rows written a day) end in
