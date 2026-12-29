@@ -32,7 +32,7 @@ a{color:inherit}
   <figure><canvas id="c0" width="160" height="180"></canvas>1. 真路网，有名字的路</figure>
   <figure><canvas id="c1" width="160" height="180"></canvas>2. 留大路，去掉贴在一起的</figure>
   <figure><canvas id="c2" width="160" height="180"></canvas>3. 只留能绕圈的路口</figure>
-  <figure><canvas id="c3" width="160" height="180"></canvas>4. 拉开街区，放下店铺</figure>
+  <figure><canvas id="c3" width="160" height="180"></canvas>4. 拉开街区，河和公园跟着走</figure>
 </div>
 <div id="facts"></div>
 <p>地图是现场算的，每次打开都一样。游戏是商店里那一版单王，只换了地图，存档不保留。</p>
@@ -41,24 +41,27 @@ a{color:inherit}
 <script src="../../sdk/pad-shim.js"></script>
 <script src="../../runtime/chip.js"></script>
 <script src="../../registry/apps/courier-king/src/00-map.js"></script>
-<script src="../../registry/apps/courier-king/src/08-names.js"></script>
 <script src="../../registry/apps/courier-king/src/10-rules.js"></script>
 <!-- v: raise it with every change, or a phone may pair a new page with old scripts for ten minutes -->
-<script src="roads.js?v=4"></script>
-<script src="generate.js?v=4"></script>
-<script src="judge.js?v=4"></script>
-<script src="play.js?v=4"></script>
-<script src="fake-cities.js?v=4"></script>
+<script src="tiles.js?v=5"></script>
+<script src="land.js?v=5"></script>
+<script src="letters.js?v=5"></script>
+<script src="marks.js?v=5"></script>
+<script src="generate.js?v=5"></script>
+<script src="judge.js?v=5"></script>
+<script src="play.js?v=5"></script>
+<script src="fake-cities.js?v=5"></script>
 <script>
 (function () {
 "use strict";
 function $(id) { return document.getElementById(id); }
 var PLACES = [
   { id: "guomao", name: "北京国贸", place: ["国贸", "Guomao", "北京", "Beijing"], lat: 39.9087, lon: 116.4610 },
-  { id: "bund", name: "上海外滩", place: ["外滩", "The Bund", "上海", "Shanghai"], lat: 31.2370, lon: 121.4840 },
+  { id: "bund", name: "上海外滩", place: ["外滩", "The Bund", "上海", "Shanghai"], lat: 31.2370, lon: 121.4840, look: "old" },
   { id: "midtown", name: "曼哈顿中城", place: ["中城", "Midtown", "New York", "New York"], lat: 40.7549, lon: -73.9840 },
-  { id: "paris", name: "巴黎玛黑区", place: ["Marais", "Marais", "Paris", "Paris"], lat: 48.8590, lon: 2.3600 },
-  { id: "big", name: "假城市 1（不联网）", fake: "big" }, { id: "old", name: "假城市 2（不联网）", fake: "old" }
+  { id: "paris", name: "巴黎西岱岛", place: ["Cite", "Cite", "Paris", "Paris"], lat: 48.8560, lon: 2.3470, look: "old" },
+  { id: "xian", name: "西安钟楼", place: ["钟楼", "Bell Tower", "西安", "Xi'an"], lat: 34.2610, lon: 108.9423, look: "old" },
+  { id: "big", name: "假城市 1（不联网）", fake: "big" }, { id: "old", name: "假城市 2（不联网）", fake: "old", look: "old" }
 ];
 var REACH = 1600, tiles = {}, turn = 0;                      // metres of streets around the middle
 
@@ -69,25 +72,30 @@ function tile(x, y) {
   return tiles[key] = tiles[key] || fetch("https://vector.openstreetmap.org/shortbread_v1/14/" + key + ".mvt").then(function (r) {
     if (r.status === 404 || r.status === 204) return new ArrayBuffer(0);
     if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer();
-  }).then(function (b) { return readStreets(new Uint8Array(b)); }).catch(function (e) { delete tiles[key]; throw e; });
+  }).then(function (b) { return readTile(new Uint8Array(b)); }).catch(function (e) { delete tiles[key]; throw e; });
 }
-function streetsAt(p) {
+function worldAt(p) {
   if (p.fake) return Promise.resolve(fakeCities()[p.fake]);
   var n = 16384, c = mercator(p.lat, p.lon), metre = 1 / (40075017 * Math.cos(p.lat * Math.PI / 180)), jobs = [];
   for (var y = Math.floor((c[1] - REACH * metre) * n); y <= Math.floor((c[1] + REACH * metre) * n); y++)
     for (var x = Math.floor((c[0] - REACH * metre) * n); x <= Math.floor((c[0] + REACH * metre) * n); x++) jobs.push([x, y]);
   return Promise.all(jobs.map(function (j) {
-    return tile(j[0], j[1]).then(function (list) {
+    return tile(j[0], j[1]).then(function (t) {
       /* a tile carries a margin of its neighbours: cut at its edge, so that no street comes twice */
-      var out = [];
-      list.forEach(function (l) {
-        inside(l.points).forEach(function (part) {
-          out.push({ kind: l.kind, name: l.name, points: part.map(function (q) { return [((j[0] + q[0]) / n - c[0]) / metre, ((j[1] + q[1]) / n - c[1]) / metre]; }) });
-        });
-      });
+      function to(q) { return [((j[0] + q[0]) / n - c[0]) / metre, ((j[1] + q[1]) / n - c[1]) / metre]; }
+      function area(l) { return l.map(function (a) { return { rings: a.rings.map(function (r) { return r.map(to); }) }; }); }
+      var out = { streets: [], lines: t.lines.map(function (l) { return { name: l.name, points: l.points.map(to) }; }), water: area(t.water), green: area(t.green), lakes: t.lakes.map(function (l) { return { name: l.name, at: to(l.at) }; }), marks: t.marks.map(function (m) { return { what: m.what, name: m.name, at: to(m.at) }; }) };
+      t.streets.forEach(function (l) { inside(l.points).forEach(function (part) { out.streets.push({ kind: l.kind, name: l.name, points: part.map(to) }); }); });
       return out;
     });
-  })).then(function (all) { return Array.prototype.concat.apply([], all); });
+  })).then(function (all) {
+    var world = { streets: [], lines: [], water: [], green: [], lakes: [], marks: [] };
+    all.forEach(function (t) { for (var k in world) world[k] = world[k].concat(t[k]); });
+    /* the buildings everybody knows, and nothing small in their place */
+    var known = MARKS.FAMOUS.map(function (f) { var m = mercator(f[2], f[3]); return { what: f[0], name: f[1], at: [(m[0] - c[0]) / metre, (m[1] - c[1]) / metre], famous: true }; }).filter(function (m) { return Math.abs(m.at[0]) < REACH && Math.abs(m.at[1]) < REACH; });
+    world.marks = known.concat(world.marks.filter(function (m) { return !known.some(function (k) { return Math.hypot(k.at[0] - m.at[0], k.at[1] - m.at[1]) < 150; }); }).sort(function (a, b) { return Math.hypot(a.at[0], a.at[1]) - Math.hypot(b.at[0], b.at[1]); }));
+    return world;
+  });
 }
 /* the parts of a line inside the square 0-1 */
 function inside(p) {
@@ -147,8 +155,9 @@ function show(m) {
   draw("c1", function (line) { m.seen.picked.forEach(function (l) { line(l.points, l.rank > 3 ? 3 : 1.6, l.rank > 3 ? 0 : 1); }); });
   draw("c2", function (line, dot) { var g = m.seen.graph; g.edges.forEach(function (e) { line([g.nodes[e[0]], g.nodes[e[1]]], 1.5, 1); }); g.nodes.forEach(function (n) { dot(n[0], n[1], 2, 0); }); });
   draw("c3", function (line, dot) {
-    var M = m.map, G = CK.graph(M);
-    M.roads.forEach(function (r) { line([M.nodes[r.a], M.nodes[r.b]], r.ave ? 9 : r.wide ? 7 : 5, r.ave ? 1 : 2); });
+    var M = m.map, G = CK.graph(M), g = $("c3").getContext("2d");
+    [[M.green, 2], [M.wet, 0]].forEach(function (k) { if (!k[0]) return; g.fillStyle = TONE[k[1]]; for (var i = 0; i < 160 * 180; i++) if (parseInt(k[0].charAt(i >> 2), 16) >> 3 - (i & 3) & 1) g.fillRect(i % 160, i / 160 | 0, 1, 1); });
+    M.roads.forEach(function (r) { line([M.nodes[r.a], M.nodes[r.b]], r.ave ? 9 : r.wide ? 7 : r.path ? 3 : 5, r.ave ? 1 : 2); });
     G.places.forEach(function (p) { if (p.shop) dot(p.x, p.y, 3, 0); });
   });
 }
@@ -158,17 +167,17 @@ function say(t) { $("say").textContent = t; }
 function make(p) {
   var mine = ++turn; say("在读街道…"); $("facts").textContent = "";
   if (chip) chip.stop();
-  streetsAt(p).then(function (streets) {
+  worldAt(p).then(function (world) {
     if (mine !== turn) return;
-    say(streets.length + " 段路，在算地图…");
+    say((world.streets || world).length + " 段路，在算地图…");
     return new Promise(function (done) { setTimeout(done, 30); }).then(function () {
-      var t0 = performance.now(), m = generateMap(streets, { half: +(/[?&]half=(\d+)/.exec(location.search) || [])[1], apart: +(/[?&]apart=(\d+)/.exec(location.search) || [])[1], reach: p.fake ? 0 : REACH, place: p.place, glyphs: Object.keys(CK.NAMES) }), ms = performance.now() - t0;
+      var t0 = performance.now(), m = generateMap(world, { half: +(/[?&]half=(\d+)/.exec(location.search) || [])[1], apart: +(/[?&]apart=(\d+)/.exec(location.search) || [])[1], reach: p.fake ? 0 : REACH, place: p.place, look: p.look || "new" }), ms = performance.now() - t0;
       if (mine !== turn) return;
       if (!m) { say("这里的路太少，拼不出一张能骑的地图。换个地方试试。"); return; }
       show(m);
       return html.then(function (h) {
-        store = {}; game.srcdoc = lopdaWrapApp(gameWith(h, m.map), { lang: "zh", music: !!chip, ambience: !!chip });
-        say(p.name + "：" + m.map.nodes.length + " 个路口，" + m.map.roads.length + " 条路，" + m.map.shops.length + " 家店" + (m.angle ? "，转正了 " + Math.round(Math.abs(m.angle) * 180 / Math.PI) + " 度" : ""));
+        store = {}; game.srcdoc = lopdaWrapApp(gameWith(h, m.map, MARKS), { lang: "zh", music: !!chip, ambience: !!chip });
+        say(p.name + "：" + m.map.nodes.length + " 个路口，" + m.map.roads.length + " 条路，" + m.map.shops.length + " 家店" + (m.bridges ? "，" + m.bridges + " 座桥" : "") + (m.angle ? "，转正了 " + Math.round(Math.abs(m.angle) * 180 / Math.PI) + " 度" : ""));
         setTimeout(function () { if (mine === turn) facts(m, ms, p); }, 400);
       });
     });
@@ -180,7 +189,10 @@ function facts(m, ms, p) {
   var j = judgeMap(CK, m.map), box = $("facts"); box.textContent = "";
   function line(t) { var q = document.createElement("p"); q.textContent = t; box.appendChild(q); }
   line("单王自己的地图检查：" + (j.wrong.length ? "没过，" + j.wrong.slice(0, 3).join("；") : "全过。") + " 机器骑手清醒时和小飞送的单数是 " + j.awake + "，犯困时 " + j.sleepy + "；手画的国贸是 " + byHand.awake + " 和 " + byHand.sleepy + "。");
-  line("取了方圆 " + m.half + " 米（隔 " + m.apart + "，接 " + m.reach + "，空 " + m.bare + "，分 " + m.score.toFixed(1) + "），算了 " + Math.round(ms) + " 毫秒。" + (m.missing.length ? "游戏字库写不出的路名：" + m.missing.slice(0, 12).join("、") + "。" : ""));
+  line("取了方圆 " + m.half + " 米（隔 " + m.apart + "，接 " + m.reach + "，空 " + m.bare + "，分 " + m.score.toFixed(1) + "），算了 " + Math.round(ms) + " 毫秒。" + (m.missing.length ? "太长、写不下的路名：" + m.missing.slice(0, 12).join("、") + "。" : ""));
+  var names = m.map.marks.filter(function (k) { return k.name; }).map(function (k) { return k.name; });
+  if (names.length) line("画上去的地标：" + names.join("、") + "。");
+  if (m.lost.length) line("街区太小，没放下：" + m.lost.join("、") + "。");
   if (m.dropped.length) line("为了好骑又去掉了 " + m.dropped.length + " 条路。");
 }
 PLACES.forEach(function (p) { var o = document.createElement("option"); o.value = p.id; o.textContent = p.name; $("place").appendChild(o); });

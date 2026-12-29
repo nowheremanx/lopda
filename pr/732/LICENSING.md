@@ -66,6 +66,8 @@ See `CONTRIBUTING.md`.
   by TakWolf as 8-dot bitmaps, made by `tools/courier-names.py`, a modified version that stays under the SIL Open Font
   License 1.1, with the licence copied in full in that file. The app's street plans were drawn by hand with
   OpenStreetMap (© OpenStreetMap contributors) as a reference; no map data is in the repository.
+- `experiments/street-game/letters.js` has the characters of GB 2312 from the same font (from its release files), made by
+  `tools/street-letters.py`, under the same licence, copied in full in that file.
 - China holiday data: statutory days off and make-up workdays from holiday-cn by
   NateScarlet, MIT License, the year files copied unchanged into
   `runtime/vendor/holiday-cn/` with its license file. The calendar may download a
@@ -131,6 +133,12 @@ See `CONTRIBUTING.md`.
   text). The Analects were taken from Wikisource before, which is CC BY-SA; Project Gutenberg's
   copy is used instead so the repository keeps to permissive and public-domain material. Both
   are plain text the reader imports like any other TXT file.
+- Pick One's optional dish pack (`registry/apps/pick-one/src/pack.js`): 52 everyday dish names
+  hand-picked from [HowToCook](https://github.com/Anduin2017/HowToCook), released into the public
+  domain under the Unlicense (the repository's `LICENSE` is the Unlicense text). Only the names are
+  used, grouped by five of the app's scenes, with alcohol, brand names and appliance-specific dishes
+  left out; the pack is added to the offline picks only when the player taps "加入开源扩展包" (see
+  `docs/decisions.md` section 163).
 - No GPL code: it would turn the whole project GPL.
 - No game ROMs are bundled or distributed. The cartridge player only plays files
   the user supplies. Do not add ROMs to this repository or to the registry.
