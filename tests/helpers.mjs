@@ -9,9 +9,11 @@ import vm from "node:vm";
 export const ROOT = join(import.meta.dirname, "..");
 export const read = (rel) => readFileSync(join(ROOT, rel), "utf8");
 export const readJSON = (rel) => JSON.parse(read(rel));
-/* every runtime script of ours (core, built-ins in apps/, boot, strings, platform, sw); vendor/ is third-party */
+/* every runtime script of ours (core, built-ins in apps/, boot, strings, platform, sw); vendor/ is third-party.
+   streets/letters8.js is a lazy-loaded bitmap font cached by the service worker, not a page script;
+   tests/streets.test.mjs checks it separately. */
 export const RUNTIME_JS = readdirSync(join(ROOT, "runtime"), { recursive: true })
-  .map((f) => f.split("\\").join("/")).filter((f) => f.endsWith(".js") && !f.startsWith("vendor/"))
+  .map((f) => f.split("\\").join("/")).filter((f) => f.endsWith(".js") && !f.startsWith("vendor/") && f !== "streets/letters8.js")
   .sort().map((f) => "runtime/" + f);
 
 /* run a runtime/sdk script (ES5, browser globals) in a fresh context; returns the context */
