@@ -238,6 +238,8 @@ test("pick-one: the player can add scenes of their own, and recent scenes stay o
   const sc = M.addScene(custom, { id: "c1", label: " 咖啡 ", ask: "", hint: "热的 / 少糖" }, taken);
   assert.deepEqual(JSON.parse(JSON.stringify(sc)), { id: "c1", label: "咖啡", ask: "咖啡", hint: "热的 / 少糖" });
   assert.equal(custom.length, 1);
+  const bare = M.addScene(custom, { id: "c9", label: "喝茶" }, taken);
+  assert.deepEqual(JSON.parse(JSON.stringify(bare)), { id: "c9", label: "喝茶", ask: "喝茶", hint: "" });
   assert.equal(M.addScene(custom, { id: "c1", label: "重复" }, taken), null);
   assert.equal(M.addScene(custom, { id: "c2", label: "x".repeat(17) }, taken), null);
   assert.equal(M.addScene(custom, { id: "c3", label: "咖啡", ask: "x".repeat(80), hint: "y".repeat(40) }, taken).ask.length, 60);
@@ -295,7 +297,13 @@ test("pick-one: AI picks feed the scene bank, and the bank page exports, imports
   assert.match(app, /if \(canFiles\(\)\) \{/);
   assert.match(app, /M\.touchRecent\(S\.recent, sc\.id\)/);
   assert.match(app, /var QUICK = \["breakfast", "lunch", "dinner", "late", "drink", "weekend"\], RECENT_CHIPS = 2;/);
-  assert.match(app, /M\.addScene\(S\.custom, \{ id: id, label: newLabel, ask: newAsk, hint: newHint \}, takenIds\(\), M\.SCENE_MAX\)/);
+  assert.match(app, /M\.addScene\(S\.custom, \{ id: id, label: newLabel, ask: newAsk \}, takenIds\(\), M\.SCENE_MAX\)/);
+  assert.match(app, /box\.appendChild\(el\("span", "muted", cap\)\)/);
+  assert.match(app, /field\("input", W\.sceneName, newLabel/);
+  assert.match(app, /field\("input", W\.sceneAsk, newAsk/);
+  assert.match(app, /field\("textarea", W\.sceneItems, newItems/);
+  assert.doesNotMatch(app, /newHint|W\.sceneHint|sceneFormHint/);
+  assert.doesNotMatch(read("registry/apps/pick-one/src/words.js"), /sceneHint|sceneFormHint/);
   assert.match(app, /function delScene\(id\)/);
   assert.match(app, /allScenes\(\)\.forEach/);
   assert.match(app, /M\.exportBank\(bankBase\(\), S\.extra/);
