@@ -67,8 +67,8 @@ var generateMap = (function () {
   }
 
   /* ---- cut to the area, in world units ---- */
-  function cut(streets, half) {
-    var s = (BOX.x1 - BOX.x0) / 2 / half, mx = (BOX.x0 + BOX.x1) / 2, my = (BOX.y0 + BOX.y1) / 2, out = [];
+  function cut(streets, half, off) {
+    var s = (BOX.x1 - BOX.x0) / 2 / half, mx = (BOX.x0 + BOX.x1) / 2 - off[0] * s, my = (BOX.y0 + BOX.y1) / 2 - off[1] * s, out = [];
     streets.forEach(function (l) {
       if (!RANK[l.kind]) return;
       var run = null, last = null;
@@ -549,8 +549,8 @@ var generateMap = (function () {
   }
 
   /* the world in the frame of the map, for one size of it */
-  function frame(world, half) {
-    var s = (BOX.x1 - BOX.x0) / 2 / half, mx = (BOX.x0 + BOX.x1) / 2, my = (BOX.y0 + BOX.y1) / 2;
+  function frame(world, half, off) {
+    var s = (BOX.x1 - BOX.x0) / 2 / half, mx = (BOX.x0 + BOX.x1) / 2 - off[0] * s, my = (BOX.y0 + BOX.y1) / 2 - off[1] * s;
     function to(p) { return [mx + p[0] * s, my + p[1] * s]; }
     function area(l) { return l.map(function (a) { return { rings: a.rings.map(function (r) { return r.map(to); }) }; }); }
     var f = { lines: world.lines.map(function (l) { return { name: l.name, points: l.points.map(to) }; }), water: area(world.water), green: area(world.green), lakes: world.lakes.map(function (l) { return { name: l.name, at: to(l.at) }; }), marks: world.marks.map(function (m) { return { what: m.what, name: m.name, famous: m.famous, at: to(m.at) }; }) };
@@ -605,16 +605,24 @@ var generateMap = (function () {
       var c = Math.cos(-angle), s = Math.sin(-angle), spin = function (p) { return [p[0] * c - p[1] * s, p[0] * s + p[1] * c]; }, area = function (l) { return l.map(function (a) { return { rings: a.rings.map(function (r) { return r.map(spin); }) }; }); };
       world = { streets: turned(world.streets, angle), lines: world.lines.map(function (l) { return { name: l.name, points: l.points.map(spin) }; }), water: area(world.water), green: area(world.green), lakes: world.lakes.map(function (l) { return { name: l.name, at: spin(l.at) }; }), marks: world.marks.map(function (m) { return { what: m.what, name: m.name, famous: m.famous, at: spin(m.at) }; }) };
     }
-    (o.half ? [o.half] : [450, 600, 800, 1000, 1250, 1600].filter(function (h) { return !o.reach || h * (angle ? 1.4 : 1) <= o.reach; })).forEach(function (half) {
-      var f = frame(world, half), lines = cut(world.streets, half), joined = join(lines);
-      (o.apart ? [o.apart] : [17, 21, 25]).forEach(function (apart) {
+    (o.half ? [o.half] : [450, 600, 800, 1000, 1250, 1600].filter(function (h) { return !o.reach || h * (angle ? 1.4 : 1) <= o.reach; })).forEach(function (half) { look(half, [0, 0], o.apart ? [o.apart] : [17, 21, 25]); });
+    /* the ground is worked out only for those that may win */
+    function judge(from, most) { list.slice(from).sort(function (p, q) { return q.score - p.score; }).slice(0, most).forEach(function (m) { m = finish(m, o); if (m) tried.push(m); if (m && (!best || m.score > best.score)) best = m; }); }
+    judge(0, 10);
+    /* a photographer steps aside before the picture is taken: the best few again, with the middle moved a little */
+    var from = list.length;
+    tried.slice().sort(function (p, q) { return q.score - p.score; }).slice(0, 2).forEach(function (m) {
+      for (var i = 0; i < 8; i++) { var a = i * Math.PI / 4, d = m.half * 0.2; look(m.half, [Math.round(Math.cos(a) * d), Math.round(Math.sin(a) * d)], [m.apart]); }
+    });
+    judge(from, 12);
+    function look(half, off, aparts) {
+      var f = frame(world, half, off), lines = cut(world.streets, half, off), joined = join(lines);
+      aparts.forEach(function (apart) {
         /* the second time a street may run on further than it does, to the next one: more roads, a little less true */
         var chosen = lanes(pick(joined, apart, f.sheets.wet), lines, apart);
-        [14, 28].forEach(function (reach) { var m = once(lines, chosen, half, apart, reach, f); if (m) list.push(m); });
+        [14, 28].forEach(function (reach) { var m = once(lines, chosen, half, apart, reach, f); if (m) { m.off = off; if (off[0] || off[1]) m.score -= 0.3; list.push(m); } });
       });
-    });
-    /* the ground is worked out only for those that may win */
-    list.sort(function (p, q) { return q.score - p.score; }).slice(0, 12).forEach(function (m) { m = finish(m, o); if (m) tried.push(m); if (m && (!best || m.score > best.score)) best = m; });
+    }
     if (best) { best.angle = angle; best.tried = tried; }
     return best;
   };
