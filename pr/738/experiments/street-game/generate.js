@@ -390,7 +390,7 @@ var generateMap = (function () {
   }
 
   /* ---- 6. dress ---- */
-  /* a name in letters the game can write, eight dots each: Chinese and Japanese as they stand, Latin in a small hand, two letters to a square */
+  /* a name in letters the game can write, eight dots each: Chinese (Simplified and Traditional) and Japanese as they stand, Latin in a small hand, two letters to a square */
   var TINY = { A: "25755", B: "65656", C: "34443", D: "65556", E: "74647", F: "74644", G: "34553", H: "55755", I: "72227", J: "11152", K: "55655", L: "44447", M: "57755", N: "65555", O: "25552", P: "65644", Q: "25563", R: "65655", S: "34216", T: "72222", U: "55557", V: "55552", W: "55775", X: "55255", Y: "55222", Z: "71247",
     0: "75557", 1: "26227", 2: "61247", 3: "61216", 4: "55711", 5: "74616", 6: "34757", 7: "71222", 8: "75757", 9: "75716", "-": "00700", ".": "00002", " ": "00000" };
   var dots = null;
@@ -401,7 +401,14 @@ var generateMap = (function () {
     return h;
   }
   function short(name) {
-    if (native(name)) return name.replace(/(.{2,3})门(内|外)大街$/, function (m, a, b) { return a.charAt(0) + b + "大街"; }).replace(/^(.{2,4}路).{2,}段$/, "$1");
+    if (native(name)) {
+      /* a bilingual sign ("中環灣仔繞道 Central–Wan Chai Bypass", "沙梨頭海邊街 Rua da ..."): the native name is the sign */
+      var foreign = /[A-Za-z\u00c0-\u024f]/.test(name);
+      name = name.replace(/\s+[A-Za-z\u00c0-\u024f][A-Za-z\u00c0-\u024f0-9.'’\-–—]*(\s+[A-Za-z\u00c0-\u024f][A-Za-z\u00c0-\u024f0-9.'’\-–—]*)*$/, "")
+        .replace(/^[A-Za-z\u00c0-\u024f][A-Za-z\u00c0-\u024f0-9.'’\-–—]*(\s+[A-Za-z\u00c0-\u024f][A-Za-z\u00c0-\u024f0-9.'’\-–—]*)*\s+(?=[\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef])/, "").trim();
+      if (foreign) name = name.replace(/\s*[（(][^）)]*[）)]/g, "");
+      return name.replace(/(.{2,3})门(内|外)大街$/, function (m, a, b) { return a.charAt(0) + b + "大街"; }).replace(/^(.{2,4}路).{2,}段$/, "$1");
+    }
     /* on a sign this small the kind of street says nothing: the name itself is what one knows the place by. Only a number or a
        single letter keeps it (42 ST and 5 AV are two things) */
     name = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\u2019'-]/g, " ").toUpperCase();

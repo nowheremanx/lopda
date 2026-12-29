@@ -1,8 +1,8 @@
-"""experiments/street-game/letters.js: every character of GB 2312 and JIS X 0208, and printable ASCII, as 8-dot bitmaps, from
-Fusion Pixel Font 8px (TakWolf, SIL OFL 1.1): Chinese from the zh_hans BDF, Japanese kana and kanji (and the rest of JIS X 0208)
-from the ja BDF.
+"""experiments/street-game/letters.js: every character of GB 2312, JIS X 0208, Traditional Chinese (every CJK ideograph the
+font has beyond the first two) and printable ASCII, as 8-dot bitmaps, from Fusion Pixel Font 8px (TakWolf, SIL OFL 1.1):
+Simplified Chinese from the zh_hans BDF, Japanese kana and kanji from the ja BDF, Traditional Chinese from the zh_hant BDF.
 
-    python3 tools/street-letters.py <fusion-pixel-8px-monospaced-zh_hans.bdf> <fusion-pixel-8px-monospaced-ja.bdf> <its OFL.txt>
+    python3 tools/street-letters.py <zh_hans.bdf> <ja.bdf> <zh_hant.bdf> <its OFL.txt>
 
 A one-off tool with no dependencies. Same letters as the game's own street names (tools/courier-names.py), only all of them.
 """
@@ -30,7 +30,7 @@ def read_bdf(path):
         elif w[0] == "BBX": box = list(map(int, w[1:]))
         elif w[0] == "BITMAP": rows = []
         elif w[0] == "ENDCHAR":
-            if code > 0 and chr(code) in want:
+            if code > 0:
                 out, top = [0] * 8, ascent - 1 - box[1] - box[3]          # one row up: where the game has them
                 for j, r in enumerate(rows):
                     v, wide = int(r, 16), len(r) * 4
@@ -41,20 +41,23 @@ def read_bdf(path):
         elif rows is not None: rows.append(w[0])
     return glyphs
 
-zh, ja = read_bdf(sys.argv[1]), read_bdf(sys.argv[2])
+zh, ja, hant = read_bdf(sys.argv[1]), read_bdf(sys.argv[2]), read_bdf(sys.argv[3])
 glyphs = {}
 for c in want:
-    if c in gb and c in zh: glyphs[c] = zh[c]          # Chinese as the Chinese font draws it
+    if c in gb and c in zh: glyphs[c] = zh[c]          # Simplified Chinese as the Simplified Chinese font draws it
     elif c in ja: glyphs[c] = ja[c]                    # Japanese kana and kanji as the Japanese font draws them
     elif c in zh: glyphs[c] = zh[c]
+before = len(glyphs)
+for c, g in hant.items():                              # Traditional Chinese: every ideograph the font has beyond the above
+    if "\u4e00" <= c <= "\u9fff" and c not in glyphs: glyphs[c] = g
 chars = "".join(sorted(glyphs))
 chars_js = chars.replace("\\", "\\\\").replace('"', '\\"')
 dots = base64.b64encode(b"".join(glyphs[c] for c in chars)).decode()
-licence = Path(sys.argv[3]).read_text("utf8").strip().replace("*/", "* /")
+licence = Path(sys.argv[4]).read_text("utf8").strip().replace("*/", "* /")
 (Path(__file__).resolve().parent.parent / "experiments/street-game/letters.js").write_text("""/* The characters of street names, 8 dots high, made by tools/street-letters.py (do not edit by hand): eight bytes for each of CHARS.
    These bitmaps are a modified version of Fusion Pixel Font 8px and stay under its licence, the SIL Open Font License 1.1,
    copied in full below; the rest of the page is MIT.
 
 """ + licence + '\n*/\nvar STREET_LETTERS = { chars: "' + chars_js + '",\n  dots: "' + dots + '" };\nif (typeof module === "object") module.exports = STREET_LETTERS;\n', "utf8")
 missing = sorted(want - set(glyphs))
-print(len(chars), "characters;", len(missing), "not in the font:", "".join(missing))
+print(len(chars), "characters;", len(missing), "of the wanted sets not in the font:", "".join(missing)[:80], ";", len(glyphs) - before, "Traditional Chinese ideographs added")
