@@ -516,7 +516,7 @@ var generateMap = (function () {
       var way = [e.a, e.b], room = dist(n[e.a], n[e.b]); if (text.length * 8 > room + 2) { way = run(e); room = dist(n[way[0]], n[way[way.length - 1]]); }
       if (text.length * 8 > room + 2) { missing[e.name] = 1; return; }
       /* the game spreads the characters over the road: a Latin word would fall apart, so blanks go round it */
-      if (text.charCodeAt(0) >= 0xE000) while (text.length * 8 < room - 10) { var gap = String.fromCharCode(0xE000 + 37 * 39 + 37); own[gap] = "0000000000000000"; text = text.length % 2 ? gap + text : text + gap; }
+      if (text.charCodeAt(0) >= 0xE000) while (text.length * 8 < room - 10) { var gap = String.fromCharCode(0xE000 + 38 * 39 + 38); own[gap] = "0000000000000000"; text = text.length % 2 ? gap + text : text + gap; }
       /* two names on one spot are none: the higher road's stays */
       var pa = n[way[0]], pb = n[way[way.length - 1]], len = dist(pa, pb), step = Math.max(8, Math.min(10, (len - 10) / text.length)), ctr = way.length > 2 ? n[way[1]] : [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2], at = [];
       for (var c = 0; c < text.length; c++) { var f = (c - (text.length - 1) / 2) * step / len; at.push([ctr[0] + (pb[0] - pa[0]) * f, ctr[1] + (pb[1] - pa[1]) * f]); }
