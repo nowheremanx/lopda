@@ -140,7 +140,7 @@ special/        special projects (index.html lists them, the newest leads): cour
                 line, with the film of 单王 (720p copies of courier-film.mjs --trailer in both languages, with posters) and its doors as pictures (art/, and
                 floor-market/night-<lang>.png, from tools/special-stills.mjs); decisions.md section 161; floor-market/ is the character page for 地板夜市, drawing with
                 registry/apps/night-market/src/60-people.js and checking text against sdk/fonts/lopix12.json
-index.html      the landing page at the site root (English markup, Chinese table in its script; no third-party requests); the handheld is runtime/
+index.html      the landing page at the site root (English markup, Chinese table in its script; its only request elsewhere is site/count.js); the handheld is runtime/
 SPEC.md         app spec lopda/1 (MIT)
 README.md (English, the homepage) README.zh.md (Chinese) LICENSE NOTICE LICENSING.md CONTRIBUTING.md
 ```
