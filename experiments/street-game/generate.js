@@ -553,8 +553,9 @@ var generateMap = (function () {
     });
     /* the names on the water, along or down, where nothing covers it */
     var waters = [], rivers = {};
-    world.lines.forEach(function (l) { if (l.name) rivers[l.name] = (rivers[l.name] || []).concat(l.points); }); world.lakes.forEach(function (l) { rivers[l.name] = rivers[l.name] || [l.at]; });
+    world.lines.forEach(function (l) { if (l.name) rivers[l.name] = (rivers[l.name] || []).concat(evenly(l.points, 3)); }); world.lakes.forEach(function (l) { rivers[l.name] = rivers[l.name] || [l.at]; });
     function away(name, q) { var d = 1e9, r = rivers[name]; for (var i = 0; i < r.length; i++) { var x = r[i][0] - q[0], y = r[i][1] - q[1]; d = Math.min(d, x * x + y * y); } return Math.sqrt(d); }
+    function near(name, q) { var b = { d: 1e9 }; rivers[name].forEach(function (p) { var d = dist(p, q); if (d < b.d) b = { d: d, at: p }; }); return b; }
     /* the longest river first, and each name only where no other river is nearer */
     var all = Object.keys(rivers).sort(function (a, b) { return lengthOf(rivers[b].filter(seenAt)) - lengthOf(rivers[a].filter(seenAt)); });
     function seenAt(p) { return p[0] > 0 && p[1] > 0 && p[0] < W && p[1] < H; }
@@ -566,8 +567,9 @@ var generateMap = (function () {
           var dry = 0; for (var i = 0; i < l && dry < 7 * l; i++) for (var v = 0; v < 8; v += 2) for (var u = 0; u < 8; u += 2) { var k = (y + i * step[1] + v) * W + x + i * step[0] + u; if (!land.wet[k]) dry += 2; if (roads[k]) dry += 9; }
           if (dry >= l * 6) continue;
           var q = land.back(Math.round(x + w / 2), Math.round(y + h / 2)), d = away(name, q);
-          /* on its own water from the first letter to the last, not at its mouth in a bigger one */
-          var one = land.back(Math.min(W - 1, x + 4), y + 4), end = land.back(Math.min(W - 1, x + w - 4), Math.min(H - 1, y + h - 4)); if (Math.max(away(name, one), away(name, end)) > 11) continue;
+          /* along its own water from the first letter to the last: where it ends in a bigger one it only comes near */
+          var one = near(name, land.back(Math.min(W - 1, x + 4), y + 4)), end = near(name, land.back(Math.min(W - 1, x + w - 4), Math.min(H - 1, y + h - 4)));
+          if (Math.max(one.d, end.d) > 11 || rivers[name].length > 1 && dist(one.at, end.at) < 9) continue;
           if (d + dry < top && all.every(function (o) { return o === name || away(o, q) >= d; })) { top = d + dry; best = latin(text) ? [step[0] ? text : lying(text), x + w / 2 + (step[0] ? 1 : -1), y + h / 2 + (step[0] ? -1 : 1), step[0], step[1]] : [text, x + w / 2 - 1, y + h / 2 - 1, step[0], step[1]]; }
         }
       });
