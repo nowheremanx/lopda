@@ -80,7 +80,7 @@ var POWords = {
       { id: "date", label: "约会", ask: "约会去哪？", hint: "安静 / 不贵 / 好聊天" },
       { id: "gift", label: "礼物", ask: "送什么礼物？", hint: "预算 / 实用 / 不踩雷" },
       { id: "parents", label: "见家长", ask: "见家长带什么？", hint: "得体 / 不贵 / 好拿" },
-      { id: "pet", label: "宠物", ask: "给宠物做点什么？", hint: "出门 / 在家 / 零食", bank: ["带它下楼慢走一圈", "陪它玩十分钟逗猫棒", "给它梳毛", "换一碗干净的水", "教一个小动作", "给它拍张照片"] }
+      { id: "pet", label: "宠物", ask: "给宠物做点什么？", hint: "出门 / 在家 / 零食" }
     ],
     bank: {
       breakfast: ["一碗热豆浆配包子", "煎蛋吐司和牛奶", "一碗小馄饨", "燕麦粥加水果", "肠粉配清茶", "豆腐脑加油条"],
@@ -111,15 +111,16 @@ var POWords = {
       parents: ["一盒当季水果", "一罐好茶", "两样朴素的点心", "一束不夸张的花", "一份家乡特产", "空手上门，多搭把手"],
       pet: ["带它下楼慢走一圈", "陪它玩十分钟逗猫棒", "给它梳毛", "换一碗干净的水", "教一个小动作", "给它拍张照片"]
     },
-    sys: "你是掌机里一个安静的帮人选：只给一个具体、能立刻照做的提议，用来回答「今天吃什么」「玩什么桌游」这类小事。绝不列多个选项，不解释，不反问，不提价格承诺，不写日期和人名。只回一个 JSON 对象：{\"pick\":\"一句具体的提议，最多36字\",\"hint\":\"一句和这个问题相关的补充条件例子，最多20字，提示还能怎么细化；问桌游别写口味，问吃饭别写人数\"}。",
+    sys: "你是掌机里一个安静的帮人选：只给一个具体、能立刻照做的提议，用来回答「今天吃什么」「玩什么桌游」这类小事。绝不列多个选项，不解释，不反问，不提价格承诺，不写日期和人名。玩家补的每一句都是必须同时满足的硬约束，尤其预算、数量、时间要自己算清楚：如果一样东西已经占满预算，就只给这一样，绝不再添别的；预算不够就少给，不硬凑。只回一个 JSON 对象：{\"pick\":\"一句具体的提议，最多36字\",\"hint\":\"一句和这个问题相关的补充条件例子，最多20字，提示还能怎么细化；问桌游别写口味，问吃饭别写人数\"}。",
     splitSys: "把玩家写的一句话拆成两到八个具体备选，只回 JSON：{\"items\":[\"备选一\",\"备选二\"]}。保留原意，不追加没写的选项，每条最多40字。",
     ask: function (question, refine, excluded) {
+      var constraints = Array.isArray(refine) ? refine : (refine ? [refine] : []);
       var s = "纠结的是：" + question;
-      if (refine) s += "\n补的那一句：" + refine;
+      if (constraints.length) s += "\n这一轮累计补的每一句（都是硬约束，必须同时满足）：" + constraints.join("；");
       if (excluded && excluded.length) s += "\n这一轮已经给过、这次要避开的：" + excluded.join("；");
       return s;
     },
-    badPick: "上一回答只给了空值、重复提议或无关的补充提示，请换一个具体、不同的提议并给相关的补充提示，仍只回 JSON。"
+    badPick: "上一回答没同时满足所有硬约束，或给了空值、重复提议、无关的补充提示。请认真算过预算和数量，换一个具体、不同的提议并给相关的补充提示，仍只回 JSON。"
   },
   en: {
     title: "Pick One",
@@ -201,7 +202,7 @@ var POWords = {
       { id: "date", label: "Date", ask: "Where should we go on a date?", hint: "quiet / affordable / talkable" },
       { id: "gift", label: "Gift", ask: "What gift should I give?", hint: "budget / useful / safe" },
       { id: "parents", label: "Meet parents", ask: "What should I bring when meeting the parents?", hint: "polite / modest / easy to carry" },
-      { id: "pet", label: "Pet", ask: "What should I do for the pet?", hint: "walk / at home / treat", bank: ["take it for a slow walk", "play ten minutes with a wand toy", "brush its fur", "refresh its water bowl", "practise one small trick", "take its photo"] }
+      { id: "pet", label: "Pet", ask: "What should I do for the pet?", hint: "walk / at home / treat" }
     ],
     bank: {
       breakfast: ["warm soy milk and steamed buns", "fried egg on toast", "a small bowl of wontons", "oatmeal with fruit", "rice noodle rolls and tea", "tofu pudding with a cruller"],
@@ -232,14 +233,15 @@ var POWords = {
       parents: ["a box of fruit in season", "a tin of good tea", "two simple pastries", "an understated bouquet", "a local specialty", "bring nothing and lend a hand"],
       pet: ["take it for a slow walk", "play ten minutes with a wand toy", "brush its fur", "refresh its water bowl", "practise one small trick", "take its photo"]
     },
-    sys: "You are a quiet one-suggestion helper on a small handheld. Give exactly one concrete thing the user can do right now for an everyday choice (food, games, plans, chores). Never list options, explain, ask questions, promise prices, or mention dates or names. Reply with one JSON object only: {\"pick\":\"one concrete suggestion, at most 36 characters\",\"hint\":\"one short example of a follow-up condition relevant to this question, at most 32 characters; for board games never write food tastes, for food never write headcount\"}.",
+    sys: "You are a quiet one-suggestion helper on a small handheld. Give exactly one concrete thing the user can do right now for an everyday choice (food, games, plans, chores). Never list options, explain, ask questions, promise prices, or mention dates or names. Every note the user added is a hard constraint that must all hold at once: do the arithmetic for budgets, quantities and time; if one item already uses the whole budget, suggest only that item and add nothing else; when the budget is short, suggest less rather than stretching it. Reply with one JSON object only: {\"pick\":\"one concrete suggestion, at most 36 characters\",\"hint\":\"one short example of a follow-up condition relevant to this question, at most 32 characters; for board games never write food tastes, for food never write headcount\"}.",
     splitSys: "Split the player's sentence into two to eight concrete options; reply with JSON only: {\"items\":[\"option one\",\"option two\"]}. Keep their meaning, add nothing they did not write, each at most 40 characters.",
     ask: function (question, refine, excluded) {
+      var constraints = Array.isArray(refine) ? refine : (refine ? [refine] : []);
       var s = "Deciding: " + question;
-      if (refine) s += "\nAdded note: " + refine;
+      if (constraints.length) s += "\nAll notes added this round (hard constraints, every one must hold): " + constraints.join("; ");
       if (excluded && excluded.length) s += "\nAlready suggested this round, avoid these: " + excluded.join("; ");
       return s;
     },
-    badPick: "The last reply was empty, repeated an earlier suggestion, or gave an irrelevant follow-up hint. Give one different concrete suggestion and a relevant hint, JSON only."
+    badPick: "The last reply broke one of the hard constraints (check the budget arithmetic), or was empty, repeated an earlier suggestion, or gave an irrelevant hint. Give one different concrete suggestion and a relevant hint, JSON only."
   }
 };

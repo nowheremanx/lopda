@@ -2330,18 +2330,18 @@
       "aiSends": {
         "zh": {
           "when": "只在你点「帮我定一个」「换一个」「改」或「让 AI 分一分」的时候发；选了「不用 AI」就只用离线备选。",
-          "out": "你写的那一句或点下的场景、补的那一句（如「微辣 / 清淡点」）、这一轮已经给过而要避开的提议；在「从我的里挑」里写的那一句（用于分出备选）。",
+          "out": "你写的那一句或点下的场景、这一轮累计补过的每一句（如「只有一块钱」，都是硬约束）、这一轮已经给过而要避开的提议；在「从我的里挑」里写的那一句（用于分出备选）。",
           "not": "以前轮次的句子、决定、日期、你在哪、你的名字。"
         },
         "en": {
           "when": "Sent only on \"Pick for me\", \"Another\", \"Refine\" or \"Split with AI\"; \"No AI\" uses offline picks.",
-          "out": "your line or the scene you tapped, your refinement, suggestions already shown this round to avoid; and the line you wrote in \"From mine\" when splitting options.",
+          "out": "your line or the scene you tapped, every note you added this round as hard constraints (such as \"only one yuan\"), suggestions already shown this round to avoid; and the line you wrote in \"From mine\" when splitting options.",
           "not": "earlier rounds, your decisions, the date, where you are, your name."
         }
       },
       "path": "apps/pick-one/index.html",
-      "sha256": "f39e0be23fc41e422b88d3f55c7fdda1be6b0487eb52e63cc873ca91f6662ae0",
-      "bytes": 44140
+      "sha256": "4a927f60da07cb86ac81f105e9c7119c79a69cecaa9e629485cac12d6685bb35",
+      "bytes": 45094
     },
     {
       "spec": "lopda/1",

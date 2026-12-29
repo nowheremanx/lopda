@@ -124,7 +124,7 @@
     var sc = sceneOf(sess.scene);
     recordPick(sess, {
       pick: p, hint: sc ? sc.hint : W.genericHint, offline: true,
-      say: afterErr ? W.aiErr : "", refinement: sess.refinement
+      say: afterErr ? W.aiErr : ""
     });
     M.remember(S.last, key, p);
     save();
@@ -138,12 +138,13 @@
     render();
     var msgs = [
       { role: "system", content: W.sys },
-      { role: "user", content: W.ask(sess.question, sess.refinement, histPicks(sess)) + (badAnswer ? "\n" + W.badPick : "") }
+      { role: "user", content: W.ask(sess.question, sess.constraints, histPicks(sess)) + (badAnswer ? "\n" + W.badPick : "") }
     ];
     var call;
     try {
+      /* No quick: budget and quantity constraints need the model's thinking room (SPEC 6.12). */
       call = PAD.ai.chat({
-        messages: msgs, max: 140, json: true, quick: true, temperature: 0.9, game: "pickone",
+        messages: msgs, max: 160, json: true, temperature: 0.7, game: "pickone",
         onRetry: function () { if (session === sess) { sess.say = W.retrying; render(); } }
       });
     } catch (e) { askFail(sess); return; }
@@ -161,7 +162,7 @@
       sess.loading = false;
       recordPick(sess, {
         pick: ok.pick, hint: ok.hint || defaultHint(sess), offline: false,
-        say: "", refinement: sess.refinement
+        say: ""
       });
       M.remember(S.last, "ai:" + (sess.scene || M.cut(sess.question, 24)), ok.pick);
       save();
@@ -186,7 +187,7 @@
     homeDraft = "";
     session = {
       mode: "ai", scene: sc ? sc.id : "", question: sc ? sc.ask : q,
-      refinement: "", history: [], cursor: -1, pick: "", hint: "",
+      constraints: [], history: [], cursor: -1, pick: "", hint: "",
       offline: false, loading: false, say: "", call: null
     };
     if (blocked) { offlineProposal(session); return; }
@@ -336,24 +337,27 @@
       main.appendChild(el("p", "muted", W.mineHint));
     }
 
-    footer.appendChild(btn(W.justThis, settle, "primary"));
-    var duo = el("div", "duo");
-    duo.appendChild(btn(W.another, function () {
-      sfx("tap");
-      if (sess.loading) return;
-      if (sess.mode === "mine") drawMine(sess);
-      else askAi(sess);
-    }, "quiet"));
-    var prev = btn(W.prev, function () {
+    /* Undo is rare: a fixed-height quiet strip above the footer, never taking half a button row. */
+    var undoRow = el("div", "undoRow"), prev = el("button", "undo" + (sess.cursor > 0 ? " on" : ""), "← " + W.prev);
+    prev.type = "button";
+    prev.addEventListener("click", function () {
       if (sess.loading || sess.cursor <= 0) return;
       sfx("tap");
       sess.cursor--;
       restore(sess);
       render();
-    }, "quiet");
-    if (sess.cursor <= 0) prev.className += " idle";
-    duo.appendChild(prev);
-    footer.appendChild(duo);
+    });
+    undoRow.appendChild(prev);
+    main.appendChild(undoRow);
+
+    /* "Another" is pressed several times per decision; "That's one" ends it once. */
+    footer.appendChild(btn(W.another, function () {
+      sfx("tap");
+      if (sess.loading) return;
+      if (sess.mode === "mine") drawMine(sess);
+      else askAi(sess);
+    }, "primary"));
+    footer.appendChild(btn(W.justThis, settle, "quiet"));
   }
   function refine(text) {
     var sess = session;
@@ -361,7 +365,8 @@
     var v = M.cut(text, 60);
     if (!v) return;
     refineDraft = "";
-    sess.refinement = v;
+    if (sess.constraints.indexOf(v) < 0) sess.constraints.push(v);
+    if (sess.constraints.length > 5) sess.constraints.shift();
     sfx("tap");
     go("proposal");
     askAi(sess);
