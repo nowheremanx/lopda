@@ -381,7 +381,7 @@ var generateMap = (function () {
   /* ---- 6. dress ---- */
   /* a name in letters the game can write, eight dots each: Chinese as it stands, Latin in a small hand, two letters to a square */
   var TINY = { A: "25755", B: "65656", C: "34443", D: "65556", E: "74647", F: "74644", G: "34553", H: "55755", I: "72227", J: "11152", K: "55655", L: "44447", M: "57755", N: "65555", O: "25552", P: "65644", Q: "25563", R: "65655", S: "34216", T: "72222", U: "55557", V: "55552", W: "55775", X: "55255", Y: "55222", Z: "71247",
-    0: "75557", 1: "26227", 2: "61247", 3: "61216", 4: "55711", 5: "74616", 6: "34757", 7: "71222", 8: "75757", 9: "75716", "-": "00700", " ": "00000" };
+    0: "75557", 1: "26227", 2: "61247", 3: "61216", 4: "55711", 5: "74616", 6: "34757", 7: "71222", 8: "75757", 9: "75716", "-": "00700", ".": "00002", " ": "00000" };
   var dots = null;
   function letter(c) {
     if (!dots) { dots = { at: {}, raw: typeof atob === "function" ? atob(LETTERS.dots) : "" }; Array.from(LETTERS.chars).forEach(function (k, i) { dots.at[k] = i; }); }
@@ -391,7 +391,7 @@ var generateMap = (function () {
   }
   function short(name) {
     if (/[\u4e00-\u9fff]/.test(name)) return name.replace(/(.{2,3})门(内|外)大街$/, function (m, a, b) { return a.charAt(0) + b + "大街"; }).replace(/^(.{2,4}路).{2,}段$/, "$1");
-    name = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\u2019']/g, " ").toUpperCase();
+    name = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\u2019'-]/g, " ").toUpperCase();
     [["STREET", "ST"], ["AVENUE", "AV"], ["BOULEVARD", "BD"], ["ROAD", "RD"], ["SQUARE", "SQ"], ["PLACE", "PL"], ["WEST", "W"], ["EAST", "E"], ["NORTH", "N"], ["SOUTH", "S"], ["RUE", "R"], ["SAINT", "ST"], ["QUAI", "Q"], ["PONT", "PT"]].forEach(function (p) { name = name.replace(new RegExp("\\b" + p[0] + "\\b", "g"), p[1]); });
     return name.replace(/\b(DE|DU|DES|LA|LE|LES|L|D|OF|THE)\b/g, " ").replace(/[^A-Z0-9 -]/g, "").replace(/(\d)(TH|ST|ND|RD)\b/g, "$1").replace(/\s+/g, " ").trim();
   }
@@ -404,13 +404,13 @@ var generateMap = (function () {
     }
     /* four dots a letter: the whole name, or its last word with what kind of street it is, or the last word */
     var words = name.split(" "), last = words[words.length - 1];
-    [name, words.length > 1 && words[0].length < 4 ? words[0] + " " + last : last, last].some(function (w) { name = w; return w.length * 4 <= (room || 56); });
+    [name, words.length > 1 && words[0].length < 4 ? words[0] + " " + last : last, last, last.length * 4 > (room || 56) ? last.slice(0, Math.max(4, Math.floor((room || 56) / 8) * 2 - 1)) + "." : last].some(function (w) { name = w; return w.length * 4 <= (room || 56); });
     if (name.length % 2) name += " ";
     var out = "";
     for (var i = 0; i < name.length; i += 2) {
       var pair = name.substr(i, 2), a = TINY[pair[0]], b = TINY[pair[1]], h = "00"; if (!a || !b) return null;
       for (var k = 0; k < 5; k++) h += (256 + (+a[k] << 5) + (+b[k] << 1)).toString(16).slice(1);
-      var key = String.fromCharCode(0xE000 + "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789- ".indexOf(pair[0]) * 38 + "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789- ".indexOf(pair[1]));
+      var key = String.fromCharCode(0xE000 + "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-. ".indexOf(pair[0]) * 39 + "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-. ".indexOf(pair[1]));
       letters[key] = h + "0000"; out += key;
     }
     return out;
@@ -516,7 +516,7 @@ var generateMap = (function () {
       var way = [e.a, e.b], room = dist(n[e.a], n[e.b]); if (text.length * 8 > room + 2) { way = run(e); room = dist(n[way[0]], n[way[way.length - 1]]); }
       if (text.length * 8 > room + 2) { missing[e.name] = 1; return; }
       /* the game spreads the characters over the road: a Latin word would fall apart, so blanks go round it */
-      if (text.charCodeAt(0) >= 0xE000) while (text.length * 8 < room - 10) { var gap = String.fromCharCode(0xE000 + 37 * 38 + 37); own[gap] = "0000000000000000"; text = text.length % 2 ? gap + text : text + gap; }
+      if (text.charCodeAt(0) >= 0xE000) while (text.length * 8 < room - 10) { var gap = String.fromCharCode(0xE000 + 37 * 39 + 37); own[gap] = "0000000000000000"; text = text.length % 2 ? gap + text : text + gap; }
       /* two names on one spot are none: the higher road's stays */
       var pa = n[way[0]], pb = n[way[way.length - 1]], len = dist(pa, pb), step = Math.max(8, Math.min(10, (len - 10) / text.length)), ctr = way.length > 2 ? n[way[1]] : [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2], at = [];
       for (var c = 0; c < text.length; c++) { var f = (c - (text.length - 1) / 2) * step / len; at.push([ctr[0] + (pb[0] - pa[0]) * f, ctr[1] + (pb[1] - pa[1]) * f]); }
