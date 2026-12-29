@@ -145,6 +145,43 @@ var generateMap = (function () {
     return picked;
   }
 
+  /* A big street that just ends would be cut off as a dead end. In the city one goes on from there by a small street: find that way
+     through all the streets there are, to the next one picked, and take it in as a lane */
+  function lanes(picked, lines, apart) {
+    var pts = [], next = [], cells = {}, CELL = 2;
+    function key(p) { return Math.floor(p[0] / CELL) + "," + Math.floor(p[1] / CELL); }
+    lines.forEach(function (l, id) { l.points.forEach(function (p, i) { var me = pts.length; pts.push({ p: p, line: id }); next.push([]); if (i) { next[me].push(me - 1); next[me - 1].push(me); } (cells[key(p)] = cells[key(p)] || []).push(me); }); });
+    function around(p, r, fn) { var cx = Math.floor(p[0] / CELL), cy = Math.floor(p[1] / CELL); for (var y = cy - 1; y <= cy + 1; y++) for (var x = cx - 1; x <= cx + 1; x++) (cells[x + "," + y] || []).forEach(function (i) { if (dist(pts[i].p, p) <= r) fn(i); }); }
+    pts.forEach(function (a, i) { around(a.p, 1.3, function (j) { if (j > i && pts[j].line !== a.line) { next[i].push(j); next[j].push(i); } }); });
+    /* which picked street a point lies on */
+    var on = new Int16Array(pts.length).fill(-1);
+    function claim(s, id) { s.points.forEach(function (p) { around(p, 1.6, function (i) { if (on[i] < 0) on[i] = id; }); }); }
+    picked.forEach(claim);
+    picked.slice().forEach(function (s, id) {
+      [0, 1].forEach(function (end) {
+        var p = s.points, q = end ? p[p.length - 1] : p[0], back = end ? p[Math.max(0, p.length - 6)] : p[Math.min(p.length - 1, 5)], u = unit(back, q);
+        if (picked.some(function (o) { return o !== s && nearest(o.points, q).d < 3; })) return;
+        var seen = {}, open = [], goal = -1; around(q, 2, function (i) { seen[i] = { d: 0, from: -1 }; open.push(i); });
+        while (open.length && goal < 0) {
+          var k = 0; for (var i = 1; i < open.length; i++) if (seen[open[i]].d < seen[open[k]].d) k = i;
+          var at = open.splice(k, 1)[0], d = seen[at].d; if (seen[at].done) continue; seen[at].done = true;
+          if (d > 60) break;
+          if (on[at] >= 0 && on[at] !== id && d > 6) { goal = at; break; }
+          next[at].forEach(function (j) { if (on[j] === id && d > 4) return; var e = d + dist(pts[at].p, pts[j].p) + 0.05; if (!seen[j] || e < seen[j].d) { seen[j] = { d: e, from: at }; open.push(j); } });
+        }
+        if (goal < 0) return;
+        var way = [], names = {}; for (var g = goal; g >= 0; g = seen[g].from) { way.unshift(pts[g].p); names[pts[g].line] = 1; }
+        var chord = dist(way[0], way[way.length - 1]); if (chord < 12 || seen[goal].d > chord * 1.5 || dot(u, unit(way[0], way[way.length - 1])) < -0.3) return;
+        /* not another street right beside one that is there */
+        var close = 0; way.forEach(function (w, i) { var v = unit(way[Math.max(0, i - 3)], way[Math.min(way.length - 1, i + 3)]); if (picked.some(function (o) { if (o === s) return false; var n = nearest(o.points, w); return n.d < apart * 0.75 && Math.abs(dot(n.dir, v)) > 0.75; })) close++; });
+        if (close > way.length * 0.4) return;
+        var lane = { points: way, rank: 2, names: Object.keys(names).map(function (l) { return { name: lines[l].name, points: lines[l].points }; }), long: chord, walk: false, box: boxOf(way) };
+        picked.push(lane); claim(lane, picked.length - 1);
+      });
+    });
+    return picked;
+  }
+
   /* ---- 3. meet ---- */
   function meet(picked, reach, wet) {
     /* a loose end goes on to the street it nearly touches */
@@ -572,7 +609,7 @@ var generateMap = (function () {
       var f = frame(world, half), lines = cut(world.streets, half), joined = join(lines);
       (o.apart ? [o.apart] : [17, 21, 25]).forEach(function (apart) {
         /* the second time a street may run on further than it does, to the next one: more roads, a little less true */
-        var chosen = pick(joined, apart, f.sheets.wet);
+        var chosen = lanes(pick(joined, apart, f.sheets.wet), lines, apart);
         [14, 28].forEach(function (reach) { var m = once(lines, chosen, half, apart, reach, f); if (m) list.push(m); });
       });
     });
