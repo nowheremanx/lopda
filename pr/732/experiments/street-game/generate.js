@@ -294,6 +294,12 @@ var generateMap = (function () {
         }); });
       });
     });
+    /* a street that runs straight through a crossing goes on doing so */
+    var straight = [];
+    n.forEach(function (p, i) {
+      var at = g.edges.filter(function (e) { return e.a === i || e.b === i; });
+      at.forEach(function (e, x) { at.slice(x + 1).forEach(function (f) { var p = e.a === i ? e.b : e.a, q = f.a === i ? f.b : f.a; if (p !== q && dot(unit(first[i], first[p]), unit(first[i], first[q])) < -0.96) straight.push([p, i, q]); }); });
+    });
     function fit(how) {
       var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
       n.forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
@@ -322,6 +328,10 @@ var generateMap = (function () {
           var ux = (n[i][0] - m.at[0]) / m.d, uy = (n[i][1] - m.at[1]) / m.d, f = (23 - m.d) * 0.22;
           n[i][0] += ux * f; n[i][1] += uy * f; n[e.a][0] -= ux * f / 2; n[e.a][1] -= uy * f / 2; n[e.b][0] -= ux * f / 2; n[e.b][1] -= uy * f / 2;
         }
+      });
+      straight.forEach(function (t) {
+        var p = n[t[0]], o = n[t[1]], q = n[t[2]], u = unit(p, q), off = ((o[0] - p[0]) * -u[1] + (o[1] - p[1]) * u[0]) * 0.12;
+        o[0] += u[1] * off * 2; o[1] -= u[0] * off * 2; p[0] -= u[1] * off; p[1] += u[0] * off; q[0] -= u[1] * off; q[1] += u[0] * off;
       });
       fit(0.3);
     }
@@ -545,7 +555,7 @@ var generateMap = (function () {
       look: o.look || "new", letters: letters, marks: put, wet: some ? bits(land.wet) : "", green: land.green.some(Boolean) ? bits(land.green) : ""
     };
     ["rival", "rival2", "rival3"].forEach(function (k, i) { map[k] = { from: far[i].a, to: far[i].b }; });
-    return { map: map, notes: notes, missing: Object.keys(missing), lost: lost, roads: open };
+    return { map: map, notes: notes, missing: Object.keys(missing).filter(function (k) { return !said[k]; }), lost: lost, roads: open };
   }
 
   /* the world in the frame of the map, for one size of it */
@@ -622,6 +632,11 @@ var generateMap = (function () {
         var chosen = lanes(pick(joined, apart, f.sheets.wet), lines, apart);
         [14, 28].forEach(function (reach) { var m = once(lines, chosen, half, apart, reach, f); if (m) { m.off = off; if (off[0] || off[1]) m.score -= 0.3; list.push(m); } });
       });
+    }
+    /* the last word is a rider's: o.ride(map) -> [orders of a wide-awake one, orders of the rival] */
+    if (o.ride) {
+      tried.sort(function (p, q) { return q.score - p.score; }).slice(0, 4).forEach(function (m) { var r = o.ride(m.map); m.ride = r; m.score -= Math.max(0, 15 - (r[0] - r[1])) * 0.25; });
+      best = tried.filter(function (m) { return m.ride; }).sort(function (p, q) { return q.score - p.score; })[0] || best;
     }
     if (best) { best.angle = angle; best.tried = tried; }
     return best;

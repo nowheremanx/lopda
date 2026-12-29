@@ -1,5 +1,5 @@
 /* What the game's own test asks of a map (tests/courier-king.test.mjs), and how a scripted rider does on it. */
-function judgeMap(CK, M) {
+function judgeMap(CK, M, quick) {
   "use strict";
   var wrong = [], G = CK.graph(M), i;
   G.D.forEach(function (row) { row.forEach(function (d) { if (d >= 1000) wrong.push("a point nobody can ride to"); }); });
@@ -46,7 +46,7 @@ function judgeMap(CK, M) {
   }
   function mean(err, think) { var a = 0, b = 0; for (i = 1; i <= 6; i++) { var r = ride(i, err, think, 1); a += r[0]; b += r[1]; } return (a / 6).toFixed(0) + ":" + (b / 6).toFixed(0); }
   var awake, sleepy;
-  try { awake = mean(0.03, 0.25); sleepy = mean(0.45, 0.7); } catch (e) { wrong.push("the ride broke: " + e.message); }
+  try { awake = mean(0.03, 0.25); sleepy = quick ? "" : mean(0.45, 0.7); } catch (e) { wrong.push("the ride broke: " + e.message); }
   CK.GUOMAO = kept;
   return { wrong: wrong, nodes: M.nodes.length, roads: M.roads.length, shops: shops, doors: G.places.length - shops, awake: awake, sleepy: sleepy, crashes: crashes };
 }
