@@ -87,19 +87,30 @@ test("pick-one: both languages carry 27 scenes with relevant hints and clean off
   for (const lang of [zh, en]) {
     for (const sc of lang.scenes) {
       const bank = lang.bank[sc.id];
-      assert.ok(bank && bank.length >= 6, sc.id);
+      assert.ok(bank && bank.length === 6, sc.id);
+      assert.equal(new Set(bank).size, 6, sc.id);
       assert.ok(bank.every((x) => M.plain(x) && x.length <= 36), sc.id);
       assert.ok(M.plain(sc.hint) && sc.hint.length <= 32, sc.id);
       assert.ok(lang.ask(sc.ask, sc.hint, ["x"]).includes(sc.hint));
     }
-    assert.doesNotMatch(lang.scenes.find((x) => x.id === "boardgame").hint, /微辣|spicy/);
-    assert.match(lang.scenes.find((x) => x.id === "lunch").hint, /微辣|spicy/);
+    const hintOf = (id) => lang.scenes.find((x) => x.id === id).hint;
+    assert.doesNotMatch(hintOf("boardgame"), /微辣|spicy/);
+    assert.match(hintOf("boardgame"), /人数|players/);
+    assert.match(hintOf("lunch"), /口味|flavor/);
+    assert.match(hintOf("lunch"), /预算|budget/);
     assert.ok(lang.ask("午饭吃什么？", ["只有一块钱", "不要蛋"], []).includes("只有一块钱"));
     assert.ok(lang.ask("午饭吃什么？", ["只有一块钱", "不要蛋"], []).includes("不要蛋"));
-    assert.match(lang.sys, /不编造|never invent/i);
-    assert.match(lang.badPick, /不编造|nothing invented/i);
+    assert.match(lang.sys, /编造|never invent/i);
+    assert.match(lang.sys, /无法同时满足|没有符合全部条件|cannot all be satisfied|no feasible/i);
+    assert.match(lang.sys, /一个主要行动|one main action/i);
+    assert.match(lang.badPick, /编造|invent/i);
+    assert.doesNotMatch(lang.badPick, /\{reason\}/);
     const all = Object.values(lang.bank).flat().join(" | ");
     assert.doesNotMatch(all, /卡坦|狼人|UNO|Catan|werewolf|wand toy|逗猫棒/i);
+  }
+  for (let i = 0; i < zh.scenes.length; i++) {
+    const id = zh.scenes[i].id;
+    assert.equal(en.bank[id].length, zh.bank[id].length, id);
   }
 });
 
