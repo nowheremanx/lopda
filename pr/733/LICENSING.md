@@ -131,6 +131,12 @@ See `CONTRIBUTING.md`.
   text). The Analects were taken from Wikisource before, which is CC BY-SA; Project Gutenberg's
   copy is used instead so the repository keeps to permissive and public-domain material. Both
   are plain text the reader imports like any other TXT file.
+- Pick One's optional dish pack (`registry/apps/pick-one/src/pack.js`): 52 everyday dish names
+  hand-picked from [HowToCook](https://github.com/Anduin2017/HowToCook), released into the public
+  domain under the Unlicense (the repository's `LICENSE` is the Unlicense text). Only the names are
+  used, grouped by five of the app's scenes, with alcohol, brand names and appliance-specific dishes
+  left out; the pack is added to the offline picks only when the player taps "加入开源扩展包" (see
+  `docs/decisions.md` section 163).
 - No GPL code: it would turn the whole project GPL.
 - No game ROMs are bundled or distributed. The cartridge player only plays files
   the user supplies. Do not add ROMs to this repository or to the registry.
