@@ -42,7 +42,7 @@ switch on Global Privacy Control or Do Not Track. A number below 5 in a week is 
 
 ## For the owner: turning it on
 
-Until `TO` in `site/count.js` holds an address, nothing is sent. Menu names are from Cloudflare's docs of December 2026.
+`TO` in `site/count.js` is the one address (now `https://lopda.pages.dev/count`); empty, nothing is sent. Menu names are from Cloudflare's docs of December 2026.
 
 1. Make a free Cloudflare account. Then make a **D1** database named `lopda-stats`. The table makes itself.
 2. A **Pages** project, not a Worker (a page that asks for a deploy command is the Worker one: go back). **Workers & Pages →

@@ -6,13 +6,13 @@
  * press of a link to the handheld, that it was pressed. No cookie, no ID. server/stats/ is the other end and README.md
  * there says it in words. The handheld (runtime/) does not load this file and sends nothing.
  *
- * TO is the only address. While it is empty nothing is sent anywhere. Only the real site sends: a PR preview, a fork and
+ * TO is the only address; empty, nothing is sent anywhere. Only the real site sends: a PR preview, a fork and
  * a local copy show the line and keep what they would have sent in LopdaCount.would, for a look and for the tests.
  * A browser that asks not to be tracked (Global Privacy Control, Do Not Track) is not counted, nor is one whose visitor
  * pressed "Don't count me" (the one thing kept in this browser, and only then). MIT License, see LICENSE.
  */
 (function () {
-  var TO = "";
+  var TO = "https://lopda.pages.dev/count";
   var me = document.currentScript, page = me.getAttribute("data-page") || "";
   var SITE = "https://nowheremanx.github.io", ROOT = "/lopda/", KEY = "lopda-no-count";
   var T = {

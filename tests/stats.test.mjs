@@ -105,7 +105,7 @@ function page({ url = SITE + "/lopda/", ref = "", to = "https://count.example/co
     fetch: (to, o) => { sent.push([to, o]); return Promise.resolve(); }
   };
   ctx.window = ctx;
-  vm.runInNewContext(read("site/count.js").replace('var TO = "";', `var TO = ${JSON.stringify(to)};`), ctx);
+  vm.runInNewContext(read("site/count.js").replace(/var TO = "[^"]*";/, `var TO = ${JSON.stringify(to)};`), ctx);
   const line = foot.children[0];
   return { sent, bodies: sent.map((s) => JSON.parse(s[1].body)), would: JSON.parse(JSON.stringify(ctx.LopdaCount.would)), C: ctx.LopdaCount, store, text: () => line.children[0].textContent, button: line.children[2],
     click: (href) => { const a = new URL(href, url); on.click({ target: { closest: () => ({ origin: a.origin, pathname: a.pathname }) } }); return sent.map((s) => JSON.parse(s[1].body)); } };
