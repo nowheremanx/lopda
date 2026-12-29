@@ -94,6 +94,8 @@ test("pick-one: both languages carry 27 scenes with relevant hints and clean off
     }
     assert.doesNotMatch(lang.scenes.find((x) => x.id === "boardgame").hint, /微辣|spicy/);
     assert.match(lang.scenes.find((x) => x.id === "lunch").hint, /微辣|spicy/);
+    assert.ok(lang.ask("午饭吃什么？", ["只有一块钱", "不要蛋"], []).includes("只有一块钱"));
+    assert.ok(lang.ask("午饭吃什么？", ["只有一块钱", "不要蛋"], []).includes("不要蛋"));
   }
 });
 
@@ -127,9 +129,21 @@ test("pick-one: touch-first, no duplicate title header, no switching tabs, undo 
   assert.doesNotMatch(app, /W\.title|W\.keyHome|W\.keyPage|\.tabs/);
   assert.match(app, /PAD\.menu\(\[\{ id: "log", text: W\.logTitle \}, \{ id: "line", text: W\.aiLine \}\]\)/);
   assert.match(app, /W\.prev/);
-  assert.match(s, /\.btn\.idle\{color:var\(--muted\);border-style:dashed\}/);
-  assert.match(app, /className \+= " idle"/);
+  assert.match(s, /\.undoRow\{height:44px;min-height:44px/);
+  assert.match(s, /\.undo\.on\{color:var\(--fg\);border-color:var\(--fg\);border-style:solid\}/);
+  assert.match(app, /W\.prev/);
   assert.match(app, /W\.splitWithAi/);
   assert.match(m.aiSends.zh.out, /从我的里挑/);
   assert.match(m.aiSends.en.out, /From mine/);
+});
+
+test("pick-one: proposals keep thinking room and carry all constraints added this round", () => {
+  const app = read("registry/apps/pick-one/src/app.js");
+  const m = JSON.parse(read("registry/apps/pick-one/manifest.json"));
+  assert.match(app, /W\.ask\(sess\.question, sess\.constraints, histPicks\(sess\)\)/);
+  assert.match(app, /sess\.constraints\.push\(v\)/);
+  assert.match(app, /messages: msgs, max: 160, json: true, temperature: 0\.7, game: "pickone"/);
+  assert.doesNotMatch(app, /max: 160, json: true, quick: true/);
+  assert.match(m.aiSends.zh.out, /每一句/);
+  assert.match(m.aiSends.en.out, /every note/);
 });
