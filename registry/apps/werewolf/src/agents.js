@@ -14,7 +14,12 @@ var WWAI = (function () {
   "use strict";
   /* think is the model's only room to reason before it answers: 80 letters was too tight (0.4.x), 160 a ceiling, not a target */
   /* mine: the player's own words, typed or dictated, run longer (the owner's speech was cut in mid-sentence at 100, 2026-12-24) */
-  var LIM = { zh: { say: 100, last: 80, think: 160, story: 50, mine: 200 }, en: { say: 400, last: 320, think: 560, story: 200, mine: 600 } };
+  /* say, last and think are what the prompt asks for; a model counts letters badly and runs over, so more is taken than is asked: 13 of 84
+     thoughts in the owner's game of 2026-12-30 broke off at the 160th letter, though every letter had been written and paid for.
+     sayTo, lastTo: past these a speech goes back once; said again it may run to mine, as a person's may. thinkTo, storyTo: past these the
+     rest is left out, from a whole sentence on (whole()) */
+  var LIM = { zh: { say: 100, last: 80, think: 160, story: 50, mine: 200, sayTo: 140, lastTo: 120, thinkTo: 480, storyTo: 100 },
+    en: { say: 400, last: 320, think: 560, story: 200, mine: 600, sayTo: 520, lastTo: 440, thinkTo: 1400, storyTo: 320 } };
   var BOT = { seerReveal: 1, fakeClaim: 0, read: null, save1: 1, poison: 1, sense: null, follow: 1 };
   var ROLE = { wolf: "werewolf", seer: "seer", witch: "witch", hunter: "hunter", idiot: "idiot", villager: "villager" };
 
@@ -212,7 +217,7 @@ var WWAI = (function () {
     if (e.k === "out") return who(G, e.s) + " is voted out.";
     if (e.k === "flip") return who(G, e.s) + " is voted out, but turns over the idiot's card and stays in, with no vote from now on.";
     if (e.k === "nobody") return e.tied ? "A tie between seats " + seats(e.tied) + ", and nobody else has a vote to break it: nobody is out today." : "A tie again: nobody is out today.";
-    if (e.k === "shot") return e.to ? "You kept the hunter's shot; nobody was told." : who(G, e.s) + " was the hunter and " + (e.t === null ? "kept the shot." : "shot " + who(G, e.t) + ", who is out.");
+    if (e.k === "shot") return e.to ? "You kept the hunter's shot; nobody was told." : (e.s === i ? "You (" + who(G, i) + ") were" : who(G, e.s) + " was") + " the hunter and " + (e.t === null ? "kept the shot." : "shot " + who(G, e.t) + ", who is out.");
     return null;
   }
 
@@ -406,7 +411,7 @@ var WWAI = (function () {
     function shooter(x) { return p.shots.some(function (e) { return e.s === x; }); }
     p.shots.forEach(function (e) {
       out.push(who(G, e.s) + " was the hunter: good, never a werewolf" + votedBy(e.s) +
-        (e.t === null ? "" : "; whom they shot, " + who(G, e.t) + ", was a guess and proves nothing"));
+        (e.t === null ? "" : "; whom they shot, " + who(G, e.t) + ", was their choice for a reason of their own; nobody has seen that card, so it proves neither that the shot hit a werewolf nor that it was a mistake"));
     });
     v.flip.forEach(function (x) { out.push(who(G, x) + " is the idiot, card open: good" + votedBy(x) + (v.live.indexOf(x) >= 0 ? "; speaks, has no vote, in a runoff either" : "")); });
     var kill = p.kills.filter(function (x) { return !p.good[x]; });
@@ -720,6 +725,33 @@ var WWAI = (function () {
       (out ? "Say that you hid it, and why; or keep to what you said." : "Keep to what you said.");
   }
 
+  /* told the length it was asked for, not the longer one that is let through */
+  function tooLong(say, ask, to) {
+    var n = typeof say === "string" ? say.trim().length : 0;
+    return n > to ? "\"say\" is " + n + " characters long and may have " + ask + ": say the same in fewer whole sentences" : null;
+  }
+  /* the hunter's own shot, for its last words: whom, whether the table knows that player for good (the idiot, card open), and the reason it
+     had. The owner's game of 2026-12-30: voted out on day 1 the hunter shot a werewolf on purpose, for a reason, then said "可乐是被我误射的，抱歉",
+     and the table took it for a fact. It is never told what the card was */
+  function shotOf(G, i) {
+    var p = WWRef.view(G.w, i, "last words").proven, e = p.shots.filter(function (x) { return x.s === i && x.t !== null; })[0];
+    if (!e) return null;
+    var why = G.minds.filter(function (m) { return m.s === i && m.k === "shot" && m.via === "ai" && m.think; })[0];
+    return { t: e.t, good: !!p.good[e.t], why: why ? why.think : "" };
+  }
+  function shotLine(G, s, L) {
+    return " Your shot took " + who(G, s.t) + " with you. " + (s.good ? "The table knows that player to be good, so own the shot in a few words" :
+      "You chose them on purpose; nobody has been told their card, you neither, and nothing has shown the shot to be wrong. So stand by it: say whom you shot and the reason you had, and do not call it a mistake or say sorry for it") +
+      ". Then say whom the table should look at next." + (s.why ? " What you thought when you shot, for you alone: " + LoAgents.quote(whole(s.why, L.think), L.think) + "." : "");
+  }
+  /* last words that call the hunter's own shot a mistake with nothing in the record to say so; "if I was wrong" and "not a mistake" are fine */
+  function disowns(text) {
+    return String(text || "").split(/[，。！？!?；;,\n]|\.(?=\s|$)/).some(function (c) {
+      if (/如果|若|要是|万一|假如|即使|就算|哪怕|不是|不算|并非|并没|没有|没带错|没打错|没射错|绝不|别说|是不是|\b(if|not|never|unless|no)\b|n['’]t\b/i.test(c)) return false;
+      return /误射|误枪|误带|误开|射错|打错|带错|开错了?枪|枪走火|走火/.test(c) || /误杀|误伤|错杀/.test(c) && /我|枪/.test(c) && !/你们|他们|大家|把我|杀了?我|伤了?我|投/.test(c) ||
+        /\b(shot|shoot|shooting|took)\b.*\b(by mistake|by accident|accidentally|in error|wrong (player|person|one|seat))\b|\b(accidentally|mistakenly|wrongly) (shot|took)\b|\bmy shot was (a mistake|wrong|an accident)\b/i.test(c);
+    });
+  }
   /* an answer sent back once and wrong again: the sentences that hold are said, and only when none does does the seat stay silent, which
      the table is told is a fault. Until 0.10.5 a canned "我先听听大家的" was said in its place, and a witch was voted out for it */
   function mend(say, max, fault) {
@@ -798,7 +830,33 @@ var WWAI = (function () {
       .replace(/\b(vote|voting|choose|pick)\s+(for\s+)?(seat\s+)?0\b(?!\.\d)/gi, function (m, v) { return /^vot/i.test(v) ? "abstain" : v + " no one"; })
       .replace(/\bpoison\s*(=|:)?\s*0\b(?!\.\d)/gi, "no poison");
   }
-  function thought(j, env) { return noZero(String((j && j.think) || "").replace(/[\r\n]+/g, " ").trim()).slice(0, lim(env).think); }
+  /* t in at most max letters, ending where a sentence ends; with no sentence end to be had, at a comma or a space, and marked as broken off */
+  function whole(t, max) {
+    t = String(t || "").trim();
+    if (t.length <= max) return t;
+    var s = t.slice(0, max), re = /(?:[。！？!?；;…]+|\.(?=\s))["'”’」』）)]*/g, at = 0, m;
+    while ((m = re.exec(s))) at = m.index + m[0].length;
+    if (at >= max / 3) return s.slice(0, at);
+    s = s.slice(0, max - 2);
+    at = Math.max(s.lastIndexOf("，"), s.lastIndexOf("、"), s.lastIndexOf(","), s.lastIndexOf(" "));
+    return (at >= max / 3 ? s.slice(0, at) : s.replace(/[\ud800-\udbff]$/, "")) + (/[\u4e00-\u9fff]/.test(s) ? "……" : "…");
+  }
+  function thought(j, env) { return whole(noZero(String((j && j.think) || "").replace(/[\r\n]+/g, " ").trim()), lim(env).thinkTo); }
+  /* what the seat's own conversation keeps of its answer, KEPT letters at most: the thought gives way, not the words said after it. Cut from
+     the end, as LoAgents.memory does by itself, an English seat lost its own speech behind a long thought */
+  var KEPT = 600;
+  function remembered(text) {
+    text = String(text || "").trim();
+    if (text.length <= KEPT) return text;
+    var j = null, a = text.indexOf("{"), b = text.lastIndexOf("}");
+    try { j = JSON.parse(text.slice(a, b + 1)); } catch (e) { return text; }
+    if (!j || typeof j.think !== "string") return text;
+    var full = j.think, room;
+    j.think = ""; room = KEPT - JSON.stringify(j).length;
+    for (; room >= 40; room -= 20) { j.think = whole(full, room); if (JSON.stringify(j).length <= KEPT) return JSON.stringify(j); }
+    j.think = "";
+    return JSON.stringify(j);
+  }
 
   function botAct(G, d) {
     if (!G.botmem) G.botmem = {};
@@ -871,7 +929,8 @@ var WWAI = (function () {
       });
     }
     function one(msgs) { return LoAgents.ask({ messages: msgs, chat: env.chat, line: env.line ? env.line(i) : undefined,
-      game: env.game, who: "seat" + (i + 1), max: kind === "speech" || kind === "last words" || kind === "after" ? 650 : 450,
+      game: env.game, who: "seat" + (i + 1), /* room for an answer that runs over: one that stops short is no JSON and is asked for, and paid for, again */
+      max: kind === "speech" || kind === "last words" || kind === "after" ? 900 : 700,
       onRetry: function (t) { if (env.retry) env.retry(i, t); }, validate: function (j) {
         var lk = left > 0 ? lookOf(G, j) : null;
         if (lk) return { value: { look: lk } };
@@ -891,7 +950,7 @@ var WWAI = (function () {
     var q = p.then(function (r) {
       /* a werewolf's kill (its thought, its line to its teammates) stays out of its conversation, or it would read it
          again before every speech; the next kill is told all kills so far (secrets()) */
-      if (kind !== "kill") tn.keep(r);
+      if (kind !== "kill") tn.keep({ via: r.via, text: remembered(r.text) });
       if (env.think) env.think(i, false);
       if (env.spend) env.spend(i, r.usage || {});
       var m = { at: w.events.length, d: w.day, ph: w.phase, s: i, k: kind, via: r.via };
@@ -926,7 +985,7 @@ var WWAI = (function () {
       var valid = function (j) {
         var t = seatOf(j && j.kill, d.options);
         if (t !== null && d.own.indexOf(t) >= 0 && (wv.saveSpent !== null || wv.inTeam < 2)) t = null; /* nothing to win: a player thrown away */
-        return t === null ? { error: "kill must be one of seats " + opts + "." } : { value: { t: t, seer: planned(j, t), say: String((j && j.say) || "").slice(0, L.say), think: thought(j, env) } };
+        return t === null ? { error: "kill must be one of seats " + opts + "." } : { value: { t: t, seer: planned(j, t), say: whole(String((j && j.say) || "").replace(/\s+/g, " "), L.sayTo), think: thought(j, env) } };
       };
       /* who claims the seer tomorrow: a teammate's seat that is not attacked tonight, or nobody if they say so; a model that
          forgets it is not asked again, the last of them does it */
@@ -987,13 +1046,14 @@ var WWAI = (function () {
         return r.value.skip ? { target: null, skip: true } : { target: r.value.t };
       });
     } else if (d.kind === "speak" || d.kind === "last") {
-      var last = d.kind === "last", max = last ? L.last : L.say, i = d.seat, mine = WWRef.view(w, i, "speech").seer;
+      var last = d.kind === "last", i = d.seat, mine = WWRef.view(w, i, "speech").seer;
+      var shot = last && w.roles[i] === "hunter" ? shotOf(G, i) : null;
       /* a werewolf the real seer has found, still in, that nobody has heard of. The seer of the owner's game of 2026-12-25 had one on day 1 and another
          on the night it died, said "I suspect you", and took both along; the advice to claim stood in its instructions, not in its question */
       var found = !mine || last ? [] : mine.checks.filter(function (c) {
         return c.wolf && w.alive[c.s] && !WWRef.claims(w).some(function (o) { return o.s === i && o.checks.some(function (r) { return r.s === c.s; }); });
       }).map(function (c) { return c.s; });
-      var q2 = last ? "You are out. Say your last words." : found.length ? "Your speech. You found " + some(found) + " to be " + (found.length > 1 ? "werewolves" : "a werewolf") + " and nobody at the table knows it. " +
+      var q2 = last ? "You are out. Say your last words." + (shot ? shotLine(G, shot, L) : "") : found.length ? "Your speech. You found " + some(found) + " to be " + (found.length > 1 ? "werewolves" : "a werewolf") + " and nobody at the table knows it. " +
         (WWRef.claims(w).some(function (c) { return c.s === i; }) ? "Give the check now" : "Claim the seer now, with your checks") + " in \"claim\", and ask everybody to vote for seat " + (found[0] + 1) + " today: called a mere suspicion it moves few votes, and if you are killed tonight nobody will ever know. " +
         "Then say whom to look at next, and why." : d.pk ? "You are in the tie. Say once more why the others should not put you out." : "Your speech." +
         /* ten of the sixteen speeches after day 1 of the owner's twelve-seat game promised to go on watching; day 1 has little to go on */
@@ -1006,6 +1066,7 @@ var WWAI = (function () {
         /* the real seer, a good check in hand, asked the table to "listen carefully" and named nobody; it then abstained */
         (w.roles[i] === "seer" && !found.length ? " Claiming or hidden, name the one player you want voted out today, on a guess if you have no werewolf: with nobody leading, the good side scatters and the werewolves choose." : "");
       var sent = 0, cut = 0, listed = null, fault = function (say) {
+        if (shot && !shot.good && disowns(say)) return "that speech calls your own shot a mistake, and nothing has shown that it was: you had a reason. Give the table that reason instead.";
         var ask = last ? null : WWRef.pledge(w, say, G.names);
         if (ask !== null && !w.alive[ask]) return "that speech asks for a vote on seat " + (ask + 1) + ", who is out of the game. Still in: seats " + seats(WW.alive(w)) + ".";
         /* whoever is the seer to the table: a werewolf, or the real one when there was a check to tell */
@@ -1021,12 +1082,12 @@ var WWAI = (function () {
         form, function (j) {
           if (!j) return { error: "answer with the JSON." };
           if (typeof j.say !== "string") return { error: 'missing "say": put your spoken words in a string "say". Answer in the full format: ' + form + "." };
-          var bad = LoAgents.checkLine(j.say, { max: max }) || fault(j.say);
+          var bad = tooLong(j.say, last ? L.last : L.say, sent ? L.mine : last ? L.lastTo : L.sayTo) || LoAgents.checkLine(j.say) || fault(j.say);
           if (bad) {
             /* the checks of the answer sent back: a model that says its speech again often leaves the list out */
             if (Array.isArray(j.claim) && j.claim.length) listed = j.claim;
             if (!sent++) return { error: bad.replace(/\.?$/, ".") };
-            if (!(bad = mend(j.say, max, fault))) return { error: "nothing in that speech could be said." };
+            if (!(bad = mend(j.say, L.mine, fault))) return { error: "nothing in that speech could be said." };
             j.say = bad; cut = 1;
           }
           var claim = null;
@@ -1047,7 +1108,7 @@ var WWAI = (function () {
             }
             claim = { role: "seer", results: res };
           }
-          return { value: { text: j.say.trim(), claim: claim, against: last ? null : named(G, i, j), think: thought(j, env), as: asOf(j), story: String(typeof j.story === "string" ? j.story : "").replace(/\s+/g, " ").trim().slice(0, L.story), ai: 1, cut: cut } };
+          return { value: { text: j.say.trim(), claim: claim, against: last ? null : named(G, i, j), think: thought(j, env), as: asOf(j), story: whole(String(typeof j.story === "string" ? j.story : "").replace(/\s+/g, " "), L.storyTo), ai: 1, cut: cut } };
         }, function (why) {
           if (why === "invalid") return { text: "", drop: 2 };
           var a = botAct(G, d);
@@ -1137,11 +1198,11 @@ var WWAI = (function () {
         "table, in your own voice, at most " + L.say + " characters, about this game only: say nothing that did not happen, and take every role from the list above.";
       var sent = 0, p = call(G, i, env, "after", q, '{"think": "...", "say": "..."}', function (j) {
         if (!j) return { error: "answer with the JSON." };
-        var bad = LoAgents.checkLine(j.say, { max: L.say }), no = foreign(j.say) || foreign(j.think);
+        var bad = tooLong(j.say, L.say, sent ? L.mine : L.sayTo) || LoAgents.checkLine(j.say), no = foreign(j.say) || foreign(j.think);
         if (no) bad = "there was no " + no + " in this game; the roles are in the list";
         if (bad && sent++ && typeof j.say === "string") {
-          if (foreign(j.think)) j.think = mend(j.think, L.think, foreign) || "";
-          j.say = mend(j.say, L.say, foreign);
+          if (foreign(j.think)) j.think = mend(j.think, L.thinkTo, foreign) || "";
+          j.say = mend(j.say, L.mine, foreign);
           bad = j.say ? null : "nothing in that line could be said";
         }
         return bad ? { error: bad + "." } : { value: { text: String(j.say).trim(), think: thought(j, env) } };
@@ -1162,6 +1223,6 @@ var WWAI = (function () {
       return k !== me && (w.roles.length < 12 || { wolf: 1, seer: 1, witch: 1 }[w.roles[k]]);
     });
   }
-  return { system: system, afterSeats: afterSeats, eventLine: eventLine, decide: decide, after: after, readRate: readRate, LIM: LIM, BOT: BOT, nobody: nobody, noZero: noZero,
+  return { system: system, afterSeats: afterSeats, eventLine: eventLine, decide: decide, after: after, readRate: readRate, LIM: LIM, BOT: BOT, nobody: nobody, noZero: noZero, whole: whole, disowns: disowns,
     mentions: mentions, tied: tied, skipsCheck: skipsCheck, part: part, LOOKS: LOOKS, lookText: lookText };
 })();

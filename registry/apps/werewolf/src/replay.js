@@ -13,7 +13,7 @@ var WWR = (function () {
   "use strict";
   var N = 6, ROLES = { wolf: 1, seer: 1, witch: 1, hunter: 1, idiot: 1, villager: 1 }; /* N: the table read last: six, nine or twelve */
   var KINDS = ["role", "mates", "knife", "victim", "witch", "check", "dawn", "speak", "pk", "last", "votes", "tie", "out", "nobody", "shot", "flip", "end"];
-  var MAX_EVENTS = 1500, MAX_TEXT = 600, MAX_THINK = 900;
+  var MAX_EVENTS = 1500, MAX_TEXT = 600, MAX_THINK = 1400;
 
   /* models: each seat's model name as the player's line names it (never the line itself or its key), for the share
      picture's "this werewolf is an AI" line; empty where unknown */
