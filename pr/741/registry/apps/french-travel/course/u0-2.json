@@ -1,0 +1,201 @@
+{
+  "id": "u0-2",
+  "unit": 0,
+  "title": {
+    "zh": "怎么读",
+    "en": "How to read"
+  },
+  "scene": "bookstall",
+  "cast": {
+    "bookseller": {
+      "zh": "书摊老板",
+      "en": "Bouquiniste"
+    }
+  },
+  "lines": [
+    {
+      "who": "bookseller",
+      "fr": "Bonjour ! Vous visitez Paris ?",
+      "zh": "你好！来巴黎玩？",
+      "en": "Hello! Visiting Paris?"
+    },
+    {
+      "who": "you",
+      "fr": "Oui ! Où est la rue Bonaparte ?",
+      "zh": "对！波拿巴街在哪儿？",
+      "en": "Yes! Where is Rue Bonaparte?",
+      "gap": [
+        "rue"
+      ],
+      "wrong": [
+        {
+          "fr": "Oui ! Où est la roue Bonaparte ?",
+          "zh": "对！波拿巴轮子在哪儿？",
+          "en": "Yes! Where is the Bonaparte wheel?",
+          "oops": {
+            "who": "bookseller",
+            "fr": "La roue ? Une roue, c'est pour un vélo !",
+            "zh": "轮子？轮子是自行车上的！",
+            "en": "A wheel? Wheels are for bikes!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "bookseller",
+      "fr": "C'est tout droit.",
+      "zh": "一直往前走。",
+      "en": "It's straight ahead.",
+      "act": "point"
+    },
+    {
+      "who": "bookseller",
+      "fr": "Là-bas, il y a du bon pain !",
+      "zh": "那边有好吃的面包！",
+      "en": "There's good bread over there!"
+    },
+    {
+      "who": "you",
+      "fr": "Et du bon vin ?",
+      "zh": "还有好酒吗？",
+      "en": "And good wine?",
+      "gap": [
+        "vin"
+      ],
+      "wrong": [
+        {
+          "fr": "Et du bon vent ?",
+          "zh": "还有好风吗？",
+          "en": "And some good wind?",
+          "oops": {
+            "who": "bookseller",
+            "fr": "Du vent ? Ah, le vent, c'est gratuit !",
+            "zh": "风？风倒是不要钱！",
+            "en": "Wind? Well, the wind is free!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "bookseller",
+      "fr": "Bien sûr ! C'est Paris !",
+      "zh": "当然！这可是巴黎！",
+      "en": "Of course! This is Paris!"
+    },
+    {
+      "who": "you",
+      "fr": "Merci, bonne journée !",
+      "zh": "谢谢，祝您今天愉快！",
+      "en": "Thanks, have a nice day!"
+    }
+  ],
+  "phrases": [
+    {
+      "fr": "Oui ! Où est la rue Bonaparte ?",
+      "zh": "对！波拿巴街在哪儿？",
+      "en": "Yes! Where is Rue Bonaparte?",
+      "line": 1
+    },
+    {
+      "fr": "C'est tout droit.",
+      "zh": "一直往前走。",
+      "en": "It's straight ahead.",
+      "line": 2
+    },
+    {
+      "fr": "Là-bas, il y a du bon pain !",
+      "zh": "那边有好吃的面包！",
+      "en": "There's good bread over there!",
+      "line": 3
+    },
+    {
+      "fr": "Merci, bonne journée !",
+      "zh": "谢谢，祝您今天愉快！",
+      "en": "Thanks, have a nice day!",
+      "line": 6
+    }
+  ],
+  "teach": [
+    {
+      "fr": "Paris",
+      "zh": "巴黎",
+      "en": "Paris",
+      "hook": {
+        "zh": "巴黎（s 不读）",
+        "en": "pa-REE (no s)"
+      }
+    },
+    {
+      "fr": "rue",
+      "zh": "街",
+      "en": "street",
+      "hook": {
+        "zh": "撅着嘴说“吕”",
+        "en": "\"ew\" with round lips"
+      }
+    },
+    {
+      "fr": "où",
+      "zh": "哪里",
+      "en": "where",
+      "hook": {
+        "zh": "乌",
+        "en": "oo"
+      }
+    },
+    {
+      "fr": "pain",
+      "zh": "面包",
+      "en": "bread",
+      "hook": {
+        "zh": "鼻音的“潘”",
+        "en": "\"pan\", nasal"
+      }
+    },
+    {
+      "fr": "vin",
+      "zh": "葡萄酒",
+      "en": "wine",
+      "hook": {
+        "zh": "鼻音的“万”",
+        "en": "\"van\", nasal"
+      }
+    },
+    {
+      "fr": "bon",
+      "zh": "好",
+      "en": "good",
+      "hook": {
+        "zh": "鼻音的“蹦”",
+        "en": "\"bohn\", nasal"
+      }
+    }
+  ],
+  "tip": {
+    "zh": "法语词尾的辅音字母大多不读：Paris 读“巴黎”，不读 s。但 c、r、f、l 常常要读（avec、bonjour、neuf、il）。",
+    "en": "Most final consonants in French are silent: Paris sounds like \"pa-ree\", with no s. But c, r, f and l are often sounded (avec, bonjour, neuf, il).",
+    "src": "https://en.wikipedia.org/wiki/French_orthography"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 1
+    },
+    {
+      "type": "english",
+      "line": 0
+    },
+    {
+      "type": "fill",
+      "line": 4
+    },
+    {
+      "type": "order",
+      "line": 2
+    },
+    {
+      "type": "listen",
+      "word": "pain"
+    }
+  ]
+}
