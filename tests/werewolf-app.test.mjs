@@ -195,6 +195,11 @@ test("the private facts of every night reach their own role in every later turn,
   assert.ok(saves > 5 && checks > 5 && kills > 5, `saves ${saves} checks ${checks} kills ${kills}`);
 });
 
+test("no name at the table holds a number, or a model takes it for a seat", () => {
+  const src = readFileSync("registry/apps/werewolf/src/game.js", "utf8"), names = JSON.parse("{" + /var NAMES = \{ ([\s\S]*?)\};/.exec(src)[1].replace(/\b(zh|en):/g, '"$1":') + "}");
+  assert.ok(names.zh.length >= 12 && names.en.length >= 12);
+  for (const n of [...names.zh, ...names.en]) assert.doesNotMatch(n, /[0-9零一二两三四五六七八九十百千万]|\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i, n);
+});
 test("no two names at a table share a letter", async () => {
   for (let k = 0; k < 40; k++) {
     const p = pad();
@@ -791,6 +796,8 @@ test("the share picture picks a werewolf's counter-claim with its thought, by ru
   }
   paint({ text: "长".repeat(100), think: "想".repeat(160), model: "x/" + "very-long-model-name-".repeat(6) });
   paint({ text: "I am the seer and seat four is clean. ".repeat(11).slice(0, 400), think: "The table has to pick one of us now. ".repeat(16).slice(0, 560), model: "m" }, "en");
+  /* the longest that is taken since 0.11.1 */
+  paint({ text: "长".repeat(200), think: "想".repeat(480), model: "m" }); paint({ text: "I am the seer. ".repeat(40), think: "The table has to pick. ".repeat(60), model: "m" }, "en");
   /* a line of the player's own, up to 200 characters, has no thought; a thought behind a vote says what was done */
   const own = paint({ text: "我".repeat(200), think: "", human: true, role: "villager", when: "第 2 天", model: "m" });
   assert.ok(own.words.includes("这位平民是真人玩家")); assert.ok(!own.words.includes("心里想"));
@@ -1343,7 +1350,7 @@ test("twelve seats: the third choice, two rows of six, a whole watched game, lin
     assert.match(text(setup(app, "start")), /12 人，AI 初级，约 44 万 token/);
     await run(app, () => p.saves.game && p.saves.game.post, 9000);
     const g = p.saves.game;
-    assert.equal(g.names.length, 12); assert.equal(new Set(g.names.join("").replace(/七七|豆豆/g, "七豆")).size >= 20, true);
+    assert.equal(g.names.length, 12); assert.equal(new Set(g.names.join("").replace(/豆豆/g, "豆")).size >= 20, true);
     assert.equal(app.els.seats.className, "twelve"); assert.equal(app.els.table.className, "twelve");
     const seats = app.els.seats.children.slice(-12).map(text);
     assert.match(seats[11], new RegExp("^\\s*12" + g.names[11]), "no space after the number");
@@ -1460,7 +1467,7 @@ test("after the hunter's shot every seat is told the hunter was good and by whos
     const now = m[m.length - 1].content.split("NOW:").pop();
     assert.match(m[0].content, /Only the hunter has a shot, and a shot fired is public: whoever shot was the hunter and good\. A shot kept is told to nobody/);
     assert.match(m[0].content, /no werewolf can shoot or take a player along when it goes out/);
-    assert.match(now, /Seat 6 「花卷」 was the hunter: good, never a werewolf, put out by the votes of seats 1, 2, 3, 4, 11, 12; whom they shot, seat 7 「老马」, was a guess and proves nothing\./);
+    assert.match(now, /Seat 6 「花卷」 was the hunter: good, never a werewolf, put out by the votes of seats 1, 2, 3, 4, 11, 12; whom they shot, seat 7 「老马」, was their choice for a reason of their own; nobody has seen that card, so it proves neither that the shot hit a werewolf nor that it was a mistake\./);
     assert.doesNotMatch(now, /never shown/);
   }
   const at = (k) => asked[k][asked[k].length - 1].content;
