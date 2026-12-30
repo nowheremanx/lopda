@@ -39,7 +39,7 @@ for (const city of ["big", "grid", "old"]) test(`${city}: a real plan becomes a 
   /* nothing slips under the score or off the picture */
   for (const c of M.nodes) assert.ok(c[1] - 22 >= 1 && c[1] + 8 <= M.h && c[0] - 7 >= 0 && c[0] + 8 <= M.w, `the bike at ${c}`);
   for (const p of G.places) assert.ok(p.y - (p.shop ? 22 : 17) >= 1 && p.x - (p.shop ? 10 : 7) >= 0 && p.x + (p.shop ? 11 : 7) <= M.w, `the sign at ${p.x}, ${p.y}`);
-  assert.ok(M.signs.length + M.words.length >= 3, "it has the names of its streets"); assert.ok(M.first.length >= 1);
+  assert.ok(M.signs.length + M.words.length >= 3, "it has the names of its streets");
   for (const t of [...M.signs, ...M.words, ...M.waters]) for (const c of t[0]) assert.ok(M.letters[c], "a letter with no dots");
   assert.ok(JSON.stringify(M).length < 30000, `${JSON.stringify(M).length} bytes`);
 });

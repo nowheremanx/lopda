@@ -1,17 +1,24 @@
-/* 单王: riding elsewhere (去别处骑), the screens. From the cover to a list of places, from there to the handheld's own place page
-   (PAD.streets.pick), and back with a street plan that is made into a map while one watches. The ride itself is the game's own
+/* 单王: riding elsewhere (去别处骑), the screens. From the cover to a lit board by the road, which shows one
+   place at a time as it is ridden there, or a map of the world where a new one is to be picked; from there to the handheld's own place
+   page (PAD.streets.pick), and back with a street plan that is made into a map while one watches. The ride itself is the game's own
    (40-game.js); its result stays with the place. What is kept lies under a key of its own, "away": the story's save is read here
    (how far one is, the testers' short run) and never written. The rules of it are in 12-away.js. */
 var TRIP = (function () {
   "use strict";
-  var PER = 4, NEW = [4, 191, 152, 26], ELSE = [4, 191, 74, 26], AGAIN = [82, 191, 74, 26], BACKW = [2, 133, 50, 26], NEXT = [108, 133, 50, 26];
+  var WIDE = [4, 191, 152, 26], GOES = [56, 191, 102, 26], NEW = [2, 191, 50, 26], ELSE = [4, 191, 74, 26], AGAIN = [82, 191, 74, 26];
+  /* the board: its lit part, and where a finger turns it to the next one */
+  var B = { x: 14, y: 40, w: 132, h: 85 }, BOARD = [12, 22, 136, 134], LEFT = [0, 22, 24, 134], RIGHT = [136, 22, 24, 134];
+  /* the world in dots of three pixels, a row in hex, drawn by hand; and the cities of the handheld's list on it: name, dot */
+  var LAND = ["0003c000f00", "7fc3c18fffe", "ffc183ffffe", "dfd803ffff8", "07fc0ffffc0", "07f807fffc0", "07f00ffffe0", "03f00e7ff20", "01e00ffff00", "01801ffff00", "00c01ff3e00", "00401fe2600", "001c0fe0400", "001e03e0100", "001f03c0020", "001f83c0000", "000f03c0060", "000f03e00e0", "000e01801f0", "000e01801f0", "000c0000030", "00080000000", "00080000000", "00000000000"];
+  var PINS = [[{ zh: "你家门口", en: "Your own street" }, 0, 0], [{ zh: "上海外滩", en: "The Bund, Shanghai" }, 36, 8], [{ zh: "东京涩谷", en: "Shibuya, Tokyo" }, 38, 7], [{ zh: "北京前门", en: "Qianmen, Beijing" }, 35, 6], [{ zh: "纽约曼哈顿中城", en: "Midtown, New York" }, 11, 6], [{ zh: "成都春熙路", en: "Chunxi Rd, Chengdu" }, 34, 8], [{ zh: "巴黎西岱岛", en: "Notre-Dame, Paris" }, 21, 5], [{ zh: "香港中环", en: "Central, Hong Kong" }, 35, 9], [{ zh: "伦敦威斯敏斯特", en: "Westminster, London" }, 20, 4]];
   /* the cities of the handheld's list, so that their letters are in this game's own font: 北京国贸 北京前门 上海外滩 ... */
   var CITIES = "北京国贸前门上海外滩陆家嘴广州珠江新城深圳华强北成都春熙路重庆解放碑西安钟楼杭州湖滨南京新街口香港中环东京涩谷纽约曼哈顿中城巴黎西岱岛伦敦威斯敏斯特我这里贴的坐标";
   var SAY = {
     title: { zh: "去别处骑", en: "Ride elsewhere" }, pick: { zh: "选一个地方", en: "Pick a place" }, far: { zh: "看远一点，再选一次", en: "Wider: pick again" }, other: { zh: "换个地方", en: "Elsewhere" },
-    intro: [{ zh: "在真的街道上送单：", en: "Deliver on real streets:" }, { zh: "你家门口，或世界任何地方", en: "yours, or any in the world" }, { zh: "每个地方记自己的最好一局", en: "Each place keeps its best" }, { zh: "不进账，也不过日子", en: "No money, no days go by" }],
-    credit: { zh: "街道 OpenStreetMap 贡献者", en: "OpenStreetMap contributors" },
-    asking: [{ zh: "掌机在问你去哪里", en: "Your handheld asks where" }, { zh: "选好了就回来", en: "Pick there, then come back" }],
+    go: { zh: "骑这里", en: "Ride here" }, fresh: { zh: "新地方", en: "New" },
+    intro: [{ zh: "在真的街道上送单", en: "Deliver on real streets" }, { zh: "不进账，也不过日子", en: "No pay, no days spent" }],
+    from: { zh: "街道 OpenStreetMap", en: "Map: OpenStreetMap" }, credit: { zh: "街道 OpenStreetMap 贡献者", en: "OpenStreetMap contributors" },
+    asking: [{ zh: "掌机在问你去哪里", en: "Your handheld asks" }, { zh: "选好了就回来", en: "where. Pick it there" }],
     making: { zh: "把真街道变成能骑的路", en: "Making the streets ridable" }, secs: { zh: "{n} 秒", en: "{n} s" }, made: { zh: "地图做好了，用了 {n} 秒", en: "Map made in {n} s" },
     few: [{ zh: "这里的路太少", en: "Too few streets here" }, { zh: "拼不成一张能骑的图", en: "for a map one can ride" }],
     offline: { zh: "连不上地图那边", en: "Can't reach the map host" }, empty: { zh: "那一带几乎没有路", en: "Hardly any streets there" }, busy: { zh: "取得太快了，等一会儿", en: "Too many maps. Wait a bit" }, gone: { zh: "存满 12 个，去掉了 {n}", en: "12 kept. Gone: {n}" },
@@ -23,7 +30,8 @@ var TRIP = (function () {
     hot: { zh: "下一趟，他们骑得更快", en: "Next time they ride faster" }, cool: { zh: "下一趟，他们骑得慢一点", en: "Next time they ease off" }
   };
   function say(k, n, m) { var v = typeof k === "string" ? SAY[k] : k; return T(v).replace("{n}", n).replace("{m}", m); }
-  var U = { list: [], at: null, mode: "list", sel: 0, page: 0, job: null, plan: null, raw: null, begun: 0, wide: false, newer: false, turn: 0, pic: null };
+  /* `card`: which place the board shows, the newest first; behind the last of them comes the map of the world */
+  var U = { list: [], at: null, mode: "list", card: 0, slide: 0, from: null, job: null, plan: null, raw: null, begun: 0, wide: false, newer: false, turn: 0, pics: {}, ride: null };
 
   function can() { return typeof PAD !== "undefined" && !!PAD && !!PAD.streets && typeof PAD.streets.pick === "function"; }
   function keep() { if (U.newer) return; try { game.save("away", { v: 1, places: U.list }); } catch (e) { /* a full or closed store costs the record, not the ride */ } }
@@ -37,13 +45,15 @@ var TRIP = (function () {
   function toast(text, t) { S.toast = { text: text, t: t || 2.6 }; }
   function stop() { U.turn++; U.job = U.plan = U.raw = null; }
 
-  /* ---- the list ---- */
+  /* ---- the board ---- */
   /* from the cover, from the start line and from a result */
-  function open() { stop(); titleDown(); first = false; touch = null; U.at = null; fresh(); S.phase = "away"; S.press = -1; U.mode = "list"; U.page = 0; U.sel = U.list.length ? 0 : PER; }
-  function back() { if (U.mode === "make") { game.sfx("tap"); open(); return; } if (U.mode === "few") { U.mode = "list"; return; } if (U.mode === "ask") return; stop(); U.at = null; first = true; fresh(); }
-  function pages() { return Math.max(1, Math.ceil(U.list.length / PER)); }
-  function row(i) { return [4, 20 + i * 28, 152, 27]; }
-  function shown() { return U.list.slice(U.page * PER, U.page * PER + PER); }
+  function open() { stop(); titleDown(); first = false; touch = null; U.at = null; fresh(); S.phase = "away"; S.press = -1; U.mode = "list"; U.card = 0; U.slide = 0; U.ride = null; }
+  /* one step back: from the making and from what went wrong to the board, from the board to the cover */
+  function back() { if (U.mode === "ask") return; game.sfx("tap"); if (U.mode === "make") open(); else if (U.mode === "few") U.mode = "list"; else cover(); }
+  function leave() { stop(); U.at = null; U.mode = "list"; }
+  /* the place on the board, or undefined for the world */
+  function shown() { return U.mode === "list" ? U.list[U.card] : undefined; }
+  function turn(d) { var n = U.list.length + 1; if (n < 2) return; U.from = shown() || null; U.card = (U.card + d + n) % n; U.slide = d; U.ride = null; game.sfx("move"); }
   function ride(p) { U.list = CK.AWAY.add(U.list, p).list; U.at = p; U.mode = "list"; fresh(); S.phase = "ready"; touch = null; }
   function pick() {
     var turn = ++U.turn, wide = U.wide; U.mode = "ask"; S.press = -1;
@@ -64,7 +74,7 @@ var TRIP = (function () {
     try { do over = U.job.step(); while (!over && Date.now() - t < 14); } catch (e) { U.job.best = null; over = true; }
     if (!over) return;
     var best = U.job.best, name = U.plan.name, took = Math.max(1, Math.round((Date.now() - U.begun) / 1000));
-    if (!best) { U.wide = !(U.plan.reach >= CK.AWAY.FAR); stop(); U.mode = "few"; S.press = -1; game.sfx("err"); return; }
+    if (!best) { U.wide = !(U.plan.reach >= CK.AWAY.FAR); var raw = U.raw; U.plain = name; stop(); U.raw = raw; U.mode = "few"; S.press = -1; game.sfx("err"); return; }
     stop();
     /* whoever has hardly ridden yet starts among slower ones */
     var got = CK.AWAY.add(U.list, CK.AWAY.place(name, best.map, SAVE.day < 4 ? -3 : 0)); U.list = got.list; keep();
@@ -80,30 +90,44 @@ var TRIP = (function () {
   }
 
   function update() {
-    var p = game.pointer, i, hit = -1, go = -1, rows = shown().length;
+    var p = game.pointer, place = shown(), many = U.mode === "list" && U.list.length > 0, hit = -1, go = -1;
     if (U.mode === "make") { if (game.pressed("b")) { back(); return; } work(); return; }
+    if (U.slide) U.slide = Math.abs(U.slide) < 0.02 ? 0 : U.slide * 0.72;
+    if (place) wander(place);
     if (U.mode === "ask") return;
-    if (p.pressed) S.press = -1;
-    /* 0-3 the rows, 4 the key, 5 and 6 the pages */
-    if (within(NEW)) hit = PER; else if (U.mode === "list") { for (i = 0; i < rows; i++) if (within(row(i))) hit = i; if (pages() > 1) { if (within(BACKW)) hit = 5; if (within(NEXT)) hit = 6; } }
-    if (p.pressed) S.press = hit;
-    if (p.released && S.press >= 0) { if (hit === S.press) go = hit; S.press = -1; }
-    if (game.pressed("b")) { game.sfx("tap"); back(); return; }
-    if (U.mode === "list") {
-      if (game.pressed("left")) go = 5; if (game.pressed("right")) go = 6;
-      if (game.pressed("up")) { U.sel = U.sel === PER ? Math.max(0, rows - 1) : Math.max(0, U.sel - 1); if (!rows) U.sel = PER; game.sfx("move"); }
-      if (game.pressed("down")) { U.sel = U.sel >= rows - 1 ? PER : U.sel + 1; game.sfx("move"); }
-    } else U.sel = PER;
-    if (game.pressed("a") || game.pressed("start")) go = U.sel;
+    /* 0 the key, or the board itself; 1 a new place; 2 and 3 turn the board, as a finger drawn across it does */
+    if (place ? within(GOES) : within(WIDE)) hit = 0; else if (place && within(NEW)) hit = 1; else if (many && within(LEFT)) hit = 2; else if (many && within(RIGHT)) hit = 3; else if (within(BOARD)) hit = 0;
+    if (p.pressed) { S.press = hit; U.down = p.stageX; }
+    var far = p.stageX - U.down;
+    if (p.released && S.press >= 0) { if (many && S.touched && Math.abs(far) > 24) go = far < 0 ? 3 : 2; else if (hit === S.press) go = hit; S.press = -1; }
+    if (p.pressed) S.touched = within(BOARD) || hit > 1;
+    if (game.pressed("b")) { back(); return; }
+    if (many && game.pressed("left")) go = 2; if (many && game.pressed("right")) go = 3;
+    if (game.pressed("a") || game.pressed("start")) go = 0;
     if (go < 0) return;
-    if (go > PER) { i = LoGame.clamp(U.page + (go === 6 ? 1 : -1), 0, pages() - 1); if (i !== U.page) { U.page = i; U.sel = 0; game.sfx("move"); } return; }
-    game.sfx("ok"); if (go === PER) pick(); else ride(shown()[go]);
+    if (go > 1) { turn(go === 3 ? 1 : -1); return; }
+    game.sfx("ok"); if (go || !place) pick(); else ride(place);
+  }
+  /* somebody rides about on the board, wherever the roads go, and the picture goes along */
+  function wander(place) {
+    var M = place.map, r = U.ride, n, a, b, l;
+    if (!r || r.id !== place.id) { n = M.nodes[M.roads[0].a]; r = U.ride = { id: place.id, at: M.roads[0].a, to: M.roads[0].b, d: 0, x: n[0], y: n[1], dir: "right", cx: null }; }
+    a = M.nodes[r.at]; b = M.nodes[r.to]; l = Math.sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1])) || 1; r.d += 0.55;
+    if (r.d >= l) {
+      var ways = M.roads.filter(function (e) { return (e.a === r.to || e.b === r.to) && !e.walk && e.a + e.b - r.to !== r.at; }).map(function (e) { return e.a + e.b - r.to; }), was = r.at;
+      r.at = r.to; r.to = ways.length ? ways[Math.floor(Math.random() * ways.length)] : was; r.d = 0; a = b; b = M.nodes[r.to];
+      l = Math.sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1])) || 1;
+    }
+    var hx = (b[0] - a[0]) / l, hy = (b[1] - a[1]) / l; r.x = a[0] + hx * r.d; r.y = a[1] + hy * r.d; r.dir = Math.abs(hx) > 0.5 ? hx > 0 ? "right" : "left" : hy > 0 ? "down" : "up";
+    var cx = LoGame.clamp(r.x - B.w / 2, 0, M.w - B.w), cy = LoGame.clamp(r.y - B.h / 2, 0, M.h - B.h); if (r.cx === null) { r.cx = cx; r.cy = cy; } r.cx += (cx - r.cx) * 0.06; r.cy += (cy - r.cy) * 0.06;
   }
 
   /* ---- the ride and what is left of it ---- */
   function date() { var d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
   function run() { return CK.AWAY.run(U.at, { seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, date: date(), secs: SAVE.test && SAVE.test.secs }); }
-  function street() { if (!U.pic || U.pic.id !== U.at.id) U.pic = { id: U.at.id, street: STREETS.away(U.at.map) }; return U.pic.street; }
+  /* a place's picture and the names on it, painted once */
+  function pic(p) { return U.pics[p.id] || (U.pics[p.id] = { street: STREETS.away(p.map), signs: plates(p.map) }); }
+  function street() { return pic(U.at).street; }
   function done() {
     S.won = S.run.won(); S.end = CK.AWAY.done(U.at, S.run); S.lines = 0; S.pick = 0; S.press = -1; S.table = table(); keep();
     BAND.cue((S.won ? SND.won : SND.lost)[BAND.song === SND.last ? 1 : 0], 1, true);
@@ -131,35 +155,55 @@ var TRIP = (function () {
     var n = (p || U.at).name, out = n; g = g || game.g; if (g.measure(n) > room) out = n.split(",")[0];
     while (out.length > 1 && g.measure(out) > room) out = out.slice(0, -1); return out;
   }
-  /* the letters of the street signs, eight dots high, on a row of the list */
-  function small(g, text, x, y, L) {
-    var latin = text.charCodeAt(0) >= 0xE000;
-    for (var c = 0; c < text.length; c++) { var h = L[text[c]]; if (h) for (var j = 0; j < 8; j++) { var r = parseInt(h.substr(j * 2, 2), 16); for (var i = 0; i < 8; i++) if (r >> 7 - i & 1) g.rect(x + i, y + j, 1, 1, DARK); } x += latin ? 4 : 9; }
-    return x;
-  }
   function edged(g, b, on, text) { g.rect(b[0], b[1], b[2], b[3], on ? INK : PAPER); g.frame(b[0], b[1], b[2], b[3], INK); g.text(text, b[0] + b[2] / 2, b[1] + 6, { align: "center", color: on ? PAPER : INK }); }
   function head(g, text) { g.rect(0, 0, W, TOP, S.toast ? PAPER : INK); g.text(S.toast ? S.toast.text : text, 80, 2, { align: "center", color: S.toast ? INK : PAPER }); }
+  /* a road at night, and a lit board beside it: what it shows, its name above, two lines below */
   function draw(g) {
-    var i, list = shown();
+    var i, x, h, place = shown(), n = U.list.length + 1, t = game.time, off = Math.round(U.slide * B.w);
     if (U.mode === "make") { making(g); return; }
-    g.rect(0, 0, W, H, MID); head(g, say("title"));
-    if (U.mode !== "list") {
-      (U.mode === "ask" ? SAY.asking : SAY.few).forEach(function (t, i) { g.text(T(t), 80, 78 + i * 18, { align: "center" }); });
-      if (U.mode === "few") edged(g, NEW, S.press === PER || keyed, say(U.wide ? "far" : "other")); return;
+    g.rect(0, 0, W, H, DARK);
+    for (i = 0; i < 12; i++) { h = 26 + (i * i * 7 + i * 11) % 38; x = i * 14 - 3; g.rect(x, 164 - h, 13, h, INK); for (var y = 164 - h + 4; y < 158; y += 6) for (var k = 0; k < 3; k++) if ((i * 5 + y * 3 + k * 7 + Math.floor(t / 4 + i)) % 5 === 0) g.rect(x + 2 + k * 4, y, 2, 2, MID); }
+    head(g, say("title")); if (!S.toast && U.mode === "list" && n > 1) g.text(U.card + 1 + "/" + n, 155, 2, { align: "right", color: MID });
+    /* the road goes by, and you wait at the board */
+    g.rect(0, 164, W, 24, MID); g.rect(0, 164, W, 1, INK); for (i = 0; i < 6; i++) g.rect(i * 32 + 6, 176, 14, 1, DARK); g.rect(0, 188, W, H - 188, INK);
+    g.rect(32, 156, 5, 11, INK); g.rect(123, 156, 5, 11, INK); g.rect(29, 166, 11, 2, INK); g.rect(120, 166, 11, 2, INK);
+    g.sprite(ART.side, 73, 184 - ART.side.h - (Math.floor(t * 8) % 2));
+    /* the board, a rim of light round it */
+    g.rect(BOARD[0] - 2, BOARD[1] - 2, BOARD[2] + 4, BOARD[3] + 4, MID); g.rect(BOARD[0] - 1, BOARD[1] - 1, BOARD[2] + 2, BOARD[3] + 2, INK);
+    g.rect(B.x, B.y + B.h + 1, B.w, 29, PAPER);
+    var pin = PINS[Math.floor(t / 1.8) % PINS.length], name = place ? called(g, 128, place) : U.mode === "few" && U.plain ? called(g, 128, { name: U.plain }) : T(pin[0]);
+    g.text(name, 80, BOARD[1] + 2, { align: "center", color: PAPER });
+    g.clip(B.x, B.y, B.w, B.h); show(g, place, off, pin); if (off) show(g, U.from, off - (off > 0 ? B.w : -B.w), pin); g.clip();
+    if (place) {
+      var best = place.best ? say("best", place.best.done) : say("never"), kind = say(SAY.kind[CK.AWAY.kind(place, date())]);
+      if (g.measure(best + kind + say("today")) < 108) kind = say("today") + " " + kind;
+      g.text(best, 18, 127); g.text(kind, 142, 127, { align: "right" }); g.text(say("from"), 80, 141, { align: "center", color: DARK });
+    } else (U.mode === "ask" ? SAY.asking : U.mode === "few" ? SAY.few : SAY.intro).forEach(function (l, i) { g.text(T(l), 80, 127 + i * 14, { align: "center", color: i ? DARK : INK }); });
+    if (U.mode === "list" && n > 1) [[5, -1, 2], [155, 1, 3]].forEach(function (a) { var q = Math.floor(t * 2) % 2; g.circle(a[0], 82, 9, INK, true); for (i = -5; i <= 5; i++) g.rect(a[0] + a[1] * (3 - Math.abs(i) + q), 82 + i, 2, 1, S.press === a[2] ? MID : PAPER); });
+    if (U.mode === "ask") return;
+    if (place) { lit(g, GOES, S.press === 0, say("go")); edged(g, NEW, S.press === 1, say("fresh")); } else lit(g, WIDE, S.press === 0, say(U.mode === "few" ? U.wide ? "far" : "other" : "pick"));
+  }
+  /* what is on the board, `off` pixels from its place: a street with somebody riding on it, or the world with a pin */
+  function show(g, place, off, pin) {
+    var x0 = B.x + off, i, j, r = U.ride;
+    if (place) {
+      var c = pic(place), at = r && r.id === place.id ? r : null, cx = at ? Math.round(at.cx) : 14, cy = at ? Math.round(at.cy) : 47;
+      g.origin(x0 - cx, B.y - cy); g.sprite(c.street, 0, 0); c.signs.forEach(function (p) { plate(g, p); }); if (at) body(g, Math.round(at.x), Math.round(at.y), at.dir, ""); g.origin(0, 0); return;
     }
-    if (!list.length) { g.window(4, 30, 152, 94); SAY.intro.forEach(function (t, i) { g.text(T(t), 80, 40 + i * 19, { align: "center", color: i > 1 ? DARK : INK }); }); }
-    list.forEach(function (p, i) {
-      var b = row(i), x = 9, on = S.press === i || keyed && U.sel === i, best = p.best ? say("best", p.best.done) : say("never");
-      g.rect(b[0], b[1], b[2], b[3], PAPER); g.frame(b[0], b[1], b[2], b[3], on ? INK : DARK); if (on) g.frame(b[0] + 1, b[1] + 1, b[2] - 2, b[3] - 2, INK);
-      g.text(called(g, 138 - g.measure(best), p), 9, b[1] + 2); g.text(best, 151, b[1] + 2, { align: "right", color: p.best ? INK : DARK });
-      (p.map.first || []).forEach(function (t) { var wide = t.length * (t.charCodeAt(0) >= 0xE000 ? 4 : 9); if (x + wide < 154) x = small(g, t, x, b[1] + 16, p.map.letters || {}) + 6; });
-    });
-    if (pages() > 1) {
-      [[BACKW, -1], [NEXT, 1]].forEach(function (k) { var b = k[0], live = U.page + k[1] >= 0 && U.page + k[1] < pages(), y; if (!live) return; g.rect(b[0], b[1], b[2], b[3], PAPER); g.frame(b[0], b[1], b[2], b[3], INK); for (y = -4; y <= 4; y++) g.rect(b[0] + 24 + k[1] * (2 - Math.abs(y)), b[1] + 13 + y, 2, 1, INK); });
-      g.text(U.page + 1 + "/" + pages(), 80, 140, { align: "center" });
-    }
-    g.text(say("credit"), 80, 169, { align: "center", color: DARK });
-    edged(g, NEW, S.press === PER || !list.length || keyed && U.sel === PER, say("pick"));
+    g.rect(x0, B.y, B.w, B.h, INK);
+    if (U.mode === "few" && U.raw) { g.rect(x0, B.y, B.w, B.h, MID); g.sprite(U.raw, x0 - 6, B.y - 30); return; }
+    LAND.forEach(function (row, j) { for (i = 0; i < 44; i++) if (parseInt(row.charAt(i >> 2), 16) >> 3 - (i & 3) & 1) g.rect(x0 + i * 3, B.y + 9 + j * 3, 2, 2, DARK); });
+    PINS.forEach(function (p, k) { if (k) g.rect(x0 + p[1] * 3, B.y + 9 + p[2] * 3, 2, 2, MID); });
+    if (pin === PINS[0]) { g.sprite(ART.home, x0 + 60, B.y + 36 + Math.floor(game.time * 3) % 2); g.circle(x0 + 66, B.y + 43, 14 + Math.floor(game.time * 3) % 3 * 5, MID); return; }        /* nobody knows where that is */
+    i = x0 + pin[1] * 3; j = B.y + 9 + pin[2] * 3; var fall = game.time % 1.8, y = j - Math.round(Math.max(0, 0.25 - fall) * 60);
+    if (fall > 0.25) g.circle(i, j + 1, Math.min(12, (fall - 0.25) * 14), fall > 0.9 ? DARK : MID);
+    g.circle(i, y - 7, 4, PAPER, true); g.rect(i - 1, y - 4, 3, 3, PAPER); g.rect(i, y - 1, 1, 2, PAPER); g.rect(i - 1, y - 8, 3, 3, INK);
+  }
+  /* the key that leads on, lit like the sign on the cover */
+  function lit(g, b, on, text) {
+    var sweep = game.time % 3 * 90 - 40, x, y; g.rect(b[0], b[1], b[2], b[3], MID); g.rect(b[0], b[1] + (on ? 2 : 0), b[2], b[3] - 3, PAPER);
+    if (!on) for (y = 0; y < b[3] - 3; y++) for (x = Math.max(0, Math.floor(sweep - y)); x < sweep - y + 6; x++) if (x < b[2] && (x + y) % 2) g.rect(b[0] + x, b[1] + y, 1, 1, MID);
+    g.text(text, b[0] + b[2] / 2, b[1] + (on ? 7 : 5), { align: "center" });
   }
   /* the streets as they came, then the maps they become, one after another, each better than the last */
   function making(g) {
@@ -193,5 +237,5 @@ var TRIP = (function () {
     edged(g, ELSE, S.press === 1 || keyed && S.pick === 1, say("other")); edged(g, AGAIN, S.press === 0 || !S.pick && S.endT > 1, WORDS.again);
   }
 
-  return { get at() { return U.at; }, set at(p) { U.at = p; }, U: U, can: can, word: say, cities: CITIES, load: load, open: open, back: back, update: update, draw: draw, run: run, street: street, done: done, result: result, called: called, card: card, account: account };
+  return { get at() { return U.at; }, set at(p) { U.at = p; }, U: U, leave: leave, can: can, word: say, lines: function (k) { return SAY[k].map(function (l) { return T(l); }); }, pins: function () { return PINS.map(function (p) { return T(p[0]); }); }, cities: CITIES, load: load, open: open, back: back, update: update, draw: draw, run: run, street: street, done: done, result: result, called: called, card: card, account: account };
 })();

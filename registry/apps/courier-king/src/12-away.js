@@ -141,7 +141,7 @@
       roads: g.edges.map(function (e) { var r = { a: e.a, b: e.b }; if (e.ave) r.ave = 1; else if (e.walk) r.walk = r.path = 1; else if (e.wide) r.wide = 1; else if (e.lane) r.path = 1; var d = deck(e); if (d) r.deck = d; return r; }),
       shops: shops.map(function (e) { return [e.a, e.b]; }), avenues: avenues.map(function (w) { return { nodes: w.nodes }; }), signs: names.signs,
       start: { from: start.nodes[0], to: start.nodes[1], at: 4, shop: [start.edges[1].a, start.edges[1].b], home: [start.edges[2].a, start.edges[2].b] },
-      look: kit.half > 600 ? "new" : "old", letters: names.letters, first: names.first.slice(0, 3), marks: put, wet: some ? bits(land.wet) : "", green: land.green.some(Boolean) ? bits(land.green) : ""
+      look: kit.half > 600 ? "new" : "old", letters: names.letters, marks: put, wet: some ? bits(land.wet) : "", green: land.green.some(Boolean) ? bits(land.green) : ""
     };
     ["rival", "rival2", "rival3"].forEach(function (k, i) { map[k] = { from: far[i].a, to: far[i].b }; });
     return { map: map, notes: notes, missing: names.missing, lost: lost, roads: open,

@@ -43,7 +43,8 @@ var WORDS = {
     food: [T({ zh: "吃饭", en: "Dinner" }), T({ zh: "明天有劲", en: "push longer" }), T({ zh: "黄焖鸡，加个蛋", en: "Noodles, with an egg" })],
     mood: [T({ zh: "打赏", en: "Tip" }), T({ zh: "连送更宽", en: "longer runs" }), T({ zh: "主播：谢谢单王的小心心！", en: "Host: thank you, king!" })]
   },
-  again: T({ zh: "再来一局", en: "Ride again" }), rest: T({ zh: "歇会儿", en: "Paused" }), on: T({ zh: "接着骑", en: "Keep riding" })
+  again: T({ zh: "再来一局", en: "Ride again" }), rest: T({ zh: "歇会儿", en: "Paused" }), on: T({ zh: "接着骑", en: "Keep riding" }),
+  cover: T({ zh: "回主菜单", en: "Main menu" }), sure: T({ zh: "真的回主菜单", en: "Yes, main menu" }), lost: T({ zh: "这一局不算了", en: "This ride is lost" })
 };
 
 /* the others: a name, which sprites, and what they say */
@@ -66,6 +67,12 @@ function fresh() {
 function inRoom(text) { fresh(); S.phase = "room"; S.sel = keyed ? 6 : -1; S.toast = { text: text || (canPay() ? WORDS.ready : WORDS.welcome), t: 3 }; if (text && canPay()) S.later = [WORDS.ready]; }
 /* from the cover: a first visit goes straight to the street, everyone else home */
 function enter() { titleDown(); first = false; touch = null; TRIP.at = null; fresh(); if (SAVE.day > 1 || SAVE.cash || asked) goHome(); }
+/* back to the cover, from anywhere. Nothing is written: what the day was before this ride, it still is */
+function cover() { FILM.hush(); PIANO.sleep(); BAND.stop(); TRIP.leave(); first = true; touch = null; fresh(); }
+/* one step back from the start line: home, or to the cover for whoever has no home yet */
+function indoorsOrCover() { game.sfx("tap"); if (S.trip) TRIP.open(); else if (SAVE.day > 1 || SAVE.cash) goHome(); else cover(); }
+/* leaving a ride asks once more: the pause opens with the way out picked, and says what it costs */
+function askCover() { rest(); if (S.phase === "rest") { S.pick = 2; S.sure = true; game.sfx("move"); } }
 /* a new year is read once, on the way in */
 function goHome(text) { inRoom(text); turn(0); }
 /* what is read on the way in: the year's end line by line, every step of the house it paid for, and the new year. `step`: 0 the
@@ -82,13 +89,16 @@ function indoors() { if (asked) { asked = false; film(false); } else if (!next()
 /* `fin`: the story has just ended; otherwise you asked to see it again */
 function film(fin) { S.phase = "film"; S.fresh = false; S.press = -1; touch = null; FILM.begin(0, fin); }
 /* the film has a sound of its own, which only a real touch or key may wake: any of them, once the end is near. And because the
-   handheld's volume does not reach it, the runtime's speaker key stands in the bar while it plays */
+   handheld's volume does not reach it, the runtime's speaker key stands in the bar while it plays. Everywhere but on the cover the
+   runtime's menu has a way back to it */
 if (typeof window !== "undefined" && window.addEventListener) ["pointerdown", "pointerup", "keydown"].forEach(function (t) { window.addEventListener(t, function () { if (asked || SAVE.goal >= CK.GOALS.length - 1) PIANO.unlock(); }, true); });
-var speaker = false;
+var rows = "";
 function speakers() {
-  var on = S.phase === "film"; if (on === speaker) return; speaker = on;
+  var now = S.phase === "title" ? "" : S.phase === "film" ? "film" : "game"; if (now === rows) return;
   if (typeof PAD === "undefined" || !PAD || typeof PAD.menu !== "function") return;
-  PAD.menu(on ? [{ id: "sound", on: !SAVE.quiet }] : []); if (on && !speakers.heard) { speakers.heard = true; PAD.on("menu", function (m) { if (m.id === "sound") FILM.sound(m.on); }); }
+  var list = now ? [{ id: "cover", text: WORDS.cover }] : []; if (now === "film") list.push({ id: "sound", on: !SAVE.quiet }); PAD.menu(list); rows = now;
+  if (speakers.heard) return; speakers.heard = true;
+  PAD.on("menu", function (m) { if (m.id === "sound") FILM.sound(m.on); else if (m.id === "cover" && S.phase !== "title") { if (S.phase === "ride" || S.phase === "rest") askCover(); else { game.sfx("tap"); cover(); } } });
 }
 function seen() { if (!SAVE.film && !next()) { SAVE.film = 1; keep(); } }
 function screening() {
@@ -100,9 +110,9 @@ function screening() {
     return;
   }
   if (!was) { if (p.pressed || game.pressed("a") || game.pressed("b") || game.pressed("start")) { S.press = -1; FILM.pause(); } return; }
-  if (p.pressed) S.press = inside(REST_ON) ? 0 : inside(REST_AGAIN) ? 1 : -1;
+  if (p.pressed) S.press = inside(FILM_ON) ? 0 : inside(FILM_AGAIN) ? 1 : -1;
   if (game.pressed("up") || game.pressed("down")) { f.pick = 1 - f.pick; game.sfx("move"); }
-  var go = game.pressed("a") ? f.pick : game.pressed("start") || game.pressed("b") ? 0 : p.released && S.press >= 0 && inside(S.press ? REST_AGAIN : REST_ON) ? S.press : -1;
+  var go = game.pressed("a") ? f.pick : game.pressed("start") || game.pressed("b") ? 0 : p.released && S.press >= 0 && inside(S.press ? FILM_AGAIN : FILM_ON) ? S.press : -1;
   if (p.released) S.press = -1; if (go === 1) skip(); else if (go === 0) { game.sfx("tap"); FILM.resume(); }
 }
 /* out of it: the account of the ten years, which it would have shown */
@@ -282,7 +292,8 @@ function alive(dt) {
   for (var i = 0; i < 2; i++) if (S.bump[i] > 0) S.bump[i] -= dt;
 }
 
-/* ◂ stops for a breather while riding; HOME has to be held (guard) */
+/* ◂ is always one step towards the cover: a ride stops for a breather first, and the way out of that asks once more; the start line leads
+   home, home to the cover. HOME has to be held while a ride is under way (guard) */
 var backFn = null;
 function onBack() { if (backFn) backFn(); }
 function back(fn) {
@@ -296,7 +307,7 @@ function guard() {
   var on = S.phase === "ride" || S.phase === "rest"; if (on === guarded) return; guarded = on;
   if (typeof PAD !== "undefined" && PAD && typeof PAD.guard === "function") PAD.guard(on ? WORDS.unsaved : null);
 }
-function rest() { if (S.phase === "ride") { S.phase = "rest"; S.pick = 0; S.run.me.braking = false; touch = null; game.sfx("tick"); } }
+function rest() { if (S.phase === "ride") { S.phase = "rest"; S.pick = 0; S.sure = false; S.run.me.braking = false; touch = null; game.sfx("tick"); } }
 if (typeof document !== "undefined") document.addEventListener("visibilitychange", function () { if (document.hidden && S) { rest(); if (S.phase === "film") FILM.pause(); } });
 
 game.scene("street", {
@@ -310,11 +321,11 @@ game.scene("street", {
       return;
     }
     if (S.phase === "film") { back(function () { if (S.film.stop) skip(); else if (FILM.shots[S.film.i].bars) FILM.pause(); else S.phase = "room"; }); alive(dt); screening(); return; }
-    if (S.phase === "news" || S.phase === "year" || S.phase === "build" || S.phase === "end") { back(S.phase === "end" ? function () { S.phase = "room"; } : null); alive(dt); reading(); return; }
-    if (S.phase === "room") { back(null); alive(dt); room(); return; }
+    if (S.phase === "news" || S.phase === "year" || S.phase === "build" || S.phase === "end") { back(S.phase === "end" ? function () { S.phase = "room"; } : cover); alive(dt); reading(); return; }
+    if (S.phase === "room") { back(cover); alive(dt); if (game.pressed("b")) { game.sfx("tap"); cover(); return; } room(); return; }
     if (S.phase === "wish") { back(function () { if (S.fresh && !next()) film(true); else if (S.fresh) S.fresh = false; else S.phase = "room"; }); alive(dt); wish(); return; }
     if (S.phase === "away") { back(TRIP.back); alive(dt); TRIP.update(); return; }
-    if (S.phase === "ready") { back(S.trip ? TRIP.open : null); alive(dt); if (S.trip && game.pressed("b")) { game.sfx("tap"); TRIP.open(); return; } throttle(dt); return; }
+    if (S.phase === "ready") { back(indoorsOrCover); alive(dt); if (game.pressed("b")) { indoorsOrCover(); return; } throttle(dt); return; }
     if (S.phase === "ride") {
       back(rest);
       if (onPauseKey() || game.pressed("start")) { rest(); return; }
@@ -330,30 +341,31 @@ game.scene("street", {
       return;
     }
     if (S.phase === "rest") {
-      back(function () { fresh(); });
-      /* a swipe or a tap goes on; the lower key starts over */
+      back(function () { if (S.sure) { game.sfx("tap"); cover(); } else askCover(); });
+      /* a swipe or a tap goes on; the second key starts over, the third leads to the cover, on its second press */
       if (thumb(dt)) { S.phase = "ride"; return; }
-      if (game.pressed("up") || game.pressed("down")) { S.pick = 1 - S.pick; game.sfx("move"); }
-      if (game.pressed("a") && S.pick) { game.sfx("tap"); fresh(); return; }
-      if (game.pressed("start") || game.pressed("a") || game.pressed("b") || game.pressed("left") || game.pressed("right")) { keys(); S.phase = "ride"; return; }
-      if (game.pointer.released && !touch) { if (inside(REST_AGAIN)) { game.sfx("tap"); fresh(); } else if (inside(REST_ON)) { game.sfx("tap"); S.phase = "ride"; } }
+      var step = (game.pressed("down") ? 1 : 0) - (game.pressed("up") ? 1 : 0), tap = -1; if (step) { S.pick = (S.pick + step + 3) % 3; S.sure = false; game.sfx("move"); }
+      if (game.pressed("a")) tap = S.pick; else if (game.pressed("start") || game.pressed("b")) tap = 0;
+      else if (game.pressed("left") || game.pressed("right")) { keys(); S.phase = "ride"; return; }
+      else if (game.pointer.released && !touch) { tap = inside(REST_ON) ? 0 : inside(REST_AGAIN) ? 1 : inside(REST_OUT) ? 2 : -1; if (tap < 0) S.sure = false; }
+      if (tap === 0) { game.sfx("tap"); S.phase = "ride"; } else if (tap === 1) { game.sfx("tap"); fresh(); } else if (tap === 2) { if (S.sure) { game.sfx("tap"); cover(); } else askCover(); }
       return;
     }
     S.endT += dt; alive(dt);
     if (S.trip) { back(TRIP.open); TRIP.result(); return; }
     /* the bill, a line at a time */
     var lines = Math.min(S.bill.inn.length + S.bill.out.length + 1, Math.max(0, Math.floor((S.endT - 0.7) / 0.14))); if (lines > S.lines) { S.lines = lines; game.sfx(lines > S.bill.inn.length + S.bill.out.length ? "coin" : "tick"); }
-    back(function () { fresh(); });
+    var evening = function () { game.sfx("tap"); goHome(S.raise && S.rent ? WORDS.raise : null); }; back(evening);
     /* the press must be a new one: the last swipe of the run may end on the key */
     if (S.endT > 0.9 && game.pointer.pressed) S.armed = true;
-    if (S.endT > 1 && (game.pressed("a") || game.pressed("start") || (S.armed && game.pointer.released && within(OVER_AGAIN)))) { game.sfx("tap"); goHome(S.raise && S.rent ? WORDS.raise : null); }
+    if (S.endT > 1 && (game.pressed("a") || game.pressed("b") || game.pressed("start") || (S.armed && game.pointer.released && within(OVER_AGAIN)))) evening();
     touch = null;
   },
   draw: function (g) { paint(g); }
 });
 /* the pause and result cards hang this far below their own coordinates, in the middle of the screen */
 var LOW = 8;
-var REST_ON = [30, 92, 100, 24], REST_AGAIN = [30, 122, 100, 24], OVER_AGAIN = [4, 194, 152, 23];
+var REST_ON = [30, 80, 100, 24], REST_AGAIN = [30, 109, 100, 24], REST_OUT = [30, 138, 100, 24], OVER_AGAIN = [4, 194, 152, 23], FILM_ON = [30, 92, 100, 24], FILM_AGAIN = [30, 122, 100, 24];
 /* the shelf: six things, two in a row; a press on one buys it */
 var THINGS = ["guard", "helmet", "motor", "early", "food", "mood"], GO = [52, 191, 106, 26], WISHES = [2, 191, 48, 26], PAY = [16, 191, 128, 26], REEL = [4, 191, 74, 26], OUT = [82, 191, 74, 26];
 var SPOTS = THINGS.length;       /* the shelf is 0-5, then the way out, then the wishes */
@@ -427,7 +439,7 @@ function reading() {
   var p = game.pointer, was = S.wishT, all = S.phase === "year" ? accounts(SAVE.last).length : S.phase === "end" ? whole().length + 1 : 0; S.wishT += 1 / 60;
   if (S.lines < all && S.wishT > 0.5 + S.lines * 0.32) { S.lines++; game.sfx(S.lines === all ? "coin" : "tick"); }
   if (S.phase === "build" && was === 0) game.sfx("win");
-  if (S.phase === "end" && game.pressed("b")) { game.sfx("tap"); S.phase = "room"; return; }
+  if (game.pressed("b")) { game.sfx("tap"); if (S.phase === "end") S.phase = "room"; else cover(); return; }
   /* the account has two keys: the film once more, and the way out */
   var two = S.phase === "end", reel = two && within(REEL); if (two && (game.pressed("left") || game.pressed("right"))) { S.pick = 1 - S.pick; game.sfx("move"); }
   if (p.pressed) S.press = two ? reel ? 8 : within(OUT) ? 9 : -1 : within(PAY) ? 9 : -1;
@@ -474,7 +486,7 @@ function paint(g) {
   g.origin(0, 0); g.clip();
   hud(g); foot(g);
   if (S.phase === "ready") ready(g);
-  if (S.phase === "rest") { shade(g); g.origin(0, LOW); g.window(20, 62, 120, 92); g.text(WORDS.rest, 80, 71, { align: "center" }); key(g, REST_ON, WORDS.on, !S.pick); key(g, REST_AGAIN, WORDS.again, !!S.pick); }
+  if (S.phase === "rest") { shade(g); g.origin(0, LOW); g.window(20, 51, 120, 120); g.text(S.sure ? WORDS.lost : WORDS.rest, 80, 60, { align: "center" }); key(g, REST_ON, WORDS.on, !S.pick); key(g, REST_AGAIN, WORDS.again, S.pick === 1); key(g, REST_OUT, S.sure ? WORDS.sure : WORDS.cover, S.pick === 2); }
   if (S.phase === "over") { if (S.trip) TRIP.account(g); else over(g); }
 }
 function tag(g, x, y, s, mine) {

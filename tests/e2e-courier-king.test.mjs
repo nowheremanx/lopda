@@ -129,6 +129,7 @@ test("去别处骑: from the cover to the handheld's own place page and back to 
   await p.evaluate(() => { const c = fakeCities().old; window.LopdaStreets.load = async (o) => ({ v: 1, name: o.name, reach: 1600, credit: "x", lakes: [], green: [], letters: {}, ...c }); });
   const frame = await p.locator("#run-frame").boundingBox(), tap = async (x, y) => { await p.touchscreen.tap(frame.x + x, frame.y + y); };
   const door = await f.evaluate(() => titleMenu.box(1)); await tap(door.x + door.w / 2, door.y + door.h / 2); await f.waitForFunction(() => S.phase === "away");
+  await p.waitForFunction(() => LP.S.runMenu.items.some((i) => i.id === "cover"), null, { timeout: 8000 });          // the way back to the cover stands in the runtime's menu
   const story = await f.evaluate(() => JSON.stringify(SAVE)), key = await f.evaluate(() => { const s = game.stage; return [(s.x + 80) * s.k, (s.y + 204) * s.k]; });
   await p.waitForTimeout(150); await tap(key[0], key[1]);
   await p.locator("#file-ask").waitFor(); await p.click("#file-ok"); await p.locator("#place-pick:not([hidden])").waitFor(); await p.waitForTimeout(450); await p.click('#place-pick [data-row="guomao"]');

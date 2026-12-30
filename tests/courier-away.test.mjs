@@ -15,8 +15,8 @@ const plan = (city, name, more) => { const p = { v: 1, name, reach: 1600, credit
 const STORY = { v: 4, day: 20, cash: 340, book: 1200, house: 1, tens: 900, own: false, last: null, sum: { from: 1, orders: 410, km: 90, earned: 5000, cut: 300, crashes: 4, doctor: 100 }, wins: 7, best: 260, heat: 5, goal: 2, year: 1, gear: { guard: 2, helmet: 1, motor: 2, early: 1, food: 1, mood: 1 }, film: 0, quiet: 0, test: { secs: 20 } };
 
 function start({ w = 331, h = 473, lang = "zh", save = STORY, away = null, streets = async () => null } = {}) {
-  const hands = {}, saves = [], sfx = [], guards = [], asked = [], loads = [];
-  const pad = { lang, on(t, f) { hands[t] = f; }, off(t) { delete hands[t]; }, isDown: () => false, guard: (x) => guards.push(x), sfx: (s) => sfx.push(s), music: { play() {}, stop() {} }, save: (k, v) => saves.push([k, clone(v)]), load: (k) => { loads.push(k); return Promise.resolve(clone(k === "save" ? save : away)); } };
+  const hands = {}, saves = [], sfx = [], guards = [], asked = [], loads = [], menus = [];
+  const pad = { lang, on(t, f) { hands[t] = f; }, off(t) { delete hands[t]; }, isDown: () => false, guard: (x) => guards.push(x), menu: (x) => menus.push(clone(x)), sfx: (s) => sfx.push(s), music: { play() {}, stop() {} }, save: (k, v) => saves.push([k, clone(v)]), load: (k) => { loads.push(k); return Promise.resolve(clone(k === "save" ? save : away)); } };
   if (streets) pad.streets = { pick: (o) => { asked.push(clone(o)); return streets(o); } };
   const app = boot(join(ROOT, DIR, "index.html"), { pad, seed: 5, now: 1.8e12, stage: { w, h } }), get = app.ctx.get, S = () => get("S");
   const run = (sec) => { for (let i = 0; i < sec * 60; i++) app.frame(); }, key = (b) => { hands.press(b); app.frame(); app.frame(); hands.release(b); app.frame(); };
@@ -24,7 +24,7 @@ function start({ w = 331, h = 473, lang = "zh", save = STORY, away = null, stree
   const tap = (x, y, dx = 0) => { const st = get("game").stage; at((st.x + x) * st.k, (st.y + y) * st.k, dx * st.k); };
   const door = (i) => { if (!get("titleMenu")) run(0.1); const b = get("titleMenu").box(i); at(b.x + b.w / 2, b.y + b.h / 2); };
   const back = () => { app.frame(); hands.back(); app.frame(); };
-  return { back, app, get, S, U: get("TRIP").U, hands, saves, sfx, guards, asked, loads, run, key, tap, door, story: () => JSON.stringify(get("SAVE")) };
+  return { back, menus, app, get, S, U: get("TRIP").U, hands, saves, sfx, guards, asked, loads, run, key, tap, door, story: () => JSON.stringify(get("SAVE")) };
 }
 /* one map made by the app itself, used by the tests after it */
 let kept = null;
@@ -40,7 +40,7 @@ test("by thumb: the cover's second door, a place, a map made on the spot, a ride
   a.run(21); assert.equal(a.S().phase, "over"); a.run(2.5); const T = a.S().table.map((r) => r[0]); assert.equal(T[0], "送到"); assert.equal(T[1], "挣了");
   assert.equal(a.U.list.length, 1); assert.equal(a.U.list[0].rides, 1); assert.ok(a.U.list[0].best);
   a.tap(120, 204); assert.equal(a.S().phase, "ready", "again"); assert.ok(a.S().trip); a.back(); assert.equal(a.S().phase, "away"); a.run(0.2);
-  a.tap(80, 34); assert.equal(a.S().phase, "ready"); a.back(); a.run(0.1); a.back(); a.run(0.3); assert.equal(a.S().phase, "title"); assert.equal(a.S().trip, null);
+  a.tap(80, 90); assert.equal(a.S().phase, "ready", "a tap on the lit board rides there"); a.back(); a.run(0.1); a.back(); a.run(0.3); assert.equal(a.S().phase, "title"); assert.equal(a.S().trip, null);
   /* the story: not a byte, not a write */
   assert.equal(a.story(), before); assert.deepEqual(a.saves.slice(was).filter((s) => s[0] !== "away"), []); assert.ok(a.saves.slice(was).length >= 2);
   kept = clone(a.saves.at(-1)[1]); assert.equal(kept.v, 1); assert.ok(JSON.stringify(kept).length < 40000);
@@ -51,7 +51,7 @@ test("by thumb: the cover's second door, a place, a map made on the spot, a ride
 
 test("winning or losing, crashing or fined elsewhere never moves the story's money, days, wins or gear", async () => {
   for (const mine of [0, 500]) {
-    const a = start({ away: kept }); await settle(); const before = a.story(), was = a.saves.filter((s) => s[0] === "save").length; a.door(1); a.tap(80, 34); assert.equal(a.S().phase, "ready");
+    const a = start({ away: kept }); await settle(); const before = a.story(), was = a.saves.filter((s) => s[0] === "save").length; a.door(1); a.tap(107, 204); assert.equal(a.S().phase, "ready");
     a.tap(30, 195, 110); a.run(3); const R = a.S().run; R.me.earn = mine; R.bills = 75; R.sum.fines = 24; a.get("hear")({ type: "ladder", n: 10 }); assert.ok(!a.S().toast || !/冲单奖/.test(a.S().toast.text), "no prize is promised that nobody pays");
     a.run(20); assert.equal(a.S().phase, "over"); assert.equal(a.S().won, mine > 0); assert.equal(a.story(), before); assert.equal(a.saves.filter((s) => s[0] === "save").length, was);
     const p = a.saves.at(-1)[1].places[0]; assert.equal(p.rides, kept.places[0].rides + 1); assert.ok(mine ? p.heat > kept.places[0].heat : p.heat <= kept.places[0].heat);
@@ -65,8 +65,8 @@ test("a handheld without street maps has no such door, by touch or by keys, and 
 
 test("by keys alone, there and back", async () => {
   const a = start({ away: kept, streets: async () => null }); await settle(); a.run(0.3);
-  a.key("down"); a.key("a"); assert.equal(a.S().phase, "away"); a.key("down"); assert.equal(a.U.sel, 4); a.key("a"); assert.equal(a.asked.length, 1); await settle(); a.run(0.1); assert.equal(a.U.mode, "list", "left without a place");
-  a.key("up"); assert.equal(a.U.sel, 0); a.key("a"); assert.equal(a.S().phase, "ready"); a.key("b"); assert.equal(a.S().phase, "away"); a.key("a"); a.key("right"); a.run(0.6); assert.equal(a.S().phase, "ride"); a.run(21); a.run(2.5); assert.equal(a.S().phase, "over");
+  a.key("down"); a.key("a"); assert.equal(a.S().phase, "away"); a.key("right"); assert.equal(a.U.card, 1); a.key("a"); assert.equal(a.asked.length, 1); await settle(); a.run(0.1); assert.equal(a.U.mode, "list", "left without a place");
+  a.key("left"); assert.equal(a.U.card, 0); a.key("a"); assert.equal(a.S().phase, "ready"); a.key("b"); assert.equal(a.S().phase, "away"); a.key("a"); a.key("right"); a.run(0.6); assert.equal(a.S().phase, "ride"); a.run(21); a.run(2.5); assert.equal(a.S().phase, "over");
   a.key("left"); a.key("a"); assert.equal(a.S().phase, "away"); a.key("b"); a.run(0.2); assert.equal(a.S().phase, "title"); a.key("a"); assert.equal(a.S().phase, "room");
 });
 
@@ -78,9 +78,12 @@ test("no connection, no streets, too few of them: it says so, and the next look 
   a.tap(80, 204); await settle(); a.run(0.1); assert.equal(a.U.mode, "few"); a.tap(80, 204); assert.deepEqual(a.asked.map((o) => o.reach), [1600, 3200]); await settle(); a.run(0.1); assert.equal(a.U.mode, "few"); a.tap(80, 204); assert.equal(a.asked[2].reach, 1600, "then another place");
 });
 
-test("many places: four to a page, by touch and keys; a save from a later version is left alone", async () => {
+test("many places: one at a time on the board, turned by keys, arrows and a finger, round past the world; a save from a later version is left alone", async () => {
   const p = kept.places[0], many = { v: 1, places: Array.from({ length: 12 }, (_, i) => ({ ...p, id: i, name: "北京国贸" + i })) };
-  const a = start({ away: many }); await settle(); a.door(1); a.run(0.1); a.tap(133, 146); assert.equal(a.U.page, 1); a.tap(27, 146); a.tap(27, 146); assert.equal(a.U.page, 0); a.key("right"); a.key("right"); a.key("right"); assert.equal(a.U.page, 2); a.key("down"); a.key("a"); assert.equal(a.S().trip.id, 9);
+  const a = start({ away: many }); await settle(); a.door(1); a.run(0.1); assert.equal(a.U.card, 0); a.tap(150, 90); assert.equal(a.U.card, 1); a.tap(8, 90); a.tap(8, 90); assert.equal(a.U.card, 12, "the world comes before the first");
+  a.tap(110, 90, -60); assert.equal(a.U.card, 0, "drawn to the left: the next"); a.tap(50, 90, 60); assert.equal(a.U.card, 12); a.run(0.5); assert.equal(a.U.slide, 0); assert.equal(a.asked.length, 0, "turning picks nothing"); assert.equal(a.S().phase, "away");
+  a.key("left"); a.key("left"); a.key("left"); assert.equal(a.U.card, 9); a.run(8); assert.ok(a.U.ride && a.U.ride.x >= 0 && a.U.ride.x <= 160, "somebody rides there"); a.key("a"); assert.equal(a.S().trip.id, 9);
+  a.back(); a.run(0.1); a.tap(26, 204); assert.equal(a.U.mode, "ask"); assert.equal(a.asked.length, 1, "the small key asks for a new place at once");
   const b = start({ away: { v: 2, places: [] }, streets: async () => plan("old", "x") }); await settle(); b.door(1); b.tap(80, 204); await settle(); b.run(0.1); assert.equal(b.S().phase, "ready"); assert.equal(b.saves.filter((s) => s[0] === "away").length, 0);
 });
 
@@ -91,9 +94,36 @@ test("every word fits, in both languages, and the second door has room on every 
   }
   for (const lang of ["zh", "en"]) {
     const a = start({ lang }), g = a.get("game").g, T = a.get("TRIP"), wide = (t) => g.measure(t);
-    for (const k of ["title", "pick", "far", "credit", "made", "offline", "empty", "busy", "win", "lose", "tie", "apart", "record", "hot", "cool"]) assert.ok(wide(T.word(k, lang === "en" ? "ZHOU" : "老周")) <= 156, `${k}: ${wide(T.word(k, "老周"))}`);
+    for (const k of ["title", "pick", "far", "other", "credit", "made", "offline", "empty", "busy", "win", "lose", "tie", "apart", "record", "hot", "cool"]) assert.ok(wide(T.word(k, lang === "en" ? "ZHOU" : "老周")) <= 156, `${k}: ${wide(T.word(k, "老周"))}`);
+    assert.ok(wide(T.word("from")) <= 132); assert.ok(wide(T.word("fresh")) <= 44); assert.ok(wide(T.word("go")) <= 96);
+    a.run(0.3); a.door(1); for (const list of ["intro", "asking", "few"]) for (const l of T.lines(list)) assert.ok(wide(l) <= 132, l); for (const l of T.pins()) assert.ok(wide(l) <= 128, l);
+    for (const k of ["cover", "sure", "on", "again"]) assert.ok(wide(a.get("WORDS")[k]) <= 96, k); assert.ok(wide(a.get("WORDS").lost) <= 112);
     assert.ok(wide(T.word("other")) <= 70); assert.ok(wide(T.word("was", 28, "+￥288")) <= 156); assert.ok(wide(T.word("making")) <= 150);
   }
+});
+
+test("back is one step towards the cover on every screen, a ride is lost only on a second yes, and nothing is written on the way", async () => {
+  const a = start({ away: kept }); await settle(); a.run(0.3); assert.deepEqual(a.menus, [], "the cover needs no way back to itself"); const before = a.story(), was = a.saves.length;
+  const at = (phase) => { a.run(0.1); assert.equal(a.S().phase, phase); };
+  a.door(0); at("room"); assert.deepEqual(a.menus.at(-1), [{ id: "cover", text: "回主菜单" }]); a.back(); at("title"); assert.deepEqual(a.menus.at(-1), []); a.door(0); a.key("b"); at("title");
+  a.door(0); a.get("leave")(); at("ready"); a.back(); at("room"); a.get("leave")(); a.key("b"); at("room"); a.key("start"); at("ready");
+  /* riding: a breather, then the question, then the cover; whatever else is pressed takes the question back */
+  const ride = () => { a.tap(30, 195, 110); at("ride"); a.run(1); };
+  ride(); a.back(); at("rest"); assert.equal(a.S().sure, false); a.back(); at("rest"); assert.equal(a.S().sure, true); a.key("up"); assert.equal(a.S().sure, false); a.key("b"); at("ride");
+  a.back(); a.back(); a.tap(80, 100); at("ride"); a.back(); assert.equal(a.S().sure, false, "asked anew every time"); a.back(); a.back(); at("title"); assert.equal(a.guards.at(-1), null); assert.equal(a.get("BAND").song, null, "and it is quiet there");
+  /* by thumb, and from the runtime's own menu */
+  a.door(0); a.get("leave")(); a.run(0.1); ride(); a.back(); a.run(0.1); a.tap(80, 158); assert.equal(a.S().sure, true); a.tap(80, 158); at("title");
+  a.door(0); a.get("leave")(); a.run(0.1); ride(); a.hands.menu({ id: "cover" }); at("rest"); assert.equal(a.S().sure, true, "the menu asks too"); a.key("a"); at("title");
+  a.door(0); a.hands.menu({ id: "cover" }); at("title"); a.hands.menu({ id: "cover" }); at("title");
+  /* elsewhere: the same, by way of the board */
+  a.door(1); a.key("a"); at("ready"); assert.ok(a.S().trip); a.back(); at("away"); a.back(); at("title"); a.door(1); a.key("a"); a.run(0.1); ride(); a.back(); a.back(); a.back(); at("title"); assert.equal(a.S().trip, null);
+  assert.equal(a.story(), before); assert.equal(a.saves.length, was, "not one write");
+  /* the evening's bill leads home, where the day has been counted once */
+  a.door(0); a.get("leave")(); a.run(0.1); ride(); a.run(23); at("over"); assert.equal(JSON.parse(a.story()).day, 21); a.back(); assert.notEqual(a.S().phase, "ready"); const evening = a.story(); a.back(); at("title"); a.door(0); a.run(0.1); assert.equal(a.S().phase, "year", "the year's end is read next time"); assert.equal(a.story(), evening);
+});
+
+test("on the very first day back leads straight to the cover", async () => {
+  const a = start({ save: null }); await settle(); a.run(0.3); a.door(0); a.run(0.1); assert.equal(a.S().phase, "ready"); a.back(); a.run(0.1); assert.equal(a.S().phase, "title");
 });
 
 test("the test page still finds its way into the game", () => {
