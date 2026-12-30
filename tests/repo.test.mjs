@@ -207,7 +207,7 @@ test("the holiday-cn year files the calendar ships are valid, pre-cached, and th
 /* The handheld asks no other site for anything, with one exception: the calendar's holiday file (decisions.md section 14).
    Comments are stripped, strings kept. */
 /* each address is written down in decisions.md: the holidays (section 14), the AI line (section 34) and the AI providers (section 61) */
-test("the only other sites a runtime script names are the calendar's holiday address, the AI providers and the tuner's directory and first stations", () => {
+test("the only other sites a runtime script names are the calendar's holiday address, the AI providers, the tuner's directory and first stations and the street tiles", () => {
   const found = [];
   for (const f of RUNTIME_JS) {
     const code = read(f).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
@@ -226,6 +226,8 @@ test("the only other sites a runtime script names are the calendar's holiday add
     'runtime/ai.js "https://dashscope.aliyuncs.com/compatible-mode/v1/models"',
     'runtime/ai.js "https://openrouter.ai/api/v1/chat/completions"', 'runtime/ai.js "https://openrouter.ai/api/v1/models"',
     'runtime/apps/calendar.js "https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master/"',
+    /* street maps for PAD.streets (decisions.md section 165), asked only for a place the player picked on the place page */
+    'runtime/apps/places.js "https://vector.openstreetmap.org/shortbread_v1/14/{x}/{y}.mvt"',
     'runtime/apps/settings.js "https://nowheremanx.github.io/lopda/"',
     /* only shown: where the handheld is when the repository is run from this computer (decisions.md section 124) */
     'runtime/apps/settings.js "http://localhost:8086/runtime/"',

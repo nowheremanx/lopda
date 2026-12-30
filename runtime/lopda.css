@@ -507,6 +507,12 @@ textarea::placeholder{color:var(--ink-2)}
 .ai-pick-tag{flex:none;font-size:13px}
 .ai-pick-to{font-size:13px;line-height:1.3;color:var(--ink-2);overflow-wrap:anywhere}
 .ai-pick-list li.on .ai-pick-to{color:var(--lcd)}
+/* LP.placePick: the place page over an app that asked for streets (apps/places.js); the rows are the AI sheet's */
+.place-typed{display:flex;gap:6px;margin-top:4px}
+.place-typed input{flex:1;min-width:0;min-height:44px;box-sizing:border-box;font:inherit;font-size:16px;border:2px solid var(--ink);border-radius:0;background:var(--lcd);color:var(--ink);padding:0 8px}
+.place-typed input::placeholder{color:var(--ink-2)}
+.place-typed .ck{min-height:44px;flex:none}
+.place-pick .ai-pick-list li{cursor:pointer}
 /* PAD.camera.snap: the runtime's viewfinder over a running app (apps/snap.js), the camera program's parts, one screen */
 .snap{position:absolute;inset:0;z-index:7;background:var(--lcd)}
 .snap:focus{outline:none}

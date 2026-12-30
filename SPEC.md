@@ -74,7 +74,7 @@ No other files are loaded. Images, sounds and fonts must be embedded in
 | `i18n` | Optional. Store text in other languages: `{"en": {"name", "description"}, "zh": {...}}`. Only `zh` and `en`, only those two fields, same rules as above. The store and home screen show the entry for the player's language and fall back to `name` / `description`. |
 | `author` | Name or handle. |
 | `license` | One of: `MIT`, `0BSD`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Apache-2.0`, `CC0-1.0`, `Unlicense`. |
-| `permissions` | Array. Usually empty. Eight capabilities (`lopda/1`): `"files"`, the app may export and import files, each time confirmed by the player (section 6.2); `"motion"`, tilt, shake and heading; `"mic"`, the microphone's loudness and pitch (both section 6.4); `"notes"`, the app may add text to a note of its own in the player's notes, each time confirmed by the player (section 6.5); `"camera"`, the app may ask for a photo, which the player takes in the runtime's viewfinder and the app gets as a small four-tone picture (section 6.6); `"wordbook"`, the app may read and change the player's word book (section 6.7); `"link"`, the app may open a message link to the same app on one other handheld, over sound (section 6.8, runtime 0.58.0+); `"ai"`, the app may send text to the player's own AI line and get text back, within the player's budgets (section 6.12, runtime 1.22.0+, experimental); pictures too (runtime 1.22.7+), after one more question to the player. The store shows them as icons on the app's entry and asks the player before installing (runtime 0.44.0+); an app allowed then does not ask on first use, while files and notes still confirm every call. Anything else fails the checker. |
+| `permissions` | Array. Usually empty. Eight capabilities (`lopda/1`): `"files"`, the app may export and import files, each time confirmed by the player (section 6.2); `"motion"`, tilt, shake and heading; `"mic"`, the microphone's loudness and pitch (both section 6.4); `"notes"`, the app may add text to a note of its own in the player's notes, each time confirmed by the player (section 6.5); `"camera"`, the app may ask for a photo, which the player takes in the runtime's viewfinder and the app gets as a small four-tone picture (section 6.6); `"wordbook"`, the app may read and change the player's word book (section 6.7); `"link"`, the app may open a message link to the same app on one other handheld, over sound (section 6.8, runtime 0.58.0+); `"ai"`, the app may send text to the player's own AI line and get text back, within the player's budgets (section 6.12, runtime 1.22.0+, experimental); pictures too (runtime 1.22.7+), after one more question to the player; `"streets"`, the app may ask the player for the street map of a place the player picks on the runtime's own page (section 6.14, runtime 1.22.26+, experimental, not part of the frozen `lopda/1`). The store shows them as icons on the app's entry and asks the player before installing (runtime 0.44.0+); an app allowed then does not ask on first use, while files and notes still confirm every call. Anything else fails the checker. |
 | `buttons` | Optional, `lopda/1` only. `true` shows the chin buttons while the app runs (section 4). Leave it out for touch-only apps. |
 | `keys` | Optional, `lopda/1` only (runtime 1.22.13+). `true` gives a touch app the same keys from a keyboard, a Bluetooth controller or a remote, and no chin buttons on the screen (section 4). Older runtimes ignore the field. |
 | `quickExit` | Optional, `lopda/1` only (runtime 1.22.17+). `true`: a tap on HOME leaves the app; without it HOME must be held (section 6.10). For a tool one looks into and leaves. Older runtimes ignore the field. |
@@ -255,6 +255,9 @@ PAD.say.languages                     // ["zh", "en", "ja", "fr"]; "ja" is runti
 
 // lopda/1 with "permissions": ["camera"] (section 6.6); undefined on runtimes before 0.28.0
 await PAD.camera.snap({size})         // size "small" (128x112) | "large" (256x224) -> {w, h, px} | null
+
+// experimental, "permissions": ["streets"] (section 6.14); undefined on runtimes before 1.22.26
+await PAD.streets.pick({reach})       // reach 1600 | 3200 metres -> a street plan in metres | null; rejects with e.code
 
 // lopda/1 (section 6.7); undefined on runtimes before 0.36.0
 await PAD.dict.words(q)               // q: {len, pattern, letters, level, max, offset} -> {words, more} | null
@@ -1069,6 +1072,40 @@ if (MENU) {
   speaker and the rows, A picks, B closes, and the app gets no key meanwhile. The app is not paused: it goes on under the menu, as
   it always did.
 - `sdk/dev.html` shows the rows as buttons beside **Help**.
+
+### 6.14 Street maps (experimental)
+
+An app that declares `"permissions": ["streets"]` can ask for the streets of a real place (runtime 1.22.26 and later). It is
+experimental and not part of the frozen `lopda/1`: check that `PAD.streets` exists. The app never chooses the place and never
+sees where it is: the runtime opens its own page over the app, the player picks a place there (where they are, a city from a
+list that ships with the runtime, or a pair of coordinates), and the runtime fetches that place's tiles from OpenStreetMap.
+
+```js
+if (PAD.streets) {                                 // undefined before runtime 1.22.26
+  try {
+    var plan = await PAD.streets.pick({reach: 1600});   // 1600 (the default) or 3200: half the side of the square, in metres
+    if (plan) draw(plan);                          // null: the player left the page, or said no
+  } catch (e) {
+    // e.code: "offline" (the map's host could not be reached), "empty" (hardly any streets there), "busy" (a page is open)
+  }
+}
+```
+
+- **The first pick of an app** shows the runtime's own dialog first: what goes out (the numbers of the map's squares and the
+  phone's network address, to OpenStreetMap) and that the street names tell roughly where. Allowed apps are listed in Settings,
+  which can revoke them. The page says the same every time. Nothing is sent, and the phone is not asked where it is, until the
+  player picks a place.
+- **The plan** is in metres from the picked point, x east and y south, rounded to 0.1 m, and holds no latitude, longitude,
+  tile number or address: `{v: 1, name, reach, credit, streets, lines, water, green, lakes, marks, letters}`.
+  `streets`: `[{kind, name, points: [[x, y], ...]}]`, kind as OpenStreetMap's (`motorway`, `trunk`, `primary`, `secondary`,
+  `tertiary`, `residential`, ...); `lines`: rivers and canals `[{name, points}]`; `water` and `green`: areas `[{rings}]`;
+  `lakes`: `[{name, at}]`; `marks`: landmarks `[{what, name, at, famous?}]`, nearest first; `letters`: the 8-dot glyphs of the
+  characters in these names that the runtime's street font has, `{char: 16 hex digits}`, one byte a row; `name`: the city the
+  player picked, or "我这里" / "Where I am", or "贴的坐标" / "Pasted spot" (never the numbers); `credit`: the attribution, which an
+  app that shows the map must show too ("© OpenStreetMap contributors").
+- **Limits**: six maps a minute; one page at a time. A plan can be a few hundred KB; keep what you need of it in `PAD.save`
+  (1 MB per app) if the app should work offline later.
+- The dev harness answers with three made-up cities and fetches nothing; `sdk/examples/street-peek` is the smallest app.
 
 ## 7. Size and quality
 

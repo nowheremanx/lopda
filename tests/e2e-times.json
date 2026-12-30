@@ -32,6 +32,7 @@
   "e2e-scripts-trial.test.mjs": 67,
   "e2e-sensor-desk.test.mjs": 1,
   "e2e-sound-board.test.mjs": 1,
+  "e2e-streets.test.mjs": 12,
   "e2e-string-tuner.test.mjs": 14,
   "e2e-template-ai.test.mjs": 5,
   "e2e-terminal.test.mjs": 37,

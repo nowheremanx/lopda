@@ -164,15 +164,15 @@ function urlXY(url) {
   return [+m[1], +m[2]];
 }
 
-test("loading streets.js makes no requests and exposes the four functions", () => {
+test("loading streets.js makes no requests and exposes its five functions", () => {
   let fetched = 0;
   const ctx = runScript("runtime/streets.js", {
     fetch() { fetched++; throw new Error("network"); }, Promise
   });
   assert.equal(fetched, 0);
   assert.deepEqual(Object.keys(ctx.LopdaStreets).sort(),
-    ["CREDIT", "FAMOUS", "MAX_TILES", "join", "load", "readTile", "tilesFor"]);
-  for (const k of ["readTile", "tilesFor", "join", "load"]) assert.equal(typeof ctx.LopdaStreets[k], "function");
+    ["CREDIT", "FAMOUS", "MAX_TILES", "join", "letters", "load", "readTile", "tilesFor"]);
+  for (const k of ["readTile", "tilesFor", "join", "load", "letters"]) assert.equal(typeof ctx.LopdaStreets[k], "function");
 });
 
 test("readTile matches experiments/street-game/tiles.js byte for byte on a hand-built tile", () => {
@@ -391,4 +391,32 @@ test("runtime/streets/letters8.js keeps the OFL text and only renames the global
   assert.equal(S.FAMOUS.length, 23);
   assert.equal(read("runtime/sw.js").includes('"streets/letters8.js"'), true);
   assert.equal(read("runtime/index.html").includes('"streets/letters8.js"'), false);
+});
+
+/* the place page's 停 (B while it loads): env.signal stops the load, nothing more is asked for, and it ends with "stopped" */
+test("load: env.signal stops the load: what is on its way is let go, nothing more is asked, the code is stopped", async () => {
+  let aborted = 0, listener = null;
+  const signal = { aborted: false, addEventListener(type, fn) { if (type === "abort") listener = fn; } };
+  const env = makeEnv({ fetch: () => new Promise(() => {}) });
+  env.signal = signal;
+  env.AbortController = function () { this.signal = {}; this.abort = () => { aborted++; }; };
+  const p = S.load({ lat: 39.9087, lon: 116.4610, name: "停", reach: 3200 }, env);
+  for (let k = 0; k < 10; k++) await Promise.resolve();
+  assert.equal(env.calls.length, 4);
+  signal.aborted = true; listener();
+  await assert.rejects(p, (e) => e.code === "stopped");
+  for (let k = 0; k < 50; k++) await Promise.resolve();
+  assert.equal(env.calls.length, 4, "no tile is asked for after the stop");
+  assert.equal(aborted, 4);
+  /* a stopped load leaves the module free for the next one */
+  const tile = streetTile("建国路", [[0.2, 0.5], [0.8, 0.5]]);
+  const again = makeEnv({ fetch: () => Promise.resolve(response(tile)) });
+  assert.equal((await S.load({ lat: 39.9087, lon: 116.4610, name: "再来", reach: 1600 }, again)).name, "再来");
+});
+
+test("load: a signal aborted before the start asks for nothing", async () => {
+  const env = makeEnv({ fetch: () => { throw new Error("must not be asked"); } });
+  env.signal = { aborted: true, addEventListener() {} };
+  await assert.rejects(S.load({ lat: 39.9087, lon: 116.4610, name: "停", reach: 1600 }, env), (e) => e.code === "stopped");
+  assert.equal(env.calls.length, 0);
 });
