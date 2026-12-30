@@ -32,7 +32,7 @@ import { pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 
 const ROOT = join(import.meta.dirname, "..");
-const NAMES = { zh: ["阿青", "老周", "小满", "大川", "米粒", "石头", "七七", "春生", "木兰", "可乐", "花卷", "团子"], en: ["Ash", "Bo", "Cleo", "Dov", "Eli", "Fen", "Gus", "Hana", "Ivo", "Jun", "Kit", "Lux"] };
+const NAMES = { zh: ["阿青", "老周", "小满", "大川", "米粒", "石头", "芝麻", "春生", "木兰", "可乐", "花卷", "团子"], en: ["Ash", "Bo", "Cleo", "Dov", "Eli", "Fen", "Gus", "Hana", "Ivo", "Jun", "Kit", "Lux"] };
 
 /* ref: a git ref (a branch, a tag, a commit) to load the files as they were there, for --compare */
 export function loadAI(root = ROOT, ref = null) {

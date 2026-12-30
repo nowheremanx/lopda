@@ -11,7 +11,7 @@
 import { loadAI } from "./werewolf-ai.mjs";
 import { pathToFileURL } from "node:url";
 
-const NAMES = "阿青 老周 小满 大川 米粒 石头 七七 春生 木兰 豆包 阿福 静静".split(" ");
+const NAMES = "阿青 老周 小满 大川 米粒 石头 芝麻 春生 木兰 豆包 阿福 静静".split(" ");
 const SAY = "我觉得这一轮的票型不太对，先听后面的人怎么说，我现在更怀疑一直跟票的那个位置，大家别分票。", THINK = "先确认已知的事：谁报了查验、谁死了、票投给了谁。再看谁在护着谁。目前最可疑的是一直跟票的人，但还没有实据，先表态，看下一轮的反应。";
 export function tokens(t) { const han = (t.match(/[\u2e80-\uffef]/g) || []).length; return han * 0.6 + (t.length - han) * 0.3; }
 
