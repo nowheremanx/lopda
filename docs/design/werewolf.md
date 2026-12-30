@@ -891,3 +891,21 @@ And everything the referee works out about seer claims (which one is proven fals
 
 **Not tried with a real model.** To see: `node tools/werewolf-ai.mjs --compare 3041336 --games 10 --seats 12` with one's own key prints, for each game, how many seats played a part and who said aloud what was not true.
 What to look for: gods who still never hide, a table that stops believing real gods, and villagers voted out for a bluff.
+
+## Whole thoughts, and a hunter who stands by the shot (0.11.1)
+
+From the owner's twelve-seat game of 2026-12-30 (0.11.0, deepseek-flash): 13 of 84 thoughts broke off in mid-sentence, one speech lost sentences, three more were sent back only for their length,
+and the hunter, who had shot a werewolf on purpose and with a reason, said in its last words that the shot was a mistake; another seat then took that for a fact.
+
+- **More is taken than is asked.** The prompt still asks for a thought of 160 letters (560 in English) and a speech of 100 (400): asking for more would cost tokens. A model counts badly, and what runs over has been
+  written and paid for, so a thought is kept up to 480 (1400) and a speech said as it is up to 140 (520). Past that a speech goes back once, told its length and the number asked for, and the second one may run
+  to 200 (600), as a person's may. What is still too long ends at a whole sentence (`whole()`, `mend()`); with none to be had, at a comma and a mark that it broke off.
+- **A seat remembers its own words.** Its conversation keeps 600 letters of an answer, cut from the end: in English a full thought pushed the speech out, so the seat forgot what it had just said. Now the
+  thought gives way (`remembered()`), at the same length.
+- **The hunter's last words** are asked for with whom it shot, the reason it had then (its own thought, which nobody else gets), and that nothing has shown the shot to be wrong: stand by it, give the reason, name
+  the next one. It still is not told the card, and the words are the same whatever the card was. Calling the shot a mistake goes back once; said again, that sentence is left out (`disowns()`). Only a shot at an
+  idiot whose card is open may be owned as one.
+- **The table** used to be told that the shot "was a guess and proves nothing". It is now "their choice for a reason of their own", and proves neither a hit nor a mistake.
+- **No name holds a number**: a model took 七七 for seat 7. The games that come with the app keep their names; they are shown as played.
+
+Tokens a game do not change (`tools/werewolf-cost.mjs`, 20 games: 118k / 229k / 432k, as before); a speech a little over its length no longer costs a second call. **Not tried with a real model.**

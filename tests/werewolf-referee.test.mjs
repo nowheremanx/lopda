@@ -659,8 +659,8 @@ test("a speech wrong twice is said without the wrong sentence; with nothing left
   const next = await asks(ctx, G, ctx.WW.next(G.w));
   assert.match(next.asked[0], /seat 8 「七七」 could not get a word out \(a technical fault\) and said nothing: it was no choice of theirs and shows nothing about them/);
   ({ ctx, G, d } = await hushedAt(at));
-  const long = "木兰的票一直跟着大流走。".repeat(12), cut = await asks(ctx, G, d, () => answer({ think: "", say: long, claim: null }));
-  assert.ok(cut.a.text.length <= 100 && cut.a.text.length > 60, "too long twice: cut at a sentence");
+  const long = "木兰的票一直跟着大流走。".repeat(20), cut = await asks(ctx, G, d, () => answer({ think: "", say: long, claim: null }));
+  assert.ok(cut.a.text.length <= 200 && cut.a.text.length > 180 && cut.a.text.endsWith("。"), "too long twice: cut at a sentence");
 });
 test("a werewolf alone with a villager and the open idiot is told no vote can put it out, may not give up, and the tie ends the day", async () => {
   const { ctx, G, w, d } = await hushedAt((x) => x.day === 5 && x.step === "speak" && x.queue[0] === 3);

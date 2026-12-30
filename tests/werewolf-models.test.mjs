@@ -20,8 +20,8 @@ for (const habit of [...HABITS, "mixed"]) test(`a table of careless models (${ha
     const lost = G.minds.filter((m) => m.via !== "ai");
     assert.deepEqual(lost, [], where + ": a turn was not the model's own");
     assert.ok(!G.w.events.some((e) => e.drop), where + ": a speech was lost");
-    const talk = G.w.events.filter((e) => ["speak", "pk", "last"].includes(e.k)), max = (e) => ctx.WWAI.LIM[lang][e.k === "last" ? "last" : "say"];
-    assert.ok(talk.length && talk.every((e) => e.text.trim().length > 3 && e.text.length <= max(e)), where + ": every speech says something, inside the limit");
+    const talk = G.w.events.filter((e) => ["speak", "pk", "last"].includes(e.k)), max = ctx.WWAI.LIM[lang].mine;
+    assert.ok(talk.length && talk.every((e) => e.text.trim().length > 3 && e.text.length <= max), where + ": every speech says something, inside the limit");
     const sentBack = G.minds.filter((m) => m.wrong), looks = G.minds.reduce((n, m) => n + (m.looks || []).length, 0);
     /* a model that answers at once, or copies the format it is shown, has done nothing wrong: the prompt must let it through the first time */
     if (habit === "atonce" || habit === "literal") assert.deepEqual(sentBack, [], where + ": sent back for following the prompt");
@@ -39,7 +39,7 @@ test("a speech in one long sentence is cut at a comma, not lost; one that breaks
   };
   const ok = await speech(Array(20).fill("这一轮的票型我还没看明白").join("，"));
   assert.match(ok.a.text, /^这一轮的票型我还没看明白，.*这一轮的票型我还没看明白。$/);
-  assert.ok(ok.a.text.length <= 100 && ok.a.text.length > 80 && !ok.a.ai, ok.a.text);
+  assert.ok(ok.a.text.length <= 200 && ok.a.text.length > 180 && !ok.a.ai, ok.a.text);
   /* seat 1 is a werewolf: the whole sentence gives up, so nothing of it is said */
   const no = await speech("我认了我就是狼，" + Array(20).fill("这一轮的票型我还没看明白").join("，"));
   assert.equal(no.a.drop, 2);
