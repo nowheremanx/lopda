@@ -48,6 +48,7 @@ async function open(t) {
   });
   const p = await context.newPage();
   await p.goto(`${base}/runtime/?app=courier-king`);
+  await p.click("#file-ok");           // it can ask for street maps since 0.18.0, so the store asks once before it installs
   await p.waitForFunction(() => { const f = document.getElementById("run-frame"); return f && !document.getElementById("v-run").hidden; });
   let f = null;
   for (let i = 0; i < 100 && !f; i++) {
@@ -119,6 +120,7 @@ test("去别处骑: from the cover to the handheld's own place page and back to 
   const context = await browser.newContext({ viewport: { width: 390, height: 700 }, hasTouch: true, locale: "zh-CN", serviceWorkers: "block" }); t.after(() => context.close());
   const p = await context.newPage(), errors = [], away = []; p.on("pageerror", (e) => errors.push(e.message)); p.on("request", (q) => { if (!q.url().startsWith(base) && /^http/.test(q.url())) away.push(q.url()); });
   await p.goto(`${base}/runtime/?app=courier-king`);
+  await p.click("#file-ok");           // it can ask for street maps since 0.18.0, so the store asks once before it installs
   let f = null;
   for (let i = 0; i < 100 && !f; i++) { for (const x of p.frames()) if (x !== p.mainFrame() && await x.evaluate(() => typeof S !== "undefined" && S && S.phase === "title" && !!titleMenu && !!titleMenu.box(1)).catch(() => false)) f = x; if (!f) await p.waitForTimeout(100); }
   assert.ok(f, "the cover has its second door");
