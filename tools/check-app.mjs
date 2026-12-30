@@ -5,7 +5,7 @@ import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { join, basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
-import { sha, fontBlock, appIdOf, fillSrc, released, FONT_BLOCK, LIB_BLOCK, LIB3D_BLOCK, LIBT_BLOCK, LIBL_BLOCK, LIBC_BLOCK, LIBA_BLOCK, SRC_BLOCK } from "./lo-game-lib.mjs";
+import { sha, fontBlock, appIdOf, fillSrc, released, FONT_BLOCK, LIB_BLOCK, LIB3D_BLOCK, LIBT_BLOCK, LIBL_BLOCK, LIBC_BLOCK, LIBA_BLOCK, LIBS_BLOCK, SRC_BLOCK } from "./lo-game-lib.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
 /* the runtime's own cheat rules (runtime/cheats.js), so the checker and the store never disagree */
@@ -35,6 +35,7 @@ const LO_TITLE = released("lo-title");
 const LO_LEARN = released("lo-learn");
 const LO_COURSE = released("lo-course");
 const LO_AGENTS = released("lo-agents");
+const LO_STREETS = released("lo-streets");
 
 const SPECS = ["lopda/0", "lopda/1"];
 const LANGS = ["zh", "en"];
@@ -227,6 +228,8 @@ export function checkApp(dir) {
   if (blockC && blockL && html.search(LIBC_BLOCK) < html.search(LIBL_BLOCK)) errors.push("the lo-course block must come after the data-lo-learn block");
   const blockA = html.match(LIBA_BLOCK);
   const hitA = blockA && verifyBlock("lo-agents", blockA, LO_AGENTS, dir, errors);
+  const blockS = html.match(LIBS_BLOCK);
+  const hitS = blockS && verifyBlock("lo-streets", blockS, LO_STREETS, dir, errors);
   /* the font block must be exactly what the tool builds from this app's text: data, no code */
   const fb = html.match(FONT_BLOCK);
   if ((hit || hitT) && fb) {
@@ -241,6 +244,7 @@ export function checkApp(dir) {
   if (hitL) info.push(said("lo-learn", hitL));
   if (hitC) info.push(said("lo-course", hitC));
   if (hitA) info.push(said("lo-agents", hitA));
+  if (hitS) info.push(said("lo-streets", hitS));
   if (hit3d) html = html.replace(block3d[0], "<script></script>");
   if ((hit || hitT) && fb) html = html.replace(fb[0], "");
   if (hit) html = html.replace(block[0], "<script></script>");
@@ -248,6 +252,7 @@ export function checkApp(dir) {
   if (hitL) html = html.replace(blockL[0], "<script></script>");
   if (hitC) html = html.replace(blockC[0], "<script></script>");
   if (hitA) html = html.replace(blockA[0], "<script></script>");
+  if (hitS) html = html.replace(blockS[0], "<script></script>");
   /* a data-src opener is not an external script */
   html = html.replace(new RegExp(SRC_BLOCK.source, "g"), (m, p, body) => "<script>\n" + body + "</script>");
   const code = stripComments(html);

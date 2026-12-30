@@ -1105,6 +1105,8 @@ if (PAD.streets) {                                 // undefined before runtime 1
   app that shows the map must show too ("© OpenStreetMap contributors").
 - **Limits**: six maps a minute; one page at a time. A plan can be a few hundred KB; keep what you need of it in `PAD.save`
   (1 MB per app) if the app should work offline later.
+- `sdk/lo-streets.js` (`sdk/LO-STREETS.md`, filled into a `data-lo-streets` block by `tools/bundle-app.mjs`) makes a plan into a
+  small map to ride: main streets, bridges, names; `registry/apps/courier-king` is the example.
 - The dev harness answers with three made-up cities and fetches nothing; `sdk/examples/street-peek` is the smallest app.
 
 ## 7. Size and quality

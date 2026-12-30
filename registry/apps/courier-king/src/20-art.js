@@ -263,4 +263,39 @@ var ART = {}, STREETS = {};
 
   /* 五一广场: the square's lawn, two very tall towers south of it */
   STREETS.wuyi = street(CK.WUYI, { ground: tiles, land: function (t) { t.tower(88, 72, 8, 15); t.take(88, 72, 8, 15); t.tower(98, 68, 7, 19); t.take(98, 68, 7, 19); t.stamp(BOAT, 4, 128); }, fill: function (t) { trees(t, [[88, 33], [97, 41], [4, 4], [22, 4]]); walls(t); } });
+
+  /* 去别处骑: a map made from real streets (12-away.js). Water and grass of any shape come as a bitmap, the bridges are drawn over
+     them, and the buildings a place is known by stand where it has them: the game's own pictures by name, or those in CK.AWAY.ART */
+  var HAVE = { loop: LAND.loop, vase: LAND.vase, pearl: LAND.pearl, clock: LAND.clock, waist: LAND.waist, gate: LAND.gate, stele: LAND.stele, temple: TEMPLE, bell: BELL, hall: HALL, masts: MASTS, stilts: STILTS, boat: BOAT };
+  STREETS.away = function (M) {
+    function bit(s, i) { return s ? parseInt(s.charAt(i >> 2), 16) >> 3 - (i & 3) & 1 : 0; }
+    return street(M, {
+      ground: function (t) {
+        (M.look === "old" ? tiles : paving)(t);
+        for (var y = 0; y < t.H; y++) for (var x = 0; x < t.W; x++) {
+          var i = y * t.W + x, w = x + (y >> 2) * 5;
+          if (bit(M.wet, i)) {
+            var bank = x > 0 && !bit(M.wet, i - 1) || x < t.W - 1 && !bit(M.wet, i + 1) || y > 0 && !bit(M.wet, i - t.W) || y < t.H - 1 && !bit(M.wet, i + t.W);
+            /* light, in long waves: the dark water of the drawn maps looks like the dark lane that warns of a bus */
+            t.put(x, y, bank ? 0 : w % 10 < 5 ? y % 4 === 0 || y % 4 === 1 && w % 10 % 4 === 0 ? 2 : 1 : y % 4 === 1 ? 2 : 1); t.take(x, y, 1, 1);
+          } else if (bit(M.green, i)) t.put(x, y, (x * 7 + y * 5) % 23 === 0 || (x * 5 + y * 11) % 31 === 0 ? 0 : 1);
+        }
+      },
+      land: function (t) {
+        /* a bridge: a rail with posts on either side, and a line across where it starts and where it ends */
+        M.roads.forEach(function (r) {
+          if (!r.deck) return;
+          var a = M.nodes[r.a], b = M.nodes[r.b], l = Math.sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1])), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, half = r.ave ? 9 : r.wide ? 7 : r.path ? 3 : 5;
+          for (var d = r.deck[0]; d <= r.deck[1]; d += 0.5) [-1, 1].forEach(function (s) { for (var o = 0; o < 3; o += 0.5) t.put(Math.round(a[0] + ux * d - uy * s * (half + o)), Math.round(a[1] + uy * d + ux * s * (half + o)), o < 1 ? 0 : o < 2 ? 2 : Math.floor(d) % 4 < 2 ? 2 : 0); });
+          [r.deck[0], r.deck[1]].forEach(function (d) { for (var o = -half + 1; o < half; o += 0.5) if (Math.floor(o + 20) % 2) t.put(Math.round(a[0] + ux * d - uy * o), Math.round(a[1] + uy * d + ux * o), 1); });
+        });
+        M.marks.forEach(function (m) { var rows = CK.AWAY.ART[m.art] || HAVE[m.art]; if (rows) t.stamp(rows, m.x, m.y); });
+      },
+      fill: function (t) {
+        for (var y = 0; y < t.H - 9; y += 3) for (var x = y % 2; x < t.W - 8; x += 5) if (bit(M.green, y * t.W + x) && bit(M.green, (y + 8) * t.W + x + 6) && t.free(x, y, 7, 9)) { t.tree(x, y); t.take(x - 1, y - 1, 9 + (x * 3 + y) % 5, 11); }
+        for (y = 0; y < t.H; y++) for (x = 0; x < t.W; x++) if (bit(M.green, y * t.W + x)) t.take(x, y, 1, 1);
+        if (M.look === "old") walls(t); else { towers(t, 20); towers(t, 16); towers(t, 13); }
+      }
+    });
+  };
 })();
