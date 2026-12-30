@@ -16,6 +16,7 @@ AI 助手用得上。可以整个复制，也可以让助手照着写。
 | `ai-echo/` AI 回声 | `PAD.ai`: the status, one question streaming in, stop, what it cost (SPEC.md 6.12) | [dev.html?app=sdk/examples/ai-echo](https://nowheremanx.github.io/lopda/sdk/dev.html?app=sdk/examples/ai-echo) |
 | `ai-picture/` 看图说话 | pictures in `PAD.ai`: take or pick one, check that the line can see, send it, and words for every refusal (SPEC.md 6.12, runtime 1.22.7) | [dev.html?app=sdk/examples/ai-picture](https://nowheremanx.github.io/lopda/sdk/dev.html?app=sdk/examples/ai-picture) |
 | `ai-diary/` 今天一句 | an app that sends something personal: `aiSends` in the manifest, `PAD.ai.choose`, saying who gets the text, and an app that is whole without AI (SPEC.md 6.12, runtime 1.22.24) | [dev.html?app=sdk/examples/ai-diary](https://nowheremanx.github.io/lopda/sdk/dev.html?app=sdk/examples/ai-diary) |
+| `street-peek/` 街道一瞥 | `PAD.streets.pick`: the handheld's own place page, a plan in metres with no coordinates, drawn in the four tones (SPEC.md 6.14, runtime 1.22.26, experimental) | [dev.html?app=sdk/examples/street-peek](https://nowheremanx.github.io/lopda/sdk/dev.html?app=sdk/examples/street-peek) |
 | `ai-duel/` 小人对打 | a two-fighter game on `sdk/lo-agents.js`, asking both sides at once | [dev.html?app=sdk/examples/ai-duel](https://nowheremanx.github.io/lopda/sdk/dev.html?app=sdk/examples/ai-duel) |
 
 **On a phone**, `runtime/?example=<id>` (runtime 1.22.7) runs one of these in the handheld itself, not installed: the real viewfinder, dialogs

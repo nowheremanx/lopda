@@ -6,7 +6,9 @@
  *   LopdaStreets.readTile(bytes) -> { streets, lines, water, green, marks, lakes }  (tile units 0-1)
  *   LopdaStreets.tilesFor(lat, lon, reach) -> [{x, y}]                              (z14, wrapped x)
  *   LopdaStreets.join(tiles, lat, lon, reach) -> plan without name and letters      (metres, 0.1 m)
- *   LopdaStreets.load(place, env) -> Promise<plan>                                  (fetch, url, letters, timers; AbortController if there is one)
+ *   LopdaStreets.load(place, env) -> Promise<plan>                                  (fetch, url, letters, timers; AbortController if there is one;
+ *                                                                                    env.signal, an AbortSignal: aborting it stops the load, code "stopped")
+ *   LopdaStreets.letters(plan, font) -> {char: hex}                                 (the font's dots for the names in a plan)
  *
  * Plan: {v:1, name, reach, credit, streets, lines, water, green, lakes, marks, letters}.
  * No latitude, longitude, tile number or address is ever put into a plan. Bad tiles throw on bounds
@@ -347,8 +349,8 @@
   function attempt(url, env, job) {
     return new Promise(function (resolve, reject) {
       var done = false, timer = null, p, ctl = typeof env.AbortController === "function" ? new env.AbortController() : null;
-      if (job.over) { reject(fail("offline", "stopped")); return; }
-      function end() { settle(true, fail("offline", "stopped")); }
+      if (job.over) { reject(job.why || fail("offline", "stopped")); return; }
+      function end() { settle(true, job.why || fail("offline", "stopped")); }
       job.ends.push(end);
       function settle(rejectIt, val) {
         if (done) return;
@@ -390,7 +392,17 @@
   }
 
   function fetchAll(jobs, env) {
-    var results = new Array(jobs.length), next = 0, job = { over: false, ends: [] };
+    var results = new Array(jobs.length), next = 0, job = { over: false, ends: [], why: null };
+    /* the player stopped it: nothing more is asked, and what is on its way is let go */
+    function stop() {
+      if (job.over) return;
+      job.over = true; job.why = fail("stopped", "stopped");
+      job.ends.slice().forEach(function (end) { end(); });
+    }
+    if (env.signal) {
+      if (env.signal.aborted) return Promise.reject(fail("stopped", "stopped"));
+      if (typeof env.signal.addEventListener === "function") env.signal.addEventListener("abort", stop);
+    }
     function worker() {
       if (next >= jobs.length) return Promise.resolve();
       var i = next++;
@@ -401,10 +413,13 @@
     }
     var count = Math.min(MAX_JOBS, jobs.length), pool = [], k;
     for (k = 0; k < count; k++) pool.push(worker());
-    return Promise.all(pool).then(function () { return results; }, function (e) {
+    return Promise.all(pool).then(function () {
+      if (job.over) throw job.why || fail("offline", "stopped");
+      return results;
+    }, function (e) {
       job.over = true;
       job.ends.slice().forEach(function (end) { end(); });
-      throw e;
+      throw job.why || e;
     });
   }
 
@@ -424,15 +439,16 @@
       var plan = join(tiles, place.lat, place.lon, place.reach);
       if (!plan.streets.length) throw fail("empty", "no streets here");
       return Promise.resolve().then(env.letters).then(function (font) {
+        if (env.signal && env.signal.aborted) throw fail("stopped", "stopped");
         plan.name = typeof place.name === "string" ? place.name : "";
         plan.letters = lettersFor(plan, font);
         return plan;
-      }, function () { throw fail("offline", "letters unavailable"); });
+      }, function () { throw fail("offline", "letters unavailable"); }).then(null, function (e) { throw e && e.code ? e : fail("offline", "letters unavailable"); });
     }).then(done, failed);
   }
 
   root.LopdaStreets = {
-    readTile: readTile, tilesFor: tilesFor, join: join, load: load,
+    readTile: readTile, tilesFor: tilesFor, join: join, load: load, letters: lettersFor,
     FAMOUS: FAMOUS, CREDIT: CREDIT, MAX_TILES: MAX_TILES
   };
 })();
