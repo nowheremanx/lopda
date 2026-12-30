@@ -11,7 +11,8 @@
   "use strict";
   var LANG = PAD.lang === "en" ? "en" : "zh", T = WW_TEXT[LANG], L = WWAI.LIM[LANG];
   var TONES = [[0x1f, 0x2a, 0x14], [0x4a, 0x5a, 0x32], [0x7d, 0x8a, 0x58], [0xa3, 0xad, 0x7e]];
-  var NAMES = { zh: ["阿青", "老周", "小满", "大川", "米粒", "石头", "阿树", "小雪", "老马", "七七", "大鹏", "豆豆", "春生", "木兰", "铁柱", "冬瓜", "可乐", "花卷", "团子", "阿福"],
+  /* no name with a number in it: a model took 七七 for seat 7 (the owner, 2026-12-30) */
+  var NAMES = { zh: ["阿青", "老周", "小满", "大川", "米粒", "石头", "阿树", "小雪", "老马", "芝麻", "大鹏", "豆豆", "春生", "木兰", "铁柱", "冬瓜", "可乐", "花卷", "团子", "阿福"],
     en: ["Ash", "Bo", "Cleo", "Dov", "Eli", "Fen", "Gus", "Hana", "Ivo", "Jun", "Kit", "Lux", "Moe", "Nia", "Otto"] };
   var SEATS = 6, LEVEL = 0, G = null, saved = null, running = false, live = null, lines = [], seated = [], showThink = true, thinking = {}, aiState = "none";
   var asking = null, lastKind = "", posting = null, dropped = null, draftTimer = null; /* the player's open question: {i, kind, ctx, resolve, reject} */
