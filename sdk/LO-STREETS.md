@@ -9,7 +9,7 @@ nothing, keeps nothing and asks for nothing. 单王 / Courier (`registry/apps/co
 ## Use
 
 Keep an empty block before your own scripts and run `node tools/bundle-app.mjs <dir>`, which fills it with the released copy
-(the checker accepts only released copies, `sdk/lo-streets.versions.json`; about 26 KB):
+(the checker accepts only released copies, `sdk/lo-streets.versions.json`; about 38 KB):
 
 ```html
 <script data-lo-streets="0.1.0"></script>

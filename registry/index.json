@@ -1772,18 +1772,21 @@
         "03330.....03330.",
         ".000.......000.."
       ],
-      "version": "0.17.1-beta",
+      "version": "0.18.0-beta",
       "released": "2026-12-24",
-      "updated": "2026-12-27",
-      "description": "从 2017 骑到 2026：一根拇指，两分钟午高峰，在国贸、外滩、华强北、春熙路抢单，扣完抽成和房租，攒钱回老家盖房。",
+      "updated": "2026-12-30",
+      "description": "从 2017 骑到 2026：一根拇指，两分钟午高峰，在国贸、外滩、春熙路抢单，攒钱回老家盖房。也能选个真实的地方，在那里的街上送单。",
       "i18n": {
         "en": {
           "name": "Courier",
-          "description": "Ten years on a delivery bike in nine Chinese cities. One thumb."
+          "description": "Ten years on a delivery bike in nine Chinese cities, or on your own streets."
         }
       },
       "author": "Haowei Wu",
       "license": "MIT",
+      "permissions": [
+        "streets"
+      ],
       "cheats": [
         {
           "id": "day",
@@ -1991,8 +1994,8 @@
         }
       ],
       "path": "apps/courier-king/index.html",
-      "sha256": "48c39fadebaa3bd0e152befa1ebd9290566df04936029c60013a329c6a9a3937",
-      "bytes": 265879
+      "sha256": "74e2f83bcb7a440da9281571ac1cafe7144b75d1ac56ed218e74e34d4c792e28",
+      "bytes": 336462
     },
     {
       "spec": "lopda/1",

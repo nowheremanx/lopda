@@ -114,3 +114,24 @@ test("a click does not start it; a slide to the end does", { skip }, async (t) =
   await p.mouse.move(box.x + at.x, box.y + at.y); await p.mouse.down();
   await p.mouse.move(box.x + at.x + 104 * at.k, box.y + at.y, { steps: 12 }); await phase("ride"); await p.mouse.up();
 });
+
+test("去别处骑: from the cover to the handheld's own place page and back to a street that was made on the spot; the story's save stays", { skip, timeout: 120000 }, async (t) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 700 }, hasTouch: true, locale: "zh-CN", serviceWorkers: "block" }); t.after(() => context.close());
+  const p = await context.newPage(), errors = [], away = []; p.on("pageerror", (e) => errors.push(e.message)); p.on("request", (q) => { if (!q.url().startsWith(base) && /^http/.test(q.url())) away.push(q.url()); });
+  await p.goto(`${base}/runtime/?app=courier-king`);
+  let f = null;
+  for (let i = 0; i < 100 && !f; i++) { for (const x of p.frames()) if (x !== p.mainFrame() && await x.evaluate(() => typeof S !== "undefined" && S && S.phase === "title" && !!titleMenu && !!titleMenu.box(1)).catch(() => false)) f = x; if (!f) await p.waitForTimeout(100); }
+  assert.ok(f, "the cover has its second door");
+  /* the map's host is not asked: a made-up city stands in for what runtime/streets.js would have read */
+  await p.addScriptTag({ url: `${base}/sdk/dev-streets.js` });
+  await p.evaluate(() => { const c = fakeCities().old; window.LopdaStreets.load = async (o) => ({ v: 1, name: o.name, reach: 1600, credit: "x", lakes: [], green: [], letters: {}, ...c }); });
+  const frame = await p.locator("#run-frame").boundingBox(), tap = async (x, y) => { await p.touchscreen.tap(frame.x + x, frame.y + y); };
+  const door = await f.evaluate(() => titleMenu.box(1)); await tap(door.x + door.w / 2, door.y + door.h / 2); await f.waitForFunction(() => S.phase === "away");
+  const story = await f.evaluate(() => JSON.stringify(SAVE)), key = await f.evaluate(() => { const s = game.stage; return [(s.x + 80) * s.k, (s.y + 204) * s.k]; });
+  await p.waitForTimeout(150); await tap(key[0], key[1]);
+  await p.locator("#file-ask").waitFor(); await p.click("#file-ok"); await p.locator("#place-pick:not([hidden])").waitFor(); await p.waitForTimeout(450); await p.click('#place-pick [data-row="guomao"]');
+  await f.waitForFunction(() => TRIP.U.mode === "make"); await f.waitForFunction(() => S.phase === "ready" && !!S.trip, null, { timeout: 90000 });
+  assert.equal(await f.evaluate(() => S.trip.name), "北京国贸"); assert.equal(await f.evaluate(() => JSON.stringify(SAVE)), story);
+  await p.keyboard.press("ArrowRight"); await f.waitForFunction(() => S.phase === "ride", null, { timeout: 8000 });
+  assert.deepEqual(away, []); assert.deepEqual(errors, []);
+});
