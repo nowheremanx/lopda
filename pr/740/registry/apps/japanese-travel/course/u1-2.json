@@ -1,0 +1,598 @@
+{
+  "id": "u1-2",
+  "unit": 1,
+  "title": {
+    "zh": "买 IC 卡，问去浅草的车",
+    "en": "IC card and the train"
+  },
+  "scene": "icwindow",
+  "cast": {
+    "clerk": {
+      "zh": "站务员",
+      "en": "Clerk"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "ja": "IC カードを買いたいです。",
+      "ro": "Aishī kādo o kaitai desu.",
+      "zh": "我想买 IC 卡。",
+      "en": "I'd like to buy an IC card.",
+      "seg": [
+        [
+          "IC",
+          "aishī"
+        ],
+        [
+          "カード",
+          "kādo"
+        ],
+        [
+          "を",
+          "o"
+        ],
+        [
+          "買いたい",
+          "kaitai"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ],
+      "gap": [
+        "買いたい"
+      ]
+    },
+    {
+      "who": "clerk",
+      "ja": "はい。いくらチャージしますか？",
+      "ro": "Hai. Ikura chāji shimasu ka?",
+      "zh": "好的。充多少钱？",
+      "en": "Sure. How much to load?",
+      "seg": [
+        [
+          "はい",
+          "hai"
+        ],
+        [
+          "いくら",
+          "ikura"
+        ],
+        [
+          "チャージ",
+          "chāji"
+        ],
+        [
+          "します",
+          "shimasu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "二千円お願いします。",
+      "ro": "Nisen en onegai shimasu.",
+      "zh": "充两千日元。",
+      "en": "2,000 yen, please.",
+      "seg": [
+        [
+          "二千",
+          "nisen"
+        ],
+        [
+          "円",
+          "en"
+        ],
+        [
+          "お願い",
+          "onegai"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ],
+      "pick": "charge",
+      "value": "2000",
+      "alts": [
+        {
+          "ja": "三千円お願いします。",
+          "ro": "Sanzen en onegai shimasu.",
+          "zh": "充三千日元。",
+          "en": "3,000 yen, please.",
+          "seg": [
+            [
+              "三千",
+              "sanzen"
+            ],
+            [
+              "円",
+              "en"
+            ],
+            [
+              "お願い",
+              "onegai"
+            ],
+            [
+              "します",
+              "shimasu"
+            ]
+          ],
+          "value": "3000"
+        }
+      ],
+      "wrong": [
+        {
+          "ja": "二千人お願いします。",
+          "ro": "Nisen nin onegai shimasu.",
+          "zh": "两千个人。",
+          "en": "2,000 people, please.",
+          "seg": [
+            [
+              "二千",
+              "nisen"
+            ],
+            [
+              "人",
+              "nin"
+            ],
+            [
+              "お願い",
+              "onegai"
+            ],
+            [
+              "します",
+              "shimasu"
+            ]
+          ],
+          "oops": {
+            "who": "clerk",
+            "ja": "二千人？……二千円ですね。",
+            "ro": "Nisen nin? ... Nisen en desu ne.",
+            "zh": "两千个人？……是两千日元吧。",
+            "en": "2,000 people? ...You mean 2,000 yen.",
+            "seg": [
+              [
+                "二千",
+                "nisen"
+              ],
+              [
+                "人",
+                "nin"
+              ],
+              [
+                "二千",
+                "nisen"
+              ],
+              [
+                "円",
+                "en"
+              ],
+              [
+                "です",
+                "desu"
+              ],
+              [
+                "ね",
+                "ne"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "ja": "はい、どうぞ。",
+      "ro": "Hai, dōzo.",
+      "zh": "好了，给您。",
+      "en": "Here you go.",
+      "act": "card",
+      "seg": [
+        [
+          "はい",
+          "hai"
+        ],
+        [
+          "どうぞ",
+          "dōzo"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "浅草に行きたいです。",
+      "ro": "Asakusa ni ikitai desu.",
+      "zh": "我想去浅草。",
+      "en": "I want to go to Asakusa.",
+      "seg": [
+        [
+          "浅草",
+          "asakusa"
+        ],
+        [
+          "に",
+          "ni"
+        ],
+        [
+          "行きたい",
+          "ikitai"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ],
+      "gap": [
+        "行きたい"
+      ],
+      "wrong": [
+        {
+          "ja": "浅草に来たいです。",
+          "ro": "Asakusa ni kitai desu.",
+          "zh": "我想来浅草。",
+          "en": "I want to come to Asakusa.",
+          "seg": [
+            [
+              "浅草",
+              "asakusa"
+            ],
+            [
+              "に",
+              "ni"
+            ],
+            [
+              "来たい",
+              "kitai"
+            ],
+            [
+              "です",
+              "desu"
+            ]
+          ],
+          "oops": {
+            "who": "clerk",
+            "ja": "来たい？……行きたい、ですね。",
+            "ro": "Kitai? ... Ikitai, desu ne.",
+            "zh": "想来？……是想去吧。",
+            "en": "Come? ...You mean go.",
+            "seg": [
+              [
+                "来たい",
+                "kitai"
+              ],
+              [
+                "行きたい",
+                "ikitai"
+              ],
+              [
+                "です",
+                "desu"
+              ],
+              [
+                "ね",
+                "ne"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "ja": "一番線の電車です。",
+      "ro": "Ichibansen no densha desu.",
+      "zh": "坐 1 号站台的车。",
+      "en": "The train on platform 1.",
+      "seg": [
+        [
+          "一番線",
+          "ichibansen"
+        ],
+        [
+          "の",
+          "no"
+        ],
+        [
+          "電車",
+          "densha"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ]
+    },
+    {
+      "who": "clerk",
+      "ja": "乗り換えはありません。",
+      "ro": "Norikae wa arimasen.",
+      "zh": "不用换乘。",
+      "en": "No transfers.",
+      "seg": [
+        [
+          "乗り換え",
+          "norikae"
+        ],
+        [
+          "は",
+          "wa"
+        ],
+        [
+          "ありません",
+          "arimasen"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "乗り換えなしですね。",
+      "ro": "Norikae nashi desu ne.",
+      "zh": "不用换乘，对吧。",
+      "en": "No transfers, right?",
+      "seg": [
+        [
+          "乗り換え",
+          "norikae"
+        ],
+        [
+          "なし",
+          "nashi"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "ね",
+          "ne"
+        ]
+      ],
+      "gap": [
+        "乗り換え"
+      ]
+    },
+    {
+      "who": "clerk",
+      "ja": "はい、そうです。",
+      "ro": "Hai, sō desu.",
+      "zh": "对，是的。",
+      "en": "Yes, that's right.",
+      "seg": [
+        [
+          "はい",
+          "hai"
+        ],
+        [
+          "そう",
+          "sō"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ]
+    }
+  ],
+  "phrases": [
+    {
+      "ja": "IC カードを買いたいです。",
+      "ro": "Aishī kādo o kaitai desu.",
+      "zh": "我想买 IC 卡。",
+      "en": "I'd like to buy an IC card.",
+      "seg": [
+        [
+          "IC",
+          "aishī"
+        ],
+        [
+          "カード",
+          "kādo"
+        ],
+        [
+          "を",
+          "o"
+        ],
+        [
+          "買いたい",
+          "kaitai"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ],
+      "line": 0
+    },
+    {
+      "ja": "二千円お願いします。",
+      "ro": "Nisen en onegai shimasu.",
+      "zh": "充两千日元。",
+      "en": "2,000 yen, please.",
+      "seg": [
+        [
+          "二千",
+          "nisen"
+        ],
+        [
+          "円",
+          "en"
+        ],
+        [
+          "お願い",
+          "onegai"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ],
+      "line": 2
+    },
+    {
+      "ja": "浅草に行きたいです。",
+      "ro": "Asakusa ni ikitai desu.",
+      "zh": "我想去浅草。",
+      "en": "I want to go to Asakusa.",
+      "seg": [
+        [
+          "浅草",
+          "asakusa"
+        ],
+        [
+          "に",
+          "ni"
+        ],
+        [
+          "行きたい",
+          "ikitai"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ],
+      "line": 4
+    },
+    {
+      "ja": "乗り換えなしですね。",
+      "ro": "Norikae nashi desu ne.",
+      "zh": "不用换乘，对吧。",
+      "en": "No transfers, right?",
+      "seg": [
+        [
+          "乗り換え",
+          "norikae"
+        ],
+        [
+          "なし",
+          "nashi"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "ね",
+          "ne"
+        ]
+      ],
+      "line": 7
+    }
+  ],
+  "teach": [
+    {
+      "ja": "IC カード",
+      "ro": "Aishī kādo",
+      "zh": "IC 卡",
+      "en": "IC card",
+      "seg": [
+        [
+          "IC",
+          "aishī"
+        ],
+        [
+          "カード",
+          "kādo"
+        ]
+      ]
+    },
+    {
+      "ja": "チャージ",
+      "ro": "Chāji",
+      "zh": "充值",
+      "en": "top up",
+      "seg": [
+        [
+          "チャージ",
+          "chāji"
+        ]
+      ]
+    },
+    {
+      "ja": "買いたい",
+      "ro": "Kaitai",
+      "zh": "想买",
+      "en": "want to buy",
+      "seg": [
+        [
+          "買いたい",
+          "kaitai"
+        ]
+      ]
+    },
+    {
+      "ja": "行きたい",
+      "ro": "Ikitai",
+      "zh": "想去",
+      "en": "want to go",
+      "seg": [
+        [
+          "行きたい",
+          "ikitai"
+        ]
+      ]
+    },
+    {
+      "ja": "一番線",
+      "ro": "Ichibansen",
+      "zh": "1 号站台",
+      "en": "platform 1",
+      "seg": [
+        [
+          "一番線",
+          "ichibansen"
+        ]
+      ]
+    },
+    {
+      "ja": "乗り換え",
+      "ro": "Norikae",
+      "zh": "换乘",
+      "en": "transfer",
+      "seg": [
+        [
+          "乗り換え",
+          "norikae"
+        ]
+      ],
+      "hook": {
+        "zh": "挪里卡诶",
+        "en": "no-ree-kah-eh"
+      }
+    }
+  ],
+  "tip": {
+    "zh": "想做的事说“〜たいです”：行きたいです（想去）、買いたいです（想买）。",
+    "en": "\"I want to ...\" is -tai desu: ikitai desu, kaitai desu.",
+    "src": "https://en.wiktionary.org/wiki/たい"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 4
+    },
+    {
+      "type": "english",
+      "line": 7
+    },
+    {
+      "type": "fill",
+      "line": 4
+    },
+    {
+      "type": "order",
+      "line": 8
+    },
+    {
+      "type": "listen",
+      "word": "チャージ"
+    }
+  ]
+}
