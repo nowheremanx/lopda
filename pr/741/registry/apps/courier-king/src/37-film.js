@@ -540,6 +540,6 @@ var FILM = { LIGHTS: true };
   FILM.weave = weave;
   FILM.draw = function (g) {
     var f = S.film, s = FILM.shots[f.i]; g.origin(0, 0); g.clip(); s.draw(g, f.t, s.bars * BAR); g.origin(0, 0); g.clip(); if (!f.stop) return;
-    g.dither(0, 0, W, H, I, 2); g.origin(0, LOW); g.window(20, 62, 120, 92); g.text(WORDS.rest, 80, 71, { align: "center" }); key(g, REST_ON, T(C.on), !f.pick); key(g, REST_AGAIN, T(C.skip), !!f.pick); g.origin(0, 0);
+    g.dither(0, 0, W, H, I, 2); g.origin(0, LOW); g.window(20, 62, 120, 92); g.text(WORDS.rest, 80, 71, { align: "center" }); key(g, FILM_ON, T(C.on), !f.pick); key(g, FILM_AGAIN, T(C.skip), !!f.pick); g.origin(0, 0);
   };
 })();
