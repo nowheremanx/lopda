@@ -1,6 +1,7 @@
 /* 单王 with another map in it: the game's own page, with the map put in the place of its first, which day one always rides, and
    as the only town there is. The picture is made by the game's own painter; what it does not know (water and grass of any shape,
-   the letters of other streets, a few more buildings) goes in beside it. */
+   the letters of other streets, a few more buildings) goes in beside it. For the test page only, the pocket starts with 1000
+   yuan and all three rivals ride, so the shop and a full race can be tried; the store's game is not changed. */
 function gameWith(html, map, art) {
   "use strict";
   if (typeof module === "object") var withSlopes = require("./slopes.js"); else withSlopes = window.withSlopes;
@@ -8,6 +9,10 @@ function gameWith(html, map, art) {
   function data(v) { return JSON.stringify(v).replace(/</g, "\\u003c"); }
   put("CK.TOWNS=[[", "CK.GEN=CK.GUOMAO=" + data(map) + ";");
   html = html.replace(/CK\.TOWNS=\[\[.*?\]\]/, 'CK.TOWNS=[["GUOMAO",1],["GEN",1]]');
+  /* the test page starts with 1000 yuan in the pocket and all three rivals on the road, so the shop and a full race can be tried */
+  var before = html;
+  html = html.replace("var SAVE={v:4,day:1,cash:0,", "var SAVE={v:4,day:1,cash:1000,");
+  if (html === before) throw new Error("the game has changed: SAVE");
   /* runs inside the game, next to its own streets: M the map, OWN the pictures it was sent with */
   function build(M, OWN, HAVE, street, tiles, walls, paving, towers) {
     function bit(s, i) { return s ? parseInt(s.charAt(i >> 2), 16) >> 3 - (i & 3) & 1 : 0; }
@@ -42,7 +47,7 @@ function gameWith(html, map, art) {
   var have = Object.keys(art.OWN).map(function (k) { return k + ":" + art.OWN[k][0]; }).join(",");
   put("function rider(g,r){", ""); html = html.replace("y=Math.round(f.y);if(m.down>0)", "y=Math.round(f.y-(m.lift||0));if(m.down>0)");
   put("M.waters.forEach(function(w){name(", "(M.words||[]).forEach(function(w){name(w[0],w[1],w[2],w[3],w[4],DARK,w[5]);});");
-  put("STREETS.wuyi=street(", "(" + withSlopes + ")(CK);Object.keys(CK.GEN.letters||{}).forEach(function(k){CK.NAMES[k]=CK.GEN.letters[k];});STREETS.gen=(" + build + ")(CK.GEN," + data(art.ART) + ",{" + have + "},street,tiles,walls,paving,towers);");
+  put("STREETS.wuyi=street(", "(" + withSlopes + ")(CK);(function(){var d=CK.day;CK.day=function(n,h,t){var r=d(n,h,t);if(r)r.who=[\"fei\",\"zhou\",\"xue\"];return r;};})();Object.keys(CK.GEN.letters||{}).forEach(function(k){CK.NAMES[k]=CK.GEN.letters[k];});STREETS.gen=(" + build + ")(CK.GEN," + data(art.ART) + ",{" + have + "},street,tiles,walls,paving,towers);");
   return html;
 }
 if (typeof module === "object") module.exports = gameWith;
