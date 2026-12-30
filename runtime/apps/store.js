@@ -19,7 +19,7 @@ var own=LP.own, toast=LP.toast, put=LP.put, sfx=LP.sfx, show=LP.show, showPad=LP
 /* community apps that come installed, in this order on the home screen after the built-ins (docs/design/pad-files.md) */
 var PREINSTALL=["calculator","paint"];
 /* capabilities a manifest may ask for (SPEC.md section 2) */
-var PERMISSIONS=["files","motion","mic","notes","camera","wordbook","link","ai"];
+var PERMISSIONS=["files","motion","mic","notes","camera","wordbook","link","ai","streets"];
 /* a permission as one glance: 16 x 16 pixel icons, the same format as ICONS in core.js. The store's entry shows
    them instead of a line of text; the install dialog shows them with a one-word label (decisions.md section 42). */
 var PERM_ICONS={
@@ -30,6 +30,8 @@ var PERM_ICONS={
   camera:["................","................","....0000........","..000000000000..",".03333333333330.",".03300000333330.",".03011111033000.",".00112222103330.",".00122332103330.",".00122332103330.",".00112222103330.",".03011111033330.",".03300000333330.",".00000000000000.","................","................"],
   wordbook:["................","................","..000000000000..","..033330033330..","..031130031130..","..033330033330..","..031130031130..","..033330033330..","..031130031130..","..033330033330..","..033330033330..","..000000000000..",".......0220.....",".......0220.....","........00......","................"],
   link:["................",".......00.......","......0330......","......0330......","..0...0330...0..",".0....0330....0.","0.....0330.....0",".0....0330....0.","..0...0330...0..","......0330......","......0330......",".....033330.....","....03333330....","....00000000....","................","................"],
+  /* a street grid: two roads each way (PAD.streets, decisions.md section 165) */
+  streets:["................","....00....00....","....00....00....","0000000000000000","0000000000000000","....00....00....","....00....00....","....00....00....","....00....00....","0000000000000000","0000000000000000","....00....00....","....00....00....","................","................","................"],
   /* a speech bubble with AI in it (decisions.md section 118) */
   ai:["................",".00000000000000.","0333333333333330","0333003330000330","0330330333003330","0330330333003330","0330000333003330","0330330333003330","0330330330000330","0333333333333330",".00000000000000.","....000.........","....00..........","....0...........","................","................"]
 };
@@ -662,7 +664,7 @@ function runApp(a){
   var start=function(h){ withRoster(function(){
     if(S.running!==a) return;
     var people=window.LopdaRoster ? window.LopdaRoster.forApp(rosterDoc,a.id) : [];
-    freshRunFrame(lopdaWrapApp(h,{lang:I18N.lang, music:true, ambience:true, sensors:true, notes:true, say:true, camera:true, dict:true, link:true, ai:true, roster:people}));
+    freshRunFrame(lopdaWrapApp(h,{lang:I18N.lang, music:true, ambience:true, sensors:true, notes:true, say:true, camera:true, dict:true, link:true, ai:true, streets:true, roster:people}));
   }); };
   if(a.html){ start(a.html); return; }
   freshRunFrame('<body style="margin:0;height:100%;display:flex;align-items:center;justify-content:center;background:#a3ad7e;color:#1f2a14;font:16px monospace">'+tr("run.loading")+'</body>');
@@ -1132,6 +1134,8 @@ window.addEventListener("message",function(e){
     snapRequest(S.running,f.contentWindow,d);
   } else if(d.op==="link"){
     linkRequest(S.running,f.contentWindow,d);
+  } else if(d.op==="streets"){
+    streetsRequest(S.running,f.contentWindow,d);
   } else if(d.op==="ai"){
     aiRequest(S.running,f.contentWindow,d);
   } else if(d.op==="sfx"){
@@ -1345,7 +1349,8 @@ var sensors=window.LopdaSensors.host({
   rows.forEach(function(r,y){ for(var i=0;i<7;i++){ var o=(y*7+i)*4; if(r.charAt(i)==="0"){ im.data[o]=t[0]; im.data[o+1]=t[1]; im.data[o+2]=t[2]; im.data[o+3]=255; } } });
   x.putImageData(im,0,0); micMark.appendChild(c);
 })();
-/* allowed apps: {apps: {id: {motion: true, mic: true, camera: true, wordbook: true, link: true}}} (the camera's grant:
+/* allowed apps: {apps: {id: {motion: true, mic: true, camera: true, wordbook: true, link: true, streets: true}}} (the streets' grant:
+   streetsRequest; the camera's grant:
    PAD.camera.snap below; the word book's: dictRequest; the link's: linkRequest; ai and pictures, sending pictures down the
    AI line: aiRequest) */
 var grants={}, grantsRef=null;
@@ -1363,7 +1368,7 @@ LP.sensorGrants={
     return Object.keys(grants).map(function(id){
       var a=installedOf(id), sid=id.indexOf("local:")===0 ? id.slice(6) : null;
       var name=a ? appName(a) : sid ? tr("set.sense.script",{name:(LP.scripts && LP.scripts.nameOf && LP.scripts.nameOf(sid)) || tr("set.sense.noname")}) : id;
-      return {id:id, name:name, kinds:["motion","mic","camera","wordbook","link","ai","pictures"].filter(function(k){ return granted(id,k); })};
+      return {id:id, name:name, kinds:["motion","mic","camera","wordbook","link","ai","pictures","streets"].filter(function(k){ return granted(id,k); })};
     }).filter(function(g){ return g.kinds.length; });
   },
   revoke:revokeSense
@@ -1488,6 +1493,38 @@ function snapOpen(req){
   /* the app lets go of every button: the viewfinder has the pad now */
   req.win.postMessage({pad:1,op:"release-all"},"*");
   LP.snap.open({name:appName(req.app), size:req.size, owner:function(){ return frontWin()===req.win; }, done:req.reply});
+}
+
+/* ---------- street maps: PAD.streets.pick (apps/places.js, SPEC.md 6.14, decisions.md section 165) ----------
+   Only apps whose manifest has "streets". The first pick() of an app opens the runtime's dialog, which says what will go out
+   and to whom; nothing is fetched by it. A (on release) or OK allows it, remembered with the sensors (Settings lists and
+   revokes it). Every pick() then opens the handheld's place page over the app, and only a place picked there is fetched.
+   The app gets {v, name, reach, credit, streets, lines, water, green, lakes, marks, letters} in metres from the point, or
+   null (refused, left, not allowed), or an error code: "offline", "empty" (a try failed and the player left), "busy" (a
+   page or this dialog is open already). No latitude, longitude or tile number is ever posted to the app. */
+function streetsRequest(app,win,d){
+  var reply=function(v,code){
+    if(S.running!==app || $("run-frame").contentWindow!==win) return;
+    var m={pad:1,op:"streetsgot",i:d.i,v:v||null};
+    if(code) m.error=code;
+    win.postMessage(m,"*");
+  };
+  if(!allowed(app,"streets") || !LP.placePick){ reply(null); return; }
+  if(LP.placePick.isOpen() || (ask && ask.streets)){ reply(null,"busy"); return; }
+  var reach=d.reach===3200 ? 3200 : 1600;
+  var go=function(){
+    win.postMessage({pad:1,op:"release-all"},"*");
+    LP.placePick.open({name:appName(app), reach:reach, owner:function(){ return S.running===app && frontWin()===win; },
+      done:function(code,plan){ reply(plan,code); }});
+  };
+  if(granted(app.id,"streets")){ go(); return; }
+  var req={app:app, win:win, streets:true};
+  req.text=tr("streets.ask",{name:appName(app)}); req.note=tr("streets.asknote",{name:appName(app)});
+  req.okLabel=tr("sense.allow"); req.noLabel=tr("sense.deny");
+  req.ok=function(){ closeAsk(false); grant(app.id,"streets"); go(); };
+  req.cancel=function(){ reply(null); };
+  if(ask) closeAsk(true);
+  openAsk(req);
 }
 
 /* ---------- the link: PAD.link (runtime/link.js, SPEC.md 6.8) ----------

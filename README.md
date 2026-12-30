@@ -134,9 +134,12 @@ colour originals, books, dictionaries, cartridge saves, app data) into one `lopd
 puts it back after checking it first. Removing an app keeps its saves; Settings → App saves lists them and clears
 them, and a reinstall of the same app carries on.
 
-Three things go online, and only these three. The tuner plays the stations you pick from their own servers, and
+Four things go online, and only these four. The tuner plays the stations you pick from their own servers, and
 its Find page sends the words you search for to the radio-browser.info directory; it keeps only links, never audio. The calendar fetches next year's table of China's holidays from jsDelivr
-when it is missing (the tables up to now ship with the app). And if you add your own key in Settings → AI line (off
+when it is missing (the tables up to now ship with the app). When an app asks for the street map of a place, the handheld
+first says what goes out and to whom, you pick the place on its own page (where you are, a city or a pair of coordinates),
+and only then does it ask OpenStreetMap for the squares of streets round there; your exact position is not sent, and the
+app gets the map in metres with no latitude or longitude, though the street names tell roughly where. And if you add your own key in Settings → AI line (off
 until you do; DeepSeek, Kimi, Qwen, SiliconFlow, OpenRouter, Anthropic, OpenAI,
 or an OpenAI-compatible address of your own, which can be Ollama or LM Studio on your computer with no key; each key goes only to its own service), Scripts
 can write and revise a program for you, Tape4 can write and edit a tape with you, the pet can bring home a souvenir it made up, Notes can

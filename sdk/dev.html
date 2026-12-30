@@ -92,6 +92,19 @@
       </div>
       <video id="snapvideo" playsinline muted autoplay hidden></video>
     </div>
+    <div id="streetsbox">
+      <div>Streets (PAD.streets.pick): <span id="streetsstate">closed</span></div>
+      <div class="row" id="streetsrow">
+        <button type="button" data-city="big" disabled>Fake city: big blocks</button>
+        <button type="button" data-city="grid" disabled>Fake city: grid</button>
+        <button type="button" data-city="old" disabled>Fake city: old town</button>
+      </div>
+      <div class="row">
+        <button type="button" id="streetsleave" disabled>Leave (null)</button>
+        <button type="button" data-fail="offline" disabled>Fail: offline</button>
+        <button type="button" data-fail="empty" disabled>Fail: empty</button>
+      </div>
+    </div>
     <div id="linkbox">
       <div>Link (PAD.link): <span id="linkstate">closed</span></div>
       <div class="row">
@@ -146,6 +159,10 @@
 <script src="../runtime/speech.js"></script>
 <!-- the runtime's viewfinder look (luma, the Bayer dither, exposure and contrast), so a snap here gives the handheld's tones -->
 <script src="../runtime/finder.js"></script>
+<!-- PAD.streets: three made-up cities, made into plans the way runtime/streets.js makes them, with its street-name font -->
+<script src="dev-streets.js"></script>
+<script src="../runtime/streets.js"></script>
+<script src="../runtime/streets/letters8.js"></script>
 <script>
   var frame = document.getElementById("app"), html = "", appId = "dev", manifest = {};
   var log = function (s) { var p = document.getElementById("log"); p.textContent = (new Date().toLocaleTimeString() + "  " + s + "\n") + p.textContent; };
@@ -254,11 +271,11 @@
     menuDraw([]);
     if (chip) chip.stop();
     if (chip) document.getElementById("amb").value = "";
-    senseStop("motion"); senseStop("mic"); speech.stop(); snapEnd(null); linkReset(); aiReset();
+    senseStop("motion"); senseStop("mic"); speech.stop(); snapEnd(null); streetsAsk = null; streetsShow(false); linkReset(); aiReset();
     /* a word book answer still pending belongs to the frame that is going away: drop it rather than post into the next one */
     if (wbAsk) { wbAsk = null; document.getElementById("wordbookbox").hidden = true; }
     dictLimit = WL.limiter();
-    var l = document.getElementById("lang").value, o = { music: !!chip, ambience: !!chip, sensors: true, notes: true, say: true, camera: true, dict: true, link: true, ai: true };
+    var l = document.getElementById("lang").value, o = { music: !!chip, ambience: !!chip, sensors: true, notes: true, say: true, camera: true, dict: true, link: true, ai: true, streets: true };
     if (l) o.lang = l;
     o.roster = window.LopdaRoster ? LopdaRoster.forApp(rosterDoc, appId) : [];
     if (rosterAt !== runToken) { rosterAt = runToken; log("PAD.roster: " + o.roster.length + " people"); }
@@ -300,11 +317,12 @@
     else if (d.op === "help") { document.getElementById("help").disabled = d.has !== true; log("PAD.on(\"help\"): " + (d.has === true ? "the ⋯ menu shows Help" : "Help hidden")); }
     else if (d.op === "menu") { menuDraw(d.items); log("PAD.menu: " + JSON.stringify(lopdaMenuItems(d.items))); }
     else if (d.op === "menukey") log("Escape: the runtime opens its ⋯ menu");
-    else if (d.op === "exit") { runToken++; menuDraw([]); wbAsk = null; document.getElementById("wordbookbox").hidden = true; log("app asked to exit"); document.getElementById("help").disabled = true; document.getElementById("back").disabled = true; document.getElementById("guard").textContent = "guard: off"; if (chip) chip.stop(); senseStop("motion"); senseStop("mic"); speech.stop(); snapEnd(null); linkReset(); frame.srcdoc = ""; }
+    else if (d.op === "exit") { runToken++; menuDraw([]); wbAsk = null; document.getElementById("wordbookbox").hidden = true; log("app asked to exit"); document.getElementById("help").disabled = true; document.getElementById("back").disabled = true; document.getElementById("guard").textContent = "guard: off"; if (chip) chip.stop(); senseStop("motion"); senseStop("mic"); speech.stop(); snapEnd(null); streetsAsk = null; streetsShow(false); linkReset(); frame.srcdoc = ""; }
     else if (d.op === "notes") notesOp(d);
     else if (d.op === "say") sayOp(d);
     else if (d.op === "sense") sense(d);
     else if (d.op === "snap") snapOp(d);
+    else if (d.op === "streets") streetsOp(d);
     else if (d.op === "link") linkOp(d);
     else if (d.op === "dict") dictOp(d);
     else if (d.op === "ai") aiOp(d);
@@ -844,6 +862,46 @@
     if (this.checked) snapCamera();
     else if (snapping && snapping.stream) { snapping.stream.getTracks().forEach(function (t) { t.stop(); }); snapping.stream = null; }
   };
+  /* PAD.streets.pick (SPEC.md 6.14). The handheld asks once, then opens its own place page and fetches only the place picked
+     there; here the panel stands in for that page and fetches nothing: three made-up cities, or a way to leave or fail. A plan
+     has the handheld's shape, in metres from the point, with the letters of its names from runtime/streets/letters8.js. */
+  var streetsAsk = null;
+  function streetsShow(open) {
+    document.getElementById("streetsstate").textContent = open ? "open: pick a city, leave, or fail" : "closed";
+    Array.prototype.forEach.call(document.querySelectorAll("#streetsbox button"), function (b) { b.disabled = !open; });
+  }
+  function streetsEnd(v, error) {
+    var i = streetsAsk; if (i === null) return;
+    streetsAsk = null; streetsShow(false);
+    log("streets.pick -> " + (error ? "error " + error : v ? "{name: " + JSON.stringify(v.name) + ", streets: " + v.streets.length + "}" : "null"));
+    frame.contentWindow.postMessage(error ? { pad: 1, op: "streetsgot", i: i, v: null, error: error } : { pad: 1, op: "streetsgot", i: i, v: v }, "*");
+  }
+  function fakePlan(id, reach) {
+    var w = fakeCities()[id], names = { big: "假城市：大街区", grid: "假城市：方格", old: "假城市：老城" };
+    var inside = function (q) { return Math.abs(q[0]) <= reach && Math.abs(q[1]) <= reach; };
+    var plan = { v: 1, name: (PAD_LANG() === "en" ? { big: "Fake city: big blocks", grid: "Fake city: grid", old: "Fake city: old town" } : names)[id], reach: reach,
+      credit: LopdaStreets.CREDIT,
+      streets: (w.streets || []).filter(function (s) { return s.points.some(inside); }),
+      lines: w.lines || [], water: w.water || [], green: w.green || [], lakes: w.lakes || [], marks: (w.marks || []).filter(function (m) { return inside(m.at); }), letters: {} };
+    plan.letters = LopdaStreets.letters(plan, window.LopdaStreetLetters);
+    return JSON.parse(JSON.stringify(plan));
+  }
+  function PAD_LANG() { return document.getElementById("lang").value === "en" ? "en" : "zh"; }
+  function streetsOp(d) {
+    var reply = function (v, e) { frame.contentWindow.postMessage(e ? { pad: 1, op: "streetsgot", i: d.i, v: null, error: e } : { pad: 1, op: "streetsgot", i: d.i, v: v }, "*"); };
+    if ((manifest.permissions || []).indexOf("streets") < 0) { log('ERROR PAD.streets.pick needs "permissions": ["streets"] in manifest.json'); reply(null); return; }
+    if (streetsAsk !== null) { log("streets.pick: a page is open already -> busy"); reply(null, "busy"); return; }
+    streetsAsk = d.i; streetsReach = d.reach === 3200 ? 3200 : 1600; streetsShow(true);
+    log("streets.pick(reach " + streetsReach + "): the handheld asks once, then opens its place page; here, the panel on the right");
+  }
+  var streetsReach = 1600;
+  Array.prototype.forEach.call(document.querySelectorAll("#streetsbox [data-city]"), function (b) {
+    b.onclick = function () { streetsEnd(fakePlan(b.getAttribute("data-city"), streetsReach)); };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("#streetsbox [data-fail]"), function (b) {
+    b.onclick = function () { streetsEnd(null, b.getAttribute("data-fail")); };
+  });
+  document.getElementById("streetsleave").onclick = function () { streetsEnd(null); };
   /* PAD.link (SPEC.md 6.8). There is no sound here: two tabs of this harness on the same app pair over
      BroadcastChannel "lopda-dev-link" with a hello and a hello-ack, and messages take 600 ms each way. The two tab
      ids decide which side is the initiator, so exactly one is (and two tabs opened at the same moment cannot deadlock).

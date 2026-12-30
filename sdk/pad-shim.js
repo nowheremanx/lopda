@@ -5,11 +5,11 @@
  * injects it as the first script of every app, so it must stay self-contained:
  * no closures over outer variables, no imports.
  *
- * The runtime calls it with options: lopdaPadShim({lang:"zh"|"en", music:true, ambience:true, sensors:true, notes:true, say:true, camera:true, dict:true, link:true, ai:true, roster:[...]}).
+ * The runtime calls it with options: lopdaPadShim({lang:"zh"|"en", music:true, ambience:true, sensors:true, notes:true, say:true, camera:true, dict:true, link:true, ai:true, streets:true, roster:[...]}).
  * Older runtimes pass none, so PAD.lang is undefined there and apps fall back to their own default; PAD.music is likewise undefined
  * unless the runtime can play it (runtime 0.11.0 and later, and sdk/dev.html), PAD.ambience (0.13.0 and later),
  * PAD.motion and PAD.mic (0.24.0 and later), PAD.notes and PAD.say (0.26.0 and later; Japanese say in 0.29.0, French in 1.11.0),
- * PAD.camera (0.28.0 and later), PAD.dict (0.36.0 and later), PAD.saveInfo / PAD.setSchema (0.46.0 and later)
+ * PAD.camera (0.28.0 and later), PAD.streets (1.22.26 and later), PAD.dict (0.36.0 and later), PAD.saveInfo / PAD.setSchema (0.46.0 and later)
  * PAD.link (0.58.0 and later), PAD.roster (1.21.3 and later) and PAD.ai (1.22.0 and later).
  *
  * Messages app -> runtime:  {pad:1, op:"save"|"load"|"remove"|"error"|"exit", ...}
@@ -23,6 +23,7 @@
  *                           {pad:1, op:"notes", i, title, text}   (needs "notes")
  *                           {pad:1, op:"say", i, text, lang}
  *                           {pad:1, op:"snap", i, size:"small"|"large"}   (needs "camera")
+ *                           {pad:1, op:"streets", i, reach:1600|3200}   (needs "streets", runtime 1.22.26 and later)
  *                           {pad:1, op:"dict", i, kind:"words", q}  or  {pad:1, op:"dict", i, kind:"lookup", word}
  *                           {pad:1, op:"dict", i, kind:"inBook", words}  (needs "wordbook")
  *                           {pad:1, op:"dict", i, kind:"add"|"remove", word}   (needs "wordbook")
@@ -49,6 +50,7 @@
  *                           {pad:1, op:"noted", i, v}   v: "saved" | "denied"
  *                           {pad:1, op:"said", i, v}    v: "done" | "stopped" | "unavailable"
  *                           {pad:1, op:"snapped", i, v}  v: {w, h, px: Uint8Array of w*h tones 0-3} | null
+ *                           {pad:1, op:"streetsgot", i, v}  or  {..., error}   v: a street plan in metres | null
  *                           {pad:1, op:"dicted", i, v}  or  {pad:1, op:"dicted", i, error}
  *                                                        v: a words page, an entry, booleans, "saved"|"denied"|"full" or null
  *                           {pad:1, op:"linked", i, v}  v: an open or send result; "open" also carries initiator
@@ -108,6 +110,7 @@ function lopdaPadShim(opts) {
   var MUSIC = !!(opts && opts.music === true), AMBIENCE = !!(opts && opts.ambience === true), SENSORS = !!(opts && opts.sensors === true);
   var NOTES = !!(opts && opts.notes === true), SAY = !!(opts && opts.say === true), CAMERA = !!(opts && opts.camera === true);
   var DICT = !!(opts && opts.dict === true), LINK = !!(opts && opts.link === true), AI = !!(opts && opts.ai === true);
+  var STREETS = !!(opts && opts.streets === true);
 
   /* Buttons (lopda/1): the runtime forwards the chin keys; the keyboard works too. */
   var BUTTONS = ["up", "down", "left", "right", "a", "b", "start", "select"];
@@ -206,6 +209,22 @@ function lopdaPadShim(opts) {
     return ask(saying, { op: "say", text: Array.from(str(text)).slice(0, 200).join(""), lang: l });
   };
   if (say) say.languages = Object.freeze(["zh", "en", "ja", "fr"]);
+  /* Street maps ("permissions": ["streets"], SPEC.md 6.14, experimental): pick({reach}) opens the handheld's own place page; the
+     player picks a place there and only then is anything fetched. Resolves with a plan in metres from the picked point,
+     {v, name, reach, credit, streets, lines, water, green, lakes, marks, letters}, and never a latitude or longitude; null when
+     the player left, said no, or the manifest lacks "streets". Rejects with e.code "offline", "empty" (a try failed and the
+     player left) or "busy" (a page is open already). reach: 1600 (the default) or 3200 metres, half the side of the square */
+  var streetsWaiting = {};
+  var STREET_CODES = ["offline", "empty", "busy"];
+  var streets = !STREETS ? undefined : Object.freeze({
+    pick: function (o) {
+      var reach = o && o.reach === 3200 ? 3200 : 1600;
+      return new Promise(function (resolve, reject) {
+        var i = ++seq; streetsWaiting[i] = { resolve: resolve, reject: reject };
+        post({ op: "streets", i: i, reach: reach });
+      });
+    }
+  });
   /* The camera ("permissions": ["camera"]): every snap opens the runtime's own viewfinder over the app; the player shoots or
      cancels. snap({size}) -> Promise<{w, h, px} | null>, size "small" (128x112, the default) or "large" (256x224); px is a
      Uint8Array of w*h tone indices, 0 = ink ... 3 = paper (PAD.TONES), row by row. null: refused, cancelled, no camera,
@@ -505,6 +524,7 @@ function lopdaPadShim(opts) {
     notes: notes,
     say: say,
     camera: camera,
+    streets: streets,
     dict: dict,
     link: link,
     ai: ai,
@@ -580,6 +600,11 @@ function lopdaPadShim(opts) {
     }
     else if (d.op === "noted" && noting[d.i]) { var n = noting[d.i]; delete noting[d.i]; n(d.v === "saved" ? "saved" : "denied"); }
     else if (d.op === "said" && saying[d.i]) { var w = saying[d.i]; delete saying[d.i]; w(d.v === "done" || d.v === "stopped" ? d.v : "unavailable"); }
+    else if (d.op === "streetsgot" && streetsWaiting[d.i]) {
+      var sw = streetsWaiting[d.i]; delete streetsWaiting[d.i];
+      if (d.error) { var se = new Error("PAD.streets.pick: " + (STREET_CODES.indexOf(d.error) >= 0 ? d.error : "offline")); se.code = STREET_CODES.indexOf(d.error) >= 0 ? d.error : "offline"; sw.reject(se); }
+      else sw.resolve(d.v && typeof d.v === "object" ? d.v : null);
+    }
     else if (d.op === "snapped" && snapping[d.i]) { var c = snapping[d.i]; delete snapping[d.i]; c(picture(d.v)); }
     else if (d.op === "dicted" && dicting[d.i]) {
       var g = dicting[d.i]; delete dicting[d.i];
@@ -744,7 +769,8 @@ var LOPDA_APP_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src '
 /* Wrap an app's HTML: CSP meta first, then the bridge, then the app.
    opts.lang ("zh" | "en") becomes PAD.lang inside the app; opts.music (true) gives it PAD.music, opts.ambience (true) PAD.ambience,
    opts.sensors (true) PAD.motion and PAD.mic, opts.notes (true) PAD.notes, opts.say (true) PAD.say,
-   opts.camera (true) PAD.camera, opts.dict (true) PAD.dict, opts.link (true) PAD.link, opts.ai (true) PAD.ai, opts.roster (an array) PAD.roster. */
+   opts.camera (true) PAD.camera, opts.dict (true) PAD.dict, opts.link (true) PAD.link, opts.ai (true) PAD.ai, opts.streets (true) PAD.streets,
+   opts.roster (an array) PAD.roster. */
 function lopdaWrapApp(html, opts) {
   var o = {};
   if (opts && (opts.lang === "zh" || opts.lang === "en")) o.lang = opts.lang;
@@ -757,6 +783,7 @@ function lopdaWrapApp(html, opts) {
   if (opts && opts.dict === true) o.dict = true;
   if (opts && opts.link === true) o.link = true;
   if (opts && opts.ai === true) o.ai = true;
+  if (opts && opts.streets === true) o.streets = true;
   if (opts && Array.isArray(opts.roster)) o.roster = opts.roster;
   /* "<" written as \u003c, so a "</script>" in a line cannot end the script; U+2028 and U+2029 for engines older than ES2019 */
   var json = Object.keys(o).length ? JSON.stringify(o).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029") : "";
