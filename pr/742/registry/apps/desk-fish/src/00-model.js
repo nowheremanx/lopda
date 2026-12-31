@@ -29,9 +29,7 @@ DF.T = {
     how: "点水撒食，点灯开关", how2: "换水、擦缸、布景种草",
     how3: "鱼数随手调，每类最多两条", how4: "日子按真时间走",
     gotIt: "知道了",
-    menuSound: "过滤器水声", menuLamp: "灯", menuDiary: "写进记事本", menuHelp: "养法",
-    diaryTitle: "一缸水",
-    diary: "第 {day} 天 · {n} 尾鱼 · 水{water} · 藻{algae}",
+    menuSound: "过滤器水声", menuLamp: "灯", menuHelp: "养法",
     away: "你不在的 {dur}：{what}",
     awayClear: "水还清，鱼慢悠悠的",
     awayCloudy: "水浑了，鱼也懒了些",
@@ -44,7 +42,6 @@ DF.T = {
     menu: "菜单", fishCount: "{n} 尾", algae: "藻",
     auto: "自动", on: "开", off: "关",
     menuLampMode: "灯光",
-    noteSaved: "记下了", noteNo: "没写",
     wet: "换水中", clean: "擦缸中", releaseMsg: "入缸了",
     dayOne: "第一天：放了两尾鱼，水很清。",
     dayAdd: "第 {day} 天：来了一尾{name}。",
@@ -65,9 +62,7 @@ DF.T = {
     how: "Tap water, tap lamp", how2: "Change, wipe, plant",
     how3: "Each kind 0-2, max 5", how4: "Time runs for real",
     gotIt: "GOT IT",
-    menuSound: "Filter sound", menuLamp: "Lamp", menuDiary: "Save to notes", menuHelp: "Care",
-    diaryTitle: "Aquarium",
-    diary: "Day {day} · {n} fish · water {water} · algae {algae}",
+    menuSound: "Filter sound", menuLamp: "Lamp", menuHelp: "Care",
     away: "{dur}: {what}",
     awayClear: "water clear, fish calm",
     awayCloudy: "water clouded",
@@ -80,7 +75,6 @@ DF.T = {
     menu: "MENU", fishCount: "{n} fish", algae: "ALGAE",
     auto: "AUTO", on: "ON", off: "OFF",
     menuLampMode: "LAMP",
-    noteSaved: "Saved", noteNo: "Not saved",
     wet: "Changing water", clean: "Wiping", releaseMsg: "In the tank",
     dayOne: "Day 1: two fish, clear water.",
     dayAdd: "Day {day}: a {name} arrived.",
@@ -274,14 +268,6 @@ DF.simulate = function (s, now) {
 DF.localDay = function (ts) {
   var d = new Date(ts);
   return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
-};
-
-DF.diaryLine = function (s) {
-  return DF.fmt(DF.T.diary, {
-    day: s.days, n: s.fish.length,
-    water: s.water >= 75 ? DF.T.clear : (s.water >= 45 ? DF.T.cloudy : DF.T.cloudy + "…"),
-    algae: Math.round(s.algae) + "%"
-  });
 };
 
 DF.pushLog = function (s, line) {

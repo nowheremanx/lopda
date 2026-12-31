@@ -86,11 +86,24 @@ DF.art = (function () {
     var kw = 30, gap = 2, kx = Math.round((W - (kw * 5 + gap * 4)) / 2), ky = deskY + 7;
     for (var i = 0; i < 5; i++) keys.push({ id: ids[i], label: labels[i], x: kx + i * (kw + gap), y: ky, w: kw, h: 25 });
     var hudY = Math.max(2, ty - 46);
+    var winY = 0, calY = 0, hasWall = ty > 78;
+    if (hasWall) {
+      winY = Math.max(ty > 158 ? 45 : 8, ty - 108);
+      calY = ty > 158 ? 45 : Math.max(8, ty - 100);
+      /* a short wall leaves no gap between the window and the HUD: move the line to the top edge
+         and tuck the window and calendar just below it, clear of the lamp */
+      if (hudY < winY + 47) {
+        hudY = 2;
+        winY = Math.max(winY, hudY + 17);
+        calY = Math.max(calY, hudY + 17);
+      }
+    }
     var lampY = Math.max(hudY + 16, ty - 28);
     return {
       W: W, H: H, deskY: deskY, hudY: hudY, arrange: !!arrange,
       tx: tx, ty: ty, tw: tw, th: th,
       wx: tx + 3, wy: ty + 6, ww: tw - 6, wh: th - 15,
+      hasWall: hasWall, winY: winY, calY: calY,
       lamp: { x: tx + tw - 42, y: lampY, w: 28, h: ty - lampY },
       keys: keys
     };
@@ -349,8 +362,8 @@ DF.art = (function () {
       }
     }
     /* window, anchored above the tank when there is room */
-    if (L.ty > 78) {
-      var wy = Math.max(L.ty > 158 ? 45 : 8, L.ty - 108), wx = 12, ww = 38, wh = 40;
+    if (L.hasWall) {
+      var wy = L.winY, wx = 12, ww = 38, wh = 40;
       rect(b, W, H, wx - 2, wy - 2, ww + 4, wh + 4, I);
       var sky = night ? I : (hour >= 17 || hour < 8 ? D : M);
       rect(b, W, H, wx, wy, ww, wh, sky);
@@ -381,8 +394,8 @@ DF.art = (function () {
       }
     }
     /* calendar on the wall, right */
-    if (L.ty > 78) {
-      var cx = W - 30, cy = L.ty > 158 ? 45 : Math.max(8, L.ty - 100);
+    if (L.hasWall) {
+      var cx = W - 30, cy = L.calY;
       rect(b, W, H, cx, cy, 20, 24, I);
       rect(b, W, H, cx + 1, cy + 1, 18, 22, P);
       rect(b, W, H, cx + 1, cy + 1, 18, 6, on ? D : M);
@@ -439,11 +452,14 @@ DF.art = (function () {
     var dim = !on, pale = s.water < 42;
     /* shadow on the desk */
     dith(b, W, H, tx - 3, L.deskY - 1, tw + 6, 5, P, I, 0.55);
-    /* lamp cone outside the glass */
+    /* soft spill from the shade mouth down to the rim, leaning toward the water like the cover */
+    var lx = L.lamp.x, ly = L.lamp.y;
     if (on) {
-      for (var cy = ty - 10; cy < ty + 26; cy++) {
-        var half = 6 + (cy - ty + 10) * 0.45, cx = tx + tw - 32 - (cy - ty + 10) * 0.20;
-        dith(b, W, H, Math.round(cx - half), cy, Math.round(half * 2), 1, P, M, 0.22);
+      var mouthX = lx + 14, mouthY = ly + 11;
+      for (var cy = mouthY; cy < ty; cy++) {
+        var cs = cy - mouthY;
+        var ch = 4 + cs * 0.20, ccx = mouthX - cs * 0.14;
+        dith(b, W, H, Math.round(ccx - ch), cy, Math.round(ch * 2), 1, P, M, 0.22 * (1 - cs / 60));
       }
     }
     /* water: flat mid body, one paper band at the surface, one dark band at depth, narrow Bayer transitions */
@@ -456,10 +472,14 @@ DF.art = (function () {
     rect(b, W, H, wx, deepY + 5, ww, 9, dim ? I : D);
     if (s.water < 60) dith(b, W, H, wx, wy + 12, ww, wh - 26, baseTone, D, (60 - s.water) / 180);
     if (on) {
-      /* one clear shaft of lamp light through the water */
-      for (var sy = wy + 4; sy < deepY; sy++) {
-        var sx = tx + tw - 36 - (sy - wy) * 0.20, sw = 7 + (sy - wy) * 0.10;
-        dith(b, W, H, Math.round(sx), sy, Math.round(sw), 1, baseTone, P, 0.24);
+      /* one shaft of lamp light in the water: starts under the shade, slants down-left, widens and fades
+         with depth, clipped inside the glass — same construction as the cover's caustic shaft */
+      for (var sy = wy + 8; sy < deepY; sy++) {
+        var st = sy - (wy + 8);
+        var scx = lx + 9 - st * 0.15, shw = 6.5 + st * 0.26;
+        var sx0 = Math.max(wx + 3, Math.round(scx - shw));
+        var sx1 = Math.min(wx + ww - 4, Math.round(scx + shw));
+        dith(b, W, H, sx0, sy, sx1 - sx0, 1, baseTone, P, 0.48 * (1 - st / 44));
       }
     }
     /* waterline ripple */
@@ -563,7 +583,6 @@ DF.art = (function () {
       for (var bw = 0; bw < 4; bw++) dot(b, W, H, sx2 - 2 - bw * 2, ty + 12 + ((bw * 17) % (th - 20)), P);
     }
     /* the clamp lamp on the rim */
-    var lx = L.lamp.x, ly = L.lamp.y;
     rect(b, W, H, lx + 14, ty - 4, 12, 4, I);
     line(b, W, H, lx + 20, ty - 4, lx + 20, ly + 8, I);
     line(b, W, H, lx + 20, ly + 8, lx + 10, ly + 2, I);
@@ -574,7 +593,7 @@ DF.art = (function () {
     }
     rect(b, W, H, lx + 3, ly + 8, 22, 2, on ? P : I);
     rect(b, W, H, lx + 3, ly + 10, 22, 1, I);
-    dot(b, W, H, lx + 20, ly + 12, on ? P : M);
+    dot(b, W, H, lx + 14, ly + 11, on ? P : M);
   }
 
   /* a paper sheet over the tank for counting fish, help or the away note.
