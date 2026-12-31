@@ -80,8 +80,9 @@ test("one bus at a time, its lane dark for over a second first, and only those w
   assert.ok(crashes > 12, `only ${crashes} crashes: the bus means nothing`);
 });
 
+/* the balance is measured with a box for five, the one everybody had before it was for sale */
 /* a scripted rider who looks at the street every `think` seconds and sleeps through `err` of the corners */
-function play(seed, { err, think, day = 1, refuse = false, heat = 0, gear = {} }) {
+function play(seed, { err, think, day = 1, refuse = false, heat = 0, gear = { box: 1 } }) {
   const R = CK.run({ seed, day, heat, gear }), G = R.G, me = R.me, rnd = mulberry32(seed * 31); R.begin();
   let next = 0, seen = -1, asleep = false; const log = [];
   while (!R.over) {
@@ -89,7 +90,7 @@ function play(seed, { err, think, day = 1, refuse = false, heat = 0, gear = {} }
       next = R.t + think;
       let goal = null, least = 1e9;
       for (const o of R.orders) {
-        if (o.on ? me.bag.length >= CK.TUNE.bag : o.by !== me) continue;
+        if (o.on ? me.bag.length >= R.size : o.by !== me) continue;
         if (refuse && o.on && o.junk) continue;
         const p = o.on ? o.shop : o.home, d = R.far(me, p) - (o.nag && !o.on ? 40 : 0); if (d < least) { least = d; goal = p; }
       }
@@ -148,7 +149,7 @@ test("from day three the money lies where the riding is hard: leaning lanes, man
   assert.equal(CK.day(2).hard, 0); assert.ok(CK.day(3).hard > 0 && CK.day(9, 10).hard > CK.day(3, 0).hard);
   for (const day of [3, 5, 6, 10]) {
     const easy = [], hard = [];
-    for (let seed = 1; seed <= 6; seed++) { const R = CK.run({ seed, day }); R.begin(); while (!R.over) { R.step(DT); for (const e of R.events.splice(0)) if (e.type === "order" && !e.o.junk && !e.o.nag) { assert.ok(e.o.pay < CK.TUNE.gold); (e.o.hard ? hard : easy).push(e.o.pay); } } }
+    for (let seed = 1; seed <= 6; seed++) { const R = CK.run({ seed, day, gear: { box: 1 } }); R.begin(); while (!R.over) { R.step(DT); for (const e of R.events.splice(0)) if (e.type === "order" && !e.o.junk && !e.o.nag) { assert.ok(e.o.pay < CK.TUNE.gold); (e.o.hard ? hard : easy).push(e.o.pay); } } }
     const m = (l) => l.reduce((a, b) => a + b, 0) / l.length;
     assert.ok(hard.length > 20 && easy.length > 20 && m(hard) > m(easy) * 1.4, `day ${day}: ${m(hard)} ${m(easy)}`);
   }
@@ -247,9 +248,9 @@ test("the later buses: long, fast, and two together with a gap to slip through; 
 
 test("money over many days: nobody is locked in debt, a casual rider's bike gets better, and it is never bought out in a week", () => {
   const career = (o, seed) => {
-    let cash = 0, heat = 0, wins = 0; const g = { guard: 0, helmet: 0, motor: 0, early: 0 }, at = [];
+    let cash = 0, heat = 0, wins = 0; const g = { guard: 0, helmet: 0, motor: 0, box: 0, early: 0 }, at = [];
     for (let day = 1; day <= 24; day++) {
-      for (const w of ["guard", "helmet", "motor", "early"]) { const p = CK.price(w, g[w], day); if (p && cash >= p) { cash -= p; g[w]++; } }
+      for (const w of ["guard", "helmet", "motor", "box", "early"]) { const p = CK.price(w, g[w], day); if (p && cash >= p) { cash -= p; g[w]++; } }
       const R = play(seed * 100 + day, { ...o, day, heat, gear: g }), bill = CK.bill(R, R.won(), { day, wins, goal: 0, own: g.motor > 3 }); g.guard = R.guard;
       if (R.won()) wins++; if (day > 3) heat = CK.warmer(heat, R.me.earn, R.best().earn);
       cash = Math.max(0, cash + bill.total); at.push(g.motor + g.early + g.helmet);
@@ -258,6 +259,50 @@ test("money over many days: nobody is locked in debt, a casual rider's bike gets
   };
   const good = career({ err: 0.03, think: 0.25 }, 1), casual = career({ err: 0.2, think: 0.5 }, 2), poor = career({ err: 0.4, think: 0.7 }, 3);
   assert.ok(good.at[6] < 8, `everything by day seven: ${good.at}`); assert.ok(casual.at[23] > 3, `${casual.at}`); assert.ok(casual.wins > 5 && casual.wins < 21, `${casual.wins}`); assert.ok(poor.at[23] >= 1, `${poor.at}`);
+});
+
+test("the box is gear: it holds what it says, a bigger one brings more orders for everybody, and a year wears it down to five", () => {
+  const B = CK.TUNE.boxes; assert.equal(B.join(), "3,5,6,8"); assert.equal(CK.SHOP.box.price.length, B.length - 1);
+  B.forEach((n, box) => {
+    const R = CK.run({ seed: 4, day: 2, gear: { box } }); assert.equal(R.size, n); R.begin();
+    const me = R.me, p = R.G.places.find((q) => q.shop), at = { shop: p, home: R.G.places.find((q) => !q.shop), by: me, on: false, due: 99, limit: 99, born: 0, pay: 5 };
+    for (let i = 0; i < n; i++) { me.bag.push({ ...at, id: 100 + i }); }
+    /* stand at a shop with an order waiting: it stays there, and the game says why */
+    R.orders.length = 0; const o = { ...at, id: 200, on: true, by: null }; R.orders.push(o); Object.assign(me, { from: p.a, to: p.b, d: p.at, v: 0, braking: true }); const x = R.G.exit(p.a, p.b); Object.assign(me, { len: x.len, hx: x.x, hy: x.y });
+    let log = go(R, 0.1); assert.ok(o.on && log.some((e) => e.type === "full"), `a box of ${n} took one more`); assert.equal(R.look(), null);
+    me.bag.pop(); log = go(R, 0.1); assert.ok(!o.on && me.bag.length === n, `a box of ${n} holds ${n}`);
+  });
+  /* on the first day all orders pay the same and the box changes nothing but its room; later the app sends more, never only to you */
+  assert.equal(CK.run({ day: 1, gear: { box: 3 } }).calls, 0); assert.equal(CK.run({ day: 20, gear: { box: 1 } }).calls, 0, "five orders is the game as it was");
+  const day = (box) => { let n = 0, theirs = 0; for (let seed = 1; seed <= 6; seed++) { const R = play(seed, { err: 0.2, think: 0.5, day: 12, gear: { box } }); n += R.log.filter((e) => e.type === "order").length; theirs += R.rivals.reduce((a, m) => a + m.earn, 0); } return [n, theirs]; };
+  const five = day(1), eight = day(3); assert.ok(eight[0] > five[0] * 1.2, `${five} ${eight}`); assert.ok(eight[1] > five[1], "the others earn on it too");
+  const worn = (box) => { const s = { tens: 100, book: 0, house: 0, gear: { motor: 0, helmet: 0, box } }, L = CK.settle(s); assert.equal(L.box, box); return s.gear.box; };
+  assert.equal([0, 1, 2, 3].map(worn).join(), "0,1,1,2");
+});
+
+test("a rider from before the box was for sale keeps a box for five; a new one starts with three, and sees every yuan it costs", async () => {
+  for (const saved of [{ v: 1, day: 2, best: [9] }, { v: 3, day: 12, cash: 90, gear: { motor: 1 } }, { v: 4, day: 30, cash: 90, gear: {}, year: 2 }, { v: 4, day: 30, cash: 90, year: 2 }]) {
+    const { S, app, run } = start(331, 473, "zh", saved); await settle(); run(0.2); assert.equal(app.ctx.get("SAVE").gear.box, 1, JSON.stringify(saved)); app.ctx.get("fresh")(); assert.equal(S().run.size, 5);
+  }
+  const { S, app, run, heard } = start(331, 473, "zh", { v: 4, day: 3, cash: 1000, wins: 2, gear: { box: 0 }, year: 0 }); await settle(); run(0.2);
+  const k = app.ctx.get("SAVE"), st = app.ctx.get("game").stage; assert.equal(k.gear.box, 0);
+  const tap = (x, y) => { app.pointerRaw("pointerdown", (st.x + x) * st.k, (st.y + y) * st.k); app.frame(); app.pointerRaw("pointerup", (st.x + x) * st.k, (st.y + y) * st.k); app.frame(); };
+  let cash = 1000; for (const [i, said] of [[0, "能装 5 单了"], [1, "装 6 单，平台也多派单"], [2, "装 8 单，平台也多派单"]]) {
+    const cost = CK.SHOP.box.price[i]; tap(120, 125); assert.equal(k.gear.box, i + 1); assert.equal(k.cash, cash -= cost); assert.equal(S().toast.text, said); assert.equal(S().bought.n, cost); assert.equal(heard.saves.at(-1).gear.box, i + 1); run(0.1);
+  }
+  tap(120, 125); assert.equal(k.gear.box, 3); assert.equal(k.cash, cash); assert.equal(heard.sfx.at(-1), "err");
+  for (const lang of ["zh", "en"]) {
+    const a = start(331, 473, lang).app, g = a.ctx.get("game").g, things = a.ctx.get("THINGS"), words = a.ctx.get("words");
+    for (const w of things) for (let have = 0, n = CK.SHOP[w].price.length; have <= n; have++) {
+      const say = words(w, have), price = CK.price(w, have, 95), line = w === "box" && !price ? say[4] : say[1];
+      assert.ok(4 + g.measure(line) <= 77 - 2 - 3 * n, `${line} runs into its marks`); assert.ok(4 + g.measure(say[0]) + 4 <= 74 - g.measure(price ? "￥" + price : lang === "zh" ? "满" : "MAX"), `${say[0]} runs into its price`);
+      for (const t of say.slice(2, 4)) if (t) assert.ok(g.measure(t) <= 156, t);
+    }
+  }
+  app.ctx.get("fresh")(); assert.equal(S().run.size, 8); assert.equal(start(331, 473).S().run.size, 3, "day one");
+  /* the year's end takes a level and says so */
+  k.day = 21; app.ctx.get("yearEnd")(); assert.equal(k.gear.box, 2); assert.ok(app.ctx.get("accounts")(k.last).some((r) => r && r[0] === "后备箱旧了一级" && r[1] === "8 > 6"));
+  k.gear.box = 1; app.ctx.get("yearEnd")(); assert.equal(k.gear.box, 1); assert.ok(!app.ctx.get("accounts")(k.last).some((r) => r && r[0].startsWith("后备箱")));
 });
 
 test("老周 lets the bus go by and only takes what is on his way; 学霸 stands where the next order comes", () => {
@@ -333,9 +378,9 @@ test("a whole day by keys alone: a keyboard, a controller or a remote", () => {
   key("start"); assert.equal(S().phase, "rest"); key("a"); assert.equal(S().phase, "ride");
   key("start"); key("down"); key("a"); assert.equal(S().phase, "ready", "the lower key starts over");
   key("right"); run(182); assert.equal(S().phase, "over"); assert.equal(heard.songs.length, 3, "a faster song for the last half minute"); run(1);
-  key("a"); assert.equal(S().phase, "news"); run(0.5); key("a"); assert.equal(S().phase, "room"); assert.equal(S().sel, 6, "the way out is picked, not the shelf");
-  app.ctx.get("SAVE").cash = 100; key("up"); key("up"); key("up"); assert.equal(S().sel, 1); key("left"); assert.equal(S().sel, 0); key("a"); assert.equal(app.ctx.get("SAVE").gear.guard, 1);
-  key("down"); key("down"); key("down"); assert.equal(S().sel, 7, "the wishes stand under the left column"); key("a"); run(0.5); assert.equal(S().phase, "wish"); key("b"); assert.equal(S().phase, "room"); key("right"); key("a"); assert.equal(S().phase, "ready");
+  key("a"); assert.equal(S().phase, "news"); run(0.5); key("a"); assert.equal(S().phase, "room"); assert.equal(S().sel, 7, "the way out is picked, not the shelf");
+  app.ctx.get("SAVE").cash = 100; key("up"); assert.equal(S().sel, 8, "the wishes stand over it"); key("up"); key("up"); key("up"); assert.equal(S().sel, 1); key("left"); assert.equal(S().sel, 0); key("a"); assert.equal(app.ctx.get("SAVE").gear.guard, 1);
+  key("right"); key("down"); assert.equal(S().sel, 3, "the box"); key("down"); key("down"); assert.equal(S().sel, 8); key("left"); assert.equal(S().sel, 6); key("right"); assert.equal(S().sel, 8); key("a"); run(0.5); assert.equal(S().phase, "wish"); key("b"); assert.equal(S().phase, "room"); key("down"); assert.equal(S().sel, 7); key("a"); assert.equal(S().phase, "ready");
 });
 
 test("nothing on the top or the bottom road slips under the score or the bag", () => {
@@ -418,7 +463,7 @@ test("the wishes: a roof, a phone, ten suppers for ten thousand, and home once t
   for (const lang of ["zh", "en"]) for (const [w, h] of [[331, 359], [331, 473]]) {
     const { S, app, key, run, heard } = start(w, h, lang, { v: 4, day: 9, cash: 400, wins: 5, gear: {}, year: 0 }); await settle(); run(0.2);
     const k = app.ctx.get("SAVE"), wish = app.ctx.get("WISH");
-    S().sel = 7; key("a"); run(0.5); assert.equal(S().phase, "wish");
+    S().sel = 8; key("a"); run(0.5); assert.equal(S().phase, "wish");
     for (const t of [...Object.values(wish).flat(), ...app.ctx.get("TALK")].filter(Boolean)) assert.ok(app.ctx.get("game").g.measure(t[lang]) <= 152, t[lang]);
     key("a"); assert.equal(S().phase, "room", "not enough: the key goes back"); assert.equal(k.goal, 0); assert.equal(k.cash, 400);
     k.cash = 40000; key("a"); run(0.5);
@@ -435,7 +480,7 @@ test("the wishes: a roof, a phone, ten suppers for ten thousand, and home once t
     for (const r of app.ctx.get("whole")()) assert.ok(g.measure(r[0]) + g.measure(r[1]) <= 140, r.join(" ")); for (const t of ["title", "since", "road", "home", "you"]) assert.ok(g.measure(E[t][lang]) <= 152, t);
     for (const t of ["again", "out"]) assert.ok(g.measure(app.ctx.get("FILM").words[t][lang]) <= 68, t);
     run(0.5); key("a"); assert.equal(S().phase, "end", "the first press shows all of it"); key("a"); assert.equal(S().phase, "ready"); assert.equal(k.goal, n);
-    app.ctx.get("inRoom")(); S().sel = 7; run(0.1); key("a"); assert.equal(S().phase, "end"); assert.equal(S().fin, false); key("b"); assert.equal(S().phase, "room");
+    app.ctx.get("inRoom")(); S().sel = 8; run(0.1); key("a"); assert.equal(S().phase, "end"); assert.equal(S().fin, false); key("b"); assert.equal(S().phase, "room");
     /* the other key on that page plays the film again */
     key("a"); run(0.5); key("a"); key("left"); key("a"); assert.equal(S().phase, "film"); assert.equal(S().film.first, false);
   }

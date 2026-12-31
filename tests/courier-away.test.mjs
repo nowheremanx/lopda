@@ -189,3 +189,9 @@ test("a city from the map is ridden like any other, and every name fits under th
   const a = start({ ...all, streets: async () => plan("old", "上海外滩") }), before = JSON.stringify(a.get("SAVE")); await settle(); const story = a.story(), was = a.saves.length; a.door(1); a.run(0.1); twice(a, "bund"); await settle(); a.run(0.1); assert.equal(a.S().phase, "ready"); assert.equal(a.S().trip.name, "上海外滩"); assert.equal(a.story(), story); assert.ok(a.saves.slice(was).every((s) => s[0] === "away")); assert.ok(before);
   for (const lang of ["zh", "en"]) { const b = start({ lang, places: PLACES(lang === "zh" ? 1 : 2) }); await settle(); const g = b.get("game").g, T = b.get("TRIP"); for (const p of NAMES) assert.ok(T.called(g, 148, { name: p[lang === "zh" ? 1 : 2] }).length >= 6 || lang === "zh"); for (const k of ["here", "abroad"]) assert.ok(g.measure(T.word(k)) <= 70, k); for (const k of ["free", "page", "wait", "tap", "twice", "press"]) assert.ok(g.measure(T.word(k)) <= 148, k); }
 });
+
+test("the biggest box stays at home too: elsewhere everybody holds five, on the bike and at the foot, and back home it is eight again", async () => {
+  const a = start({ away: kept, save: { ...STORY, gear: { ...STORY.gear, box: 3 } } }), art = () => a.get("boxed")("side"); await settle(); const before = a.story(), ART = a.get("ART");
+  a.door(1); a.tap(107, 204); assert.equal(a.S().phase, "ready"); assert.ok(a.S().trip); assert.equal(a.S().run.size, 5); assert.equal(a.S().run.calls, 0); assert.equal(art(), ART.side);
+  a.back(); a.run(0.1); a.back(); a.run(0.3); a.door(0); assert.equal(a.S().phase, "room"); assert.equal(a.S().run.size, 8); assert.equal(art(), ART.sideBox3); assert.equal(a.story(), before);
+});
