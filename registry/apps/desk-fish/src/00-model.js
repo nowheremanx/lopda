@@ -19,15 +19,15 @@ DF.T = {
     open: "看缸", help: "养法", back: "回封面",
     day: "第 {n} 天", water: "水", clear: "清", cloudy: "浑",
     lampAuto: "灯 自动", lampOn: "灯 开", lampOff: "灯 关",
-    feed: "喂食", change: "换水", wipe: "擦缸", arrange: "布景", add: "添鱼",
+    feed: "喂食", change: "换水", wipe: "擦缸", arrange: "布景", add: "鱼数",
     pellets: "撒了两粒", tooFull: "水已经很清", wiped: "玻璃亮了",
-    noFishToday: "今天添过了", fullTank: "缸里放不下了",
-    release: "放一尾进缸", chooseFish: "挑一尾", cancel: "算了",
+    noFishToday: "今天添过了", fullTank: "最多 5 条",
+    release: "放一尾进缸", chooseFish: "配几条鱼", cancel: "好了",
     grass: "细草", fern: "蕨草", tall: "长叶", removePlant: "移走", done: "完成",
     plantHint: "选草，点缸底种下", planted: "种好了", removed: "拔掉了一株",
     doneArrange: "布景好了", plantFull: "水草放不下了",
     how: "点水撒食，点灯开关", how2: "换水、擦缸、布景种草",
-    how3: "一天添一尾，鱼慢慢长", how4: "日子按真时间走",
+    how3: "鱼数随手调，每类最多两条", how4: "日子按真时间走",
     gotIt: "知道了",
     menuSound: "过滤器水声", menuLamp: "灯", menuDiary: "写进记事本", menuHelp: "养法",
     diaryTitle: "一缸水",
@@ -57,13 +57,13 @@ DF.T = {
     lampAuto: "LAMP AUTO", lampOn: "LAMP ON", lampOff: "LAMP OFF",
     feed: "FEED", change: "H2O", wipe: "WIPE", arrange: "DECO", add: "FISH",
     pellets: "Two pellets", tooFull: "Water is clear", wiped: "Glass shines",
-    noFishToday: "Added today", fullTank: "Tank is full",
-    release: "Let it in", chooseFish: "PICK ONE", cancel: "BACK",
+    noFishToday: "Added today", fullTank: "Max 5 fish",
+    release: "Let it in", chooseFish: "HOW MANY", cancel: "DONE",
     grass: "MOSS", fern: "FERN", tall: "LEAF", removePlant: "DIG", done: "DONE",
     plantHint: "Pick a plant, tap gravel", planted: "Planted", removed: "Pulled one out",
     doneArrange: "Arranged", plantFull: "No room for more",
     how: "Tap water, tap lamp", how2: "Change, wipe, plant",
-    how3: "One new fish a day", how4: "Time runs for real",
+    how3: "Each kind 0-2, max 5", how4: "Time runs for real",
     gotIt: "GOT IT",
     menuSound: "Filter sound", menuLamp: "Lamp", menuDiary: "Save to notes", menuHelp: "Care",
     diaryTitle: "Aquarium",
@@ -106,7 +106,9 @@ DF.species = function (id) {
   return DF.SPECIES[0];
 };
 DF.PLANT_KINDS = ["grass", "fern", "tall"];
-DF.MAX_PLANTS = 6;
+DF.MAX_PLANTS = 5;
+DF.MAX_FISH = 5;
+DF.MAX_PER_KIND = 2;
 DF.plantKind = function (id) {
   return DF.PLANT_KINDS.indexOf(id) >= 0 ? id : "grass";
 };
@@ -138,8 +140,7 @@ DF.fresh = function (now) {
   s.fish.push(DF.makeFish("minnow", now, 0.36, 0.32));
   s.fish.push(DF.makeFish("veil", now, 0.68, 0.66));
   s.plants = [
-    { kind: "grass", x: 0.12, growth: 0.62, phase: 0.4 },
-    { kind: "fern", x: 0.24, growth: 0.48, phase: 2.1 },
+    { kind: "grass", x: 0.14, growth: 0.62, phase: 0.4 },
     { kind: "tall", x: 0.80, growth: 0.55, phase: 4.3 }
   ];
   s.log.push(DF.T.dayOne);
@@ -172,7 +173,7 @@ DF.read = function (raw, now) {
     });
   }
   if (Array.isArray(raw.fish)) {
-    s.fish = raw.fish.slice(0, 5).map(function (f) {
+    s.fish = raw.fish.slice(0, DF.MAX_FISH).map(function (f) {
       if (!f || typeof f !== "object") return null;
       var sp = DF.species(f.kind);
       var o = DF.makeFish(sp.id, now, DF.clamp(+f.x || 0.5, 0.05, 0.95), DF.clamp(+f.y || 0.5, 0.05, 0.95));
@@ -288,8 +289,37 @@ DF.pushLog = function (s, line) {
   if (s.log.length > 12) s.log.shift();
 };
 
-DF.canAdd = function (s, now) {
-  if (s.fish.length >= 5) return "full";
-  if (DF.localDay(s.lastAdd) === DF.localDay(now)) return "today";
+DF.countKind = function (s, kind) {
+  var n = 0;
+  for (var i = 0; i < s.fish.length; i++) if (s.fish[i].kind === kind) n++;
+  return n;
+};
+
+/* Set one species to 0, 1 or 2 fish; the tank is a composition, not a daily feeder. */
+DF.setKindCount = function (s, kind, want, now) {
+  want = DF.clamp(Math.round(want), 0, DF.MAX_PER_KIND);
+  var have = [];
+  for (var i = 0; i < s.fish.length; i++) if (s.fish[i].kind === kind) have.push(s.fish[i]);
+  if (want < have.length) {
+    for (var j = have.length - 1; j >= want; j--) {
+      var idx = s.fish.indexOf(have[j]);
+      if (idx >= 0) s.fish.splice(idx, 1);
+    }
+    return "ok";
+  }
+  if (want > have.length) {
+    if (s.fish.length + (want - have.length) > DF.MAX_FISH) return "full";
+    var sp = DF.species(kind);
+    var mid = (sp.depth[0] + sp.depth[1]) / 2;
+    for (var k = have.length; k < want; k++) {
+      var x = 0.30 + DF.rnd() * 0.40 + (k - have.length) * 0.12;
+      var f = DF.makeFish(kind, now, DF.clamp(x, 0.15, 0.85), DF.clamp(mid + (DF.rnd() - 0.5) * 0.14, sp.depth[0], sp.depth[1]));
+      f.age = 864e5 * 2;
+      f.fed = 0.72;
+      s.fish.push(f);
+    }
+    s.lastAdd = now;
+    return "ok";
+  }
   return "ok";
 };
