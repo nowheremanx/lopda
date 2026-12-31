@@ -1105,6 +1105,14 @@ if (PAD.streets) {                                 // undefined before runtime 1
   app that shows the map must show too ("© OpenStreetMap contributors").
 - **Limits**: six maps a minute; one page at a time. A plan can be a few hundred KB; keep what you need of it in `PAD.save`
   (1 MB per app) if the app should work offline later.
+- **An app with a map of its own** (runtime 1.22.27 and later): `PAD.streets.places` is a frozen `[{id, name}]`, the places the
+  runtime's page lists by name in the player's language, `"here"` (where the player is) first; ids and names only, no
+  coordinates, and undefined on older runtimes. `PAD.streets.pick({reach, place: "shibuya"})` asks for one of them. The runtime
+  then shows a small card over the app instead of its page and the first-use dialog: the place by the runtime's own name for
+  it, what goes out and what the app gets, in the page's words. Only its yes fetches that place (or, for `"here"`, asks the
+  phone where it is; the app still gets no position); a no is `null`. It asks every time. An id the runtime does not know opens
+  the whole page, and so does a runtime before 1.22.27, so `plan.name` says what the player picked. Offer the whole page too,
+  `pick()` with no place: coordinates can only be pasted there.
 - `sdk/lo-streets.js` (`sdk/LO-STREETS.md`, filled into a `data-lo-streets` block by `tools/bundle-app.mjs`) makes a plan into a
   small map to ride: main streets, bridges, names; `registry/apps/courier-king` is the example.
 - The dev harness answers with three made-up cities and fetches nothing; `sdk/examples/street-peek` is the smallest app.

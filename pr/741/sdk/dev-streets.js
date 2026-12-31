@@ -41,4 +41,9 @@ function fakeCities() {
     old: { streets: old, lines: [{ name: "La Seine", points: middle(230, 90) }], water: [{ rings: [band(230, 130, 90)] }], marks: [{ what: "twins", name: "G", at: [120, 380], famous: true }, { what: "church", name: "H", at: [-200, -200] }] }
   };
 }
+/* PAD.streets.places as the handheld gives it (runtime/apps/places.js, names from runtime/strings.js): [id, 中文, English] */
+fakeCities.PLACES = [["here", "我这里", "Where I am"], ["guomao", "北京国贸", "Guomao, Beijing"], ["qianmen", "北京前门", "Qianmen, Beijing"], ["bund", "上海外滩", "The Bund, Shanghai"],
+  ["lujiazui", "上海陆家嘴", "Lujiazui, Shanghai"], ["zhujiang", "广州珠江新城", "Zhujiang New Town, Guangzhou"], ["huaqiang", "深圳华强北", "Huaqiangbei, Shenzhen"], ["chunxi", "成都春熙路", "Chunxi Road, Chengdu"],
+  ["jiefangbei", "重庆解放碑", "Jiefangbei, Chongqing"], ["xian", "西安钟楼", "Bell Tower, Xi'an"], ["hubin", "杭州湖滨", "Hubin, Hangzhou"], ["xinjiekou", "南京新街口", "Xinjiekou, Nanjing"],
+  ["central", "香港中环", "Central, Hong Kong"], ["shibuya", "东京涩谷", "Shibuya, Tokyo"], ["midtown", "纽约曼哈顿中城", "Midtown, New York"], ["paris", "巴黎西岱岛", "Île de la Cité, Paris"], ["london", "伦敦威斯敏斯特", "Westminster, London"]];
 if (typeof module === "object") module.exports = fakeCities;
