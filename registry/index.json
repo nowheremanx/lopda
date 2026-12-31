@@ -1772,7 +1772,7 @@
         "03330.....03330.",
         ".000.......000.."
       ],
-      "version": "0.18.3-beta",
+      "version": "0.18.4-beta",
       "released": "2026-12-24",
       "updated": "2026-12-31",
       "description": "从 2017 骑到 2026：一根拇指，两分钟午高峰，在国贸、外滩、春熙路抢单，攒钱回老家盖房。也能选个真实的地方，在那里的街上送单。",
@@ -1994,8 +1994,8 @@
         }
       ],
       "path": "apps/courier-king/index.html",
-      "sha256": "1d9ac831a63d6033be0e5629678bf7fecaf6ed87602617c4122341e15d616d91",
-      "bytes": 348012
+      "sha256": "eae14092c2ad9dcf8116574468d3c3ffe41ae7de61edaff3a70a485d2567f56d",
+      "bytes": 348098
     },
     {
       "spec": "lopda/1",
