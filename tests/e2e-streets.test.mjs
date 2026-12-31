@@ -167,7 +167,7 @@ test("an app that names a place gets the small card: it says what goes out and n
   const yes = async () => { await p.waitForTimeout(450); await p.click("#place-pick .sk-a"); };
   const names = await p.evaluate(() => LP.placePick.list());
   assert.deepEqual(await f.locator("body").evaluate(() => PAD.streets.places), names);
-  assert.equal(names[0].id, "here"); assert.equal(names.length, 17);
+  assert.equal(names[0].id, "here"); assert.equal(names.length, 18);
   assert.ok(!/\d/.test(JSON.stringify(names)), "names only, no coordinates");
   /* what the app says of the place beside its id counts for nothing: the handheld's own name is on the card */
   await pick({ place: "shibuya", name: "北京国贸" });
@@ -193,7 +193,7 @@ test("an app that names a place gets the small card: it says what goes out and n
   await p.keyboard.press("x");
   const mine = await answer(); assert.equal(await geo(), 1); assert.equal(JSON.parse(mine).name, "我这里"); for (const d of ["39.9", "116.4"]) assert.ok(!mine.includes(d));
   /* a place it does not know: the whole page, as for an app that names none, and allowed by the yes above */
-  for (const place of ["atlantis", "39.9087,116.4610", "typed"]) { const was = asked.length; await pick({ place }); await page.waitFor(); assert.equal(await p.locator("#place-pick li").count(), 18, place); assert.equal(await p.locator("#place-pick.small").count(), 0); assert.equal(asked.length, was); await p.keyboard.press("z"); assert.equal(await answer(), "null"); }
+  for (const place of ["atlantis", "39.9087,116.4610", "typed"]) { const was = asked.length; await pick({ place }); await page.waitFor(); assert.equal(await p.locator("#place-pick li").count(), 19, place); assert.equal(await p.locator("#place-pick.small").count(), 0); assert.equal(asked.length, was); await p.keyboard.press("z"); assert.equal(await answer(), "null"); }
   /* no connection: it says so and can be tried again; leaving then tells the app why */
   await p.context().unroute((u) => u.hostname !== "127.0.0.1"); await p.context().route((u) => u.hostname !== "127.0.0.1", (r) => r.abort());
   await pick({ place: "paris" }); await page.waitFor(); await yes(); await page.locator(".place-msg", { hasText: "连不上" }).waitFor({ timeout: 40000 });
