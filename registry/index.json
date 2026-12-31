@@ -2030,12 +2030,9 @@
       },
       "author": "Haowei Wu",
       "license": "MIT",
-      "permissions": [
-        "notes"
-      ],
       "path": "apps/desk-fish/index.html",
-      "sha256": "bed6127cccb0899979ef54db943626f3afef32a4747acd15bd3b4ecc2dfa625b",
-      "bytes": 94312
+      "sha256": "d976968637a5c7bdfc0dfdefe988b5e46637a41b80ba9a7f8d3d00919d37c561",
+      "bytes": 93707
     },
     {
       "spec": "lopda/1",

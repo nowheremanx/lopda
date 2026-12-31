@@ -40,7 +40,6 @@
     PAD.menu([
       { id: "sound", on: soundOn },
       { id: "lamp", text: T.menuLampMode },
-      { id: "diary", text: T.menuDiary },
       { id: "help", text: T.menuHelp }
     ]);
   }
@@ -274,13 +273,6 @@
     else if (id === "arrange") enterArrange();
     else if (id === "add") openAdd();
   }
-  function diary() {
-    if (!PAD.notes || !S) return;
-    PAD.notes.append(T.diaryTitle, DF.diaryLine(S)).then(function (r) {
-      sfx(r === "saved" ? "ok" : "err");
-      say(r === "saved" ? T.noteSaved : T.noteNo);
-    }, function () { sfx("err"); });
-  }
 
   /* ---------- live motion ---------- */
   function stepFish(dt, L) {
@@ -507,7 +499,6 @@
         if (!S) return;
         if (m.id === "sound") { soundOn = !!m.on; syncAudio(); refreshMenu(); }
         else if (m.id === "lamp") cycleLamp();
-        else if (m.id === "diary") diary();
         else if (m.id === "help") { if (screen !== "tank") enterTank(); openHelp(); }
       });
     }

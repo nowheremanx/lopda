@@ -14,9 +14,7 @@
   },
   "author": "Haowei Wu",
   "license": "MIT",
-  "permissions": [
-    "notes"
-  ],
+  "permissions": [],
   "keys": true,
   "icon": [
     "................",
