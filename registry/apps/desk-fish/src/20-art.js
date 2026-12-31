@@ -552,6 +552,22 @@ DF.art = (function () {
     /* fish, back to front: deeper fish first */
     var order = s.fish.slice().sort(function (a, b) { return b.y - a.y; });
     for (var fi = 0; fi < order.length; fi++) fish(b, W, H, order[fi], L, t, dim, pale);
+    /* a tap on the glass: two quick rings spreading from the knuckle, kept on the pane */
+    if (s.anim && s.anim.kind === "knock") {
+      var ku = DF.clamp((t - s.anim.start) / s.anim.dur, 0, 1);
+      var kcx = wx + s.anim.x * ww, kcy = wy + s.anim.y * wh;
+      for (var ring = 0; ring < 2; ring++) {
+        var kr = 2 + ku * (8 + ring * 5);
+        for (var ka = 0; ka < 24; ka++) {
+          if (ring === 1 && ka % 2) continue;
+          var ang = ka * Math.PI / 12;
+          var kx = Math.round(kcx + Math.cos(ang) * kr);
+          var ky = Math.round(kcy + Math.sin(ang) * kr * 0.8);
+          if (kx < wx + 2 || kx > wx + ww - 3 || ky < wy + 2 || ky > wy + wh - 3) continue;
+          dot(b, W, H, kx, ky, ring === 0 ? P : M);
+        }
+      }
+    }
     /* glass frame, rim, reflections, water-change level */
     var levelDrop = 0;
     if (s.anim && s.anim.kind === "change") {
@@ -598,7 +614,7 @@ DF.art = (function () {
 
   /* a paper sheet over the tank for counting fish, help or the away note.
      No cursor highlight: this is a touch-first app; keyboard keys still navigate silently. */
-  function sheet(b, W, H, L, box, title, rows) {
+  function sheet(b, W, H, L, box, title, rows, button) {
     var x = box.x, y = box.y, w = box.w, h = box.h;
     dith(b, W, H, 0, 0, W, H, I, I, 0.5);
     rect(b, W, H, x, y, w, h, I);
@@ -619,6 +635,16 @@ DF.art = (function () {
       } else {
         text(b, W, H, rows[i].label, x + 8, ry + 2, fg, 1);
       }
+    }
+    /* one centred ink button closes the sheet, with a paper label and a soft dark shadow */
+    if (button) {
+      var bw = Math.max(46, textWidth(button.label, 1) + 22), bh = 15;
+      var bx = Math.round(x + (w - bw) / 2), by = y + 25 + rows.length * 18 + 4;
+      rect(b, W, H, bx + 1, by + 2, bw, bh, D);
+      rect(b, W, H, bx - 1, by - 1, bw + 2, bh + 2, I);
+      rect(b, W, H, bx, by, bw, bh, I);
+      var tw2 = textWidth(button.label, 1);
+      text(b, W, H, button.label, bx + Math.round((bw - tw2) / 2), by + 1, P, 1);
     }
   }
 
