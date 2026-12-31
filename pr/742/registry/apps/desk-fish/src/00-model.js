@@ -118,11 +118,12 @@ function rnd() { DF_SEED = (DF_SEED * 1664525 + 1013904223) >>> 0; return DF_SEE
 DF.rnd = rnd;
 
 DF.makeFish = function (kind, now, x, y) {
+  var dir = rnd() < 0.5 ? -1 : 1;
   return {
     id: Math.floor(rnd() * 1e9),
-    kind: kind, x: x, y: y, vx: (rnd() < 0.5 ? -1 : 1) * 0.05, vy: 0,
+    kind: kind, x: x, y: y, vx: dir * 0.04, vy: 0,
     tx: x, ty: y, rest: 0, dirHold: 0, prey: 0,
-    dir: rnd() < 0.5 ? -1 : 1, age: 0, fed: 0.8, phase: rnd() * 6.28,
+    dir: dir, age: 0, fed: 0.8, phase: rnd() * 6.28,
     turn: 0.2 + rnd() * 1.2, nick: ""
   };
 };
