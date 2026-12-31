@@ -59,8 +59,15 @@ var ART = {}, STREETS = {};
     for (var y = -1; y <= h; y++) { var r = ""; for (var x = -1; x <= w; x++) r += at(x, y) ? rows[y][x] : at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1) ? "3" : "."; out.push(r); }
     return out;
   }
+  /* another box on the same rider: rows laid over his, from row y down */
+  var NONE = ".............";
+  function box(rows, y, over) { return rows.map(function (r, i) { var b = over[i - y]; return b ? b + r.slice(b.length) : r; }); }
+  var BIKE = ["0000000.........", "0333330..0000...", "0000000.....0...", "0333330....0330.", "0330030....0330.", "0333330.....0...", "00000000....00..", ".0111110....010.", "01111110....0110", "0111111000000110", "0000011111111100", ".000.0000000000.", "03330.....03330.", "03030.....03030.", "03330.....03330.", ".000.......000.."];       /* the app's icon, the same bike */
   ART = LoGame.sprites({
     side: edge(side), back: edge(back), front: edge(front),
+    /* the same with another box, by what it holds: a small one, a tall one, and two strapped together */
+    sideBox0: edge(box(side, 2, [".....", "00000"])), sideBox2: edge(box(side, 0, ["00000", "03330", "03330"])), sideBox3: edge(box([NONE, NONE].concat(side), 0, ["00000", "03330", "03330", "00000", "03330"])),
+    backBox0: edge(back.map(function (r, y) { return y > 2 && y < 9 ? "." + (y === 3 || y === 8 ? "0000000" : "0333330") + "." : r; })), backBox2: edge(box(back, 2, ["000000000", "033333330"])), backBox3: edge(back.slice(0, 2).concat(["000000000", "033333330", "000000000"], back.slice(4))),
     here: ["00000000000", "03333333330", ".033333330.", "..0333330..", "...03330...", "....030....", ".....0....."],
     side3: over(dark(side), 5, ["  0000 ", "00333300", "00000000"]), back3: over(dark(back), 0, ["..00000..", "003333300", "000000000"]), front3: over(dark(front), 0, ["..00000..", "003333300", "000000000"]),
     side4: aerial(dark(side), 9), back4: aerial(dark(back), 4), front4: aerial(dark(front), 4),
@@ -88,12 +95,15 @@ var ART = {}, STREETS = {};
     home: edge([
       "..0000000..", ".000000000.", "00000300000", "00003330000", "00033333000", "00333333300", "00033333000", "00033033000", "00033033000", ".000000000.", "..0000000..", "...00000...", "....000....", ".....0....."]),
     bag: ["..0000..", "..0..0..", "00000000", "03333330", "03300330", "03300330", "03333330", "00000000"],
+    /* the same two, narrow, for a box that holds eight */
+    bag8: [".0000.", ".0..0.", "000000", "033330", "030030", "030030", "033330", "000000"], slot8: ["......", "......", "1.11.1", "......", "1....1", "......", "......", "1.11.1"],
     slot: ["........", "........", ".1.1.1.1", "........", "1......1", "........", "........", "1.1.1.1."],
     star: ["..0..", ".030.", "03330", ".030.", "..0.."],
     puff: [".33.", "3333", "3333", ".33."], puff1: ["33", "33"],
     crown: ["0.....0.....0", "00...000...00", "030.03330.030", "0330333330330", "0333333333330", "0333333333330", "0000000000000", "0303030303030", "0000000000000"],
-    /* at home: you without the helmet, the bike without you, a helmet, a dinner */
-    bike: edge(["0000000.........", "0333330..0000...", "0000000.....0...", "0333330....0330.", "0330030....0330.", "0333330.....0...", "00000000....00..", ".0111110....010.", "01111110....0110", "0111111000000110", "0000011111111100", ".000.0000000000.", "03330.....03330.", "03030.....03030.", "03330.....03330.", ".000.......000.."]),       /* the app's icon, the same bike */
+    /* at home: a helmet, a dinner */
+    /* the bike without you, with the box it has */
+    bikeBox0: edge(box(BIKE, 0, [".......", "......."])), bike: edge(BIKE), bikeBox2: edge(box(["0000000.........", "0333330........."].concat(BIKE), 2, ["0333330"])), bikeBox3: edge(["0000000.........", "0333330.........", "0000000.........", "0333330.........", "0333330........."].concat(BIKE)),
     helmet: ["....00000....", "..003333300..", ".03333333330.", ".03333333330.", "0333333333330", "0333333330000", "0000000001110", ".........000."],
     food: ["...1..1..1...", "..1..1..1....", ".............", "0000000000000", "0333333333330", ".03333333330.", "..033333330..", "...0000000..."],
     bowl: ["..1.1..", ".1.1...", "0000000", "0333330", ".03330.", "..000.."],
@@ -263,4 +273,39 @@ var ART = {}, STREETS = {};
 
   /* 五一广场: the square's lawn, two very tall towers south of it */
   STREETS.wuyi = street(CK.WUYI, { ground: tiles, land: function (t) { t.tower(88, 72, 8, 15); t.take(88, 72, 8, 15); t.tower(98, 68, 7, 19); t.take(98, 68, 7, 19); t.stamp(BOAT, 4, 128); }, fill: function (t) { trees(t, [[88, 33], [97, 41], [4, 4], [22, 4]]); walls(t); } });
+
+  /* 去别处骑: a map made from real streets (12-away.js). Water and grass of any shape come as a bitmap, the bridges are drawn over
+     them, and the buildings a place is known by stand where it has them: the game's own pictures by name, or those in CK.AWAY.ART */
+  var HAVE = { loop: LAND.loop, vase: LAND.vase, pearl: LAND.pearl, clock: LAND.clock, waist: LAND.waist, gate: LAND.gate, stele: LAND.stele, temple: TEMPLE, bell: BELL, hall: HALL, masts: MASTS, stilts: STILTS, boat: BOAT };
+  STREETS.away = function (M) {
+    function bit(s, i) { return s ? parseInt(s.charAt(i >> 2), 16) >> 3 - (i & 3) & 1 : 0; }
+    return street(M, {
+      ground: function (t) {
+        (M.look === "old" ? tiles : paving)(t);
+        for (var y = 0; y < t.H; y++) for (var x = 0; x < t.W; x++) {
+          var i = y * t.W + x, w = x + (y >> 2) * 5;
+          if (bit(M.wet, i)) {
+            var bank = x > 0 && !bit(M.wet, i - 1) || x < t.W - 1 && !bit(M.wet, i + 1) || y > 0 && !bit(M.wet, i - t.W) || y < t.H - 1 && !bit(M.wet, i + t.W);
+            /* light, in long waves: the dark water of the drawn maps looks like the dark lane that warns of a bus */
+            t.put(x, y, bank ? 0 : w % 10 < 5 ? y % 4 === 0 || y % 4 === 1 && w % 10 % 4 === 0 ? 2 : 1 : y % 4 === 1 ? 2 : 1); t.take(x, y, 1, 1);
+          } else if (bit(M.green, i)) t.put(x, y, (x * 7 + y * 5) % 23 === 0 || (x * 5 + y * 11) % 31 === 0 ? 0 : 1);
+        }
+      },
+      land: function (t) {
+        /* a bridge: a rail with posts on either side, and a line across where it starts and where it ends */
+        M.roads.forEach(function (r) {
+          if (!r.deck) return;
+          var a = M.nodes[r.a], b = M.nodes[r.b], l = Math.sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1])), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, half = r.ave ? 9 : r.wide ? 7 : r.path ? 3 : 5;
+          for (var d = r.deck[0]; d <= r.deck[1]; d += 0.5) [-1, 1].forEach(function (s) { for (var o = 0; o < 3; o += 0.5) t.put(Math.round(a[0] + ux * d - uy * s * (half + o)), Math.round(a[1] + uy * d + ux * s * (half + o)), o < 1 ? 0 : o < 2 ? 2 : Math.floor(d) % 4 < 2 ? 2 : 0); });
+          [r.deck[0], r.deck[1]].forEach(function (d) { for (var o = -half + 1; o < half; o += 0.5) if (Math.floor(o + 20) % 2) t.put(Math.round(a[0] + ux * d - uy * o), Math.round(a[1] + uy * d + ux * o), 1); });
+        });
+        M.marks.forEach(function (m) { var rows = CK.AWAY.ART[m.art] || HAVE[m.art]; if (rows) t.stamp(rows, m.x, m.y); });
+      },
+      fill: function (t) {
+        for (var y = 0; y < t.H - 9; y += 3) for (var x = y % 2; x < t.W - 8; x += 5) if (bit(M.green, y * t.W + x) && bit(M.green, (y + 8) * t.W + x + 6) && t.free(x, y, 7, 9)) { t.tree(x, y); t.take(x - 1, y - 1, 9 + (x * 3 + y) % 5, 11); }
+        for (y = 0; y < t.H; y++) for (x = 0; x < t.W; x++) if (bit(M.green, y * t.W + x)) t.take(x, y, 1, 1);
+        if (M.look === "old") walls(t); else { towers(t, 20); towers(t, 16); towers(t, 13); }
+      }
+    });
+  };
 })();

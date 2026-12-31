@@ -6,6 +6,7 @@
 //   <script data-lo-title="VERSION"> sdk/lo-title.js, stripped (the shared title screen) </script>
 //   <script data-lo-learn="VERSION"> sdk/lo-learn.js, stripped (the shared learning kit) </script>
 //   <script data-lo-agents="VERSION"> sdk/lo-agents.js, stripped (the AI harness kit, SPEC.md 6.12) </script>
+//   <script data-lo-streets="VERSION"> sdk/lo-streets.js, stripped (a street plan of PAD.streets into a map to ride, SPEC.md 6.14) </script>
 //   <script data-lo-course="VERSION"> sdk/lo-course.js, stripped (the shared scene-course player) </script>
 //   <script data-lo-font="lopix12"> license notice + only the glyphs the app uses </script>
 //     after whichever of the lo-game and lo-title blocks comes later in the file (LoGame.font and/or LoTitle.font);
@@ -44,11 +45,14 @@ export const LIBC_BLOCK = /<script data-lo-course="([^"]*)">\n?([\s\S]*?)<\/scri
 export const LIBA = readFileSync(join(ROOT, "sdk", "lo-agents.js"), "utf8");
 export const LIBA_VERSION = (LIBA.match(VERSION_RE) || [])[1];
 export const LIBA_BLOCK = /<script data-lo-agents="([^"]*)">\n?([\s\S]*?)<\/script>/;
+export const LIBS = readFileSync(join(ROOT, "sdk", "lo-streets.js"), "utf8");
+export const LIBS_VERSION = (LIBS.match(VERSION_RE) || [])[1];
+export const LIBS_BLOCK = /<script data-lo-streets="([^"]*)">\n?([\s\S]*?)<\/script>/;
 /* the characters lo-learn itself draws, read from its GLYPHS line */
 const LIBL_GLYPHS = /GLYPHS: "([^"]*)"/;
 export const SRC_BLOCK = /<script data-src="([^"]*)">\n?([\s\S]*?)<\/script>/g;
 /* what the blocks carry: the stripped copies */
-export const LIB_MIN = strip(LIB), LIB3D_MIN = strip(LIB3D), LIBT_MIN = strip(LIBT), LIBL_MIN = strip(LIBL), LIBC_MIN = strip(LIBC), LIBA_MIN = strip(LIBA);
+export const LIB_MIN = strip(LIB), LIB3D_MIN = strip(LIB3D), LIBT_MIN = strip(LIBT), LIBL_MIN = strip(LIBL), LIBC_MIN = strip(LIBC), LIBA_MIN = strip(LIBA), LIBS_MIN = strip(LIBS);
 export const FONT_BLOCK = /\n?<script data-lo-font="[^"]*">[\s\S]*?<\/script>/;
 const FONT = JSON.parse(readFileSync(join(ROOT, "sdk", "fonts", "lopix12.json"), "utf8"));
 const FONT_NOTICE = readFileSync(join(ROOT, "sdk", "fonts", "LICENSE-lopix12.txt"), "utf8");
@@ -82,7 +86,7 @@ export function rosterText(appId) {
 export function appIdOf(dir) { return dir === undefined ? undefined : basename(resolve(dir)); }
 
 /* the app with the framework blocks emptied: what the font subset is computed from */
-export function appText(html) { return html.replace(FONT_BLOCK, "").replace(LIB_BLOCK, "").replace(LIB3D_BLOCK, "").replace(LIBT_BLOCK, "").replace(LIBL_BLOCK, "").replace(LIBC_BLOCK, "").replace(LIBA_BLOCK, ""); }
+export function appText(html) { return html.replace(FONT_BLOCK, "").replace(LIB_BLOCK, "").replace(LIB3D_BLOCK, "").replace(LIBT_BLOCK, "").replace(LIBL_BLOCK, "").replace(LIBC_BLOCK, "").replace(LIBA_BLOCK, "").replace(LIBS_BLOCK, ""); }
 
 export function fontBlock(html, appId) {
   const text = appText(html);
@@ -139,7 +143,7 @@ export function fillSrc(html, dir) {
 
 /* does the app ask for anything the tool builds? */
 export function wantsBuild(html) {
-  return new RegExp(SRC_BLOCK.source).test(html) || LIB3D_BLOCK.test(html) || LIB_BLOCK.test(html) || LIBT_BLOCK.test(html) || LIBL_BLOCK.test(html) || LIBC_BLOCK.test(html) || LIBA_BLOCK.test(html);
+  return new RegExp(SRC_BLOCK.source).test(html) || LIB3D_BLOCK.test(html) || LIB_BLOCK.test(html) || LIBT_BLOCK.test(html) || LIBL_BLOCK.test(html) || LIBC_BLOCK.test(html) || LIBA_BLOCK.test(html) || LIBS_BLOCK.test(html);
 }
 
 /* fill data-src blocks (needs dir), then the lo-3d, lo-learn, lo-course, lo-game and lo-title blocks, and (re)build the
@@ -158,6 +162,8 @@ export function build(html, dir) {
   if (LIBC_BLOCK.test(out)) out = out.replace(LIBC_BLOCK, () => `<script data-lo-course="${LIBC_VERSION}">\n${LIBC_MIN}</script>`);
   /* lo-agents (the AI harness kit) draws nothing, so it takes no part in the font block */
   if (LIBA_BLOCK.test(out)) out = out.replace(LIBA_BLOCK, () => `<script data-lo-agents="${LIBA_VERSION}">\n${LIBA_MIN}</script>`);
+  /* nor does lo-streets: numbers in, numbers out */
+  if (LIBS_BLOCK.test(out)) out = out.replace(LIBS_BLOCK, () => `<script data-lo-streets="${LIBS_VERSION}">\n${LIBS_MIN}</script>`);
   if (LIB_BLOCK.test(out) || LIBT_BLOCK.test(out)) {
     out = out.replace(FONT_BLOCK, "");
     if (LIB_BLOCK.test(out)) out = out.replace(LIB_BLOCK, () => `<script data-lo-game="${LIB_VERSION}">\n${LIB_MIN}</script>`);
