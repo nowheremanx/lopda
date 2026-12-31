@@ -162,8 +162,10 @@
     if (S.pellets.length >= 12) { sfx("err"); say(T.tooFull); return; }
     var now = Date.now();
     var px = DF.clamp(x, 0.06, 0.94);
-    S.pellets.push({ x: px, y: 0.03, vy: 0.085 + DF.rnd() * 0.03, age: 0 });
-    S.pellets.push({ x: DF.clamp(px + (DF.rnd() - 0.5) * 0.05, 0.06, 0.94), y: 0.01, vy: 0.085 + DF.rnd() * 0.03, age: 0 });
+    S.pelletSeq = (S.pelletSeq || S.pellets.length) + 1;
+    S.pellets.push({ id: S.pelletSeq, x: px, y: 0.03, vy: 0.03 + DF.rnd() * 0.012, age: 0 });
+    S.pelletSeq += 1;
+    S.pellets.push({ id: S.pelletSeq, x: DF.clamp(px + (DF.rnd() - 0.5) * 0.05, 0.06, 0.94), y: 0.01, vy: 0.03 + DF.rnd() * 0.012, age: 0 });
     S.water = DF.clamp(S.water - 0.45, 5, 100);
     S.anim = { kind: "feed", start: nowSec(), dur: 0.75, x: px };
     sfx({ wave: "triangle", from: 520, to: 240, ms: 110, attack: 4, decay: 100, vol: 0.22 });
@@ -182,11 +184,13 @@
       var d = Math.sqrt(dx * dx + dy * dy);
       if (d < 1) { dx = f.x < 0.5 ? -10 : 10; dy = -4; d = Math.sqrt(dx * dx + dy * dy); }
       var near = DF.clamp(1 - d / 110, 0.4, 1);
-      var push = sp.speed / 100 * 2.2 * near * (1 + sp.shy * 0.4);
+      var push = sp.speed / 100 * 1.8 * near * (1 + sp.shy * 0.4);
       f.vx = (dx / d) * push;
-      f.vy = (dy / d) * push * 0.6;
-      f.bolt = 1 + DF.rnd() * 0.3;
+      f.vy = (dy / d) * push * 0.55;
+      f.bolt = 1.1 + DF.rnd() * 0.3;
       f.dir = dx < 0 ? -1 : 1;
+      f.dirHold = 0.9;
+      f.prey = 0;
       f.turn = 0;
     }
     save();
@@ -298,25 +302,32 @@
   }
 
   /* ---------- live motion ---------- */
-  /* pick a fresh cruising target inside the fish's own depth band; a rest keeps it hovering briefly */
+  /* pick a fresh cruising target inside the fish's own depth band, mostly ahead of it so it keeps
+     gliding one way instead of doubling back; a rest keeps it hovering briefly */
   function pickTarget(f, sp, leftPad, rightPad, rest) {
     if (rest) {
       f.tx = f.x; f.ty = f.y; f.rest = 1;
-      f.turn = 0.5 + DF.rnd() * 1.2;
+      f.turn = 0.8 + DF.rnd() * 1.8;
       return;
     }
     f.rest = 0;
-    f.tx = DF.clamp(0.10 + DF.rnd() * 0.80, leftPad + 0.05, 1 - rightPad - 0.05);
+    var goRight = f.dir > 0;
+    /* near a pane, turn around; in open water, rarely change its mind */
+    if (f.x > 0.74) goRight = false;
+    else if (f.x < 0.26) goRight = true;
+    else if (DF.rnd() < 0.14) goRight = !goRight;
+    var tx = goRight ? f.x + 0.16 + DF.rnd() * 0.44 : f.x - 0.16 - DF.rnd() * 0.44;
+    f.tx = DF.clamp(tx, leftPad + 0.06, 1 - rightPad - 0.06);
     var lo = sp.depth[0] + 0.03, hi = sp.depth[1] - 0.03;
     if (hi < lo) lo = hi = (sp.depth[0] + sp.depth[1]) / 2;
     f.ty = DF.clamp(lo + DF.rnd() * (hi - lo), 0.16, 0.90);
-    f.turn = 6 + DF.rnd() * 7;
+    f.turn = 9 + DF.rnd() * 9;
   }
   function stepFish(dt, L) {
-    var q = DF.quality(S), speed = 0.35 + q * 0.65;
+    var q = DF.quality(S), speed = 0.4 + q * 0.6;
     for (var i = 0; i < S.fish.length; i++) {
       var f = S.fish[i], sp = DF.species(f.kind);
-      var targetX = null, targetY = null, best = 999;
+      var targetX = null, targetY = null;
       /* f.x is the tail root, so the head and tail need different room at each pane */
       var grow = DF.fishStage(f) === 1 ? 0.78 : (DF.fishStage(f) === 2 ? 0.90 : 1.0);
       var bl = (sp.id === "lantern" ? 14 : sp.id === "veil" ? 13 : 16) * grow;
@@ -324,15 +335,35 @@
       var head = (bl + 2) / L.ww, tail = (tl + 2) / L.ww;
       var leftPad = f.dir > 0 ? tail : head;
       var rightPad = f.dir > 0 ? head : tail;
-      /* a hungry fish that isn't bolting from a knock spots any pellet and dashes at it, mouth first */
-      if (f.bolt <= 0 && f.fed < 0.92) for (var p = 0; p < S.pellets.length; p++) {
-        var pe = S.pellets[p], dx = pe.x - f.x, dy = pe.y - f.y, d = dx * dx + dy * dy;
-        if (d < best) { best = d; targetX = pe.x; targetY = pe.y; }
+      if (f.dirHold > 0) f.dirHold = Math.max(0, f.dirHold - dt);
+      /* a hungry fish only notices a pellet that falls into its field of view: in front of its eye,
+         inside a forward cone and within a short reach. Once spotted it remembers the pellet (prey id)
+         even if the pellet sinks below its eye line. */
+      var hx = f.x + (f.dir > 0 ? 1 : -1) * (bl + 1) / L.ww, hy = f.y + 1 / L.wh;
+      var prey = null, best = 999;
+      if (f.fed < 0.92) {
+        if (f.prey) for (var p0 = 0; p0 < S.pellets.length; p0++) if (S.pellets[p0].id === f.prey) { prey = S.pellets[p0]; break; }
+        if (!prey && f.bolt <= 0) {
+          for (var p = 0; p < S.pellets.length; p++) {
+            var pe = S.pellets[p];
+            var dxp = (pe.x - hx) * L.ww, dyp = (pe.y - hy) * L.wh;
+            if (dxp * f.dir <= 2) continue; /* behind the eye */
+            if (Math.abs(dyp) > dxp * 0.8 + 4) continue; /* outside the cone */
+            var dd0 = dxp * dxp + dyp * dyp;
+            if (dd0 < DF.SIGHT * DF.SIGHT && dd0 < best) { best = dd0; prey = pe; }
+          }
+        }
       }
-      var chasing = targetX !== null;
+      f.prey = prey ? prey.id : 0;
+      var chasing = !!prey;
+      var baseMax = sp.speed / 100 * speed;
       if (chasing) {
-        var mouthDir = targetX >= f.x ? 1 : -1;
-        f.dir = mouthDir;
+        targetX = prey.x; targetY = prey.y;
+        /* flip heading only when the pellet is clearly behind the fish's centre and the last turn has
+           settled, so a fish never flickers left-right over one spot */
+        var cx = f.x + f.dir * head * 0.5;
+        if ((targetX - cx) * f.dir < -0.025 && f.dirHold <= 0) { f.dir = -f.dir; f.dirHold = 0.7; }
+        var mouthDir = f.dir;
         leftPad = mouthDir > 0 ? tail : head;
         rightPad = mouthDir > 0 ? head : tail;
         f.turn = 0;
@@ -340,9 +371,9 @@
         var aimX = DF.clamp(targetX - mouthDir * (bl + 1) / L.ww, leftPad, 1 - rightPad);
         var aimY = DF.clamp(targetY - 1 / L.wh, 0.16, 0.86);
         var ddx = aimX - f.x, ddy = aimY - f.y, dd = Math.sqrt(ddx * ddx + ddy * ddy) + 0.001;
-        var surge = sp.speed / 100 * 2.4;
-        f.vx += ((ddx / dd) * surge - f.vx) * Math.min(1, dt * 6.5);
-        f.vy += ((ddy / dd) * surge - f.vy) * Math.min(1, dt * 6.5);
+        var surge = sp.speed / 100 * 1.8;
+        f.vx += ((ddx / dd) * surge - f.vx) * Math.min(1, dt * 3.6);
+        f.vy += ((ddy / dd) * surge - f.vy) * Math.min(1, dt * 3.6);
       } else if (f.bolt > 0) {
         /* startled: keep darting away from the knock, no idle steering */
         f.turn = 0;
@@ -353,26 +384,30 @@
         if (f.turn <= 0 || typeof f.tx !== "number" || typeof f.ty !== "number") pickTarget(f, sp, leftPad, rightPad, false);
         var wx = f.tx - f.x, wy2 = f.ty - f.y, wd = Math.sqrt(wx * wx + wy2 * wy2);
         if (!f.rest && wd < 0.05) {
-          pickTarget(f, sp, leftPad, rightPad, DF.rnd() < 0.2);
+          pickTarget(f, sp, leftPad, rightPad, DF.rnd() < 0.22);
           wx = f.tx - f.x; wy2 = f.ty - f.y; wd = Math.sqrt(wx * wx + wy2 * wy2);
         }
-        var cruise = sp.speed / 100 * speed * 0.85;
-        f.vx += ((wx / (wd + 0.001)) * cruise - f.vx) * Math.min(1, dt * 2.4);
-        f.vy += ((wy2 / (wd + 0.001)) * cruise * 0.8 - f.vy) * Math.min(1, dt * 1.8);
+        var cruise = sp.speed / 100 * speed * 0.7;
+        f.vx += ((wx / (wd + 0.001)) * cruise - f.vx) * Math.min(1, dt * 1.5);
+        f.vy += ((wy2 / (wd + 0.001)) * cruise * 0.75 - f.vy) * Math.min(1, dt * 1.1);
       }
       /* ease away from the glass before a fin can touch it */
-      if (f.x < leftPad + 0.06) f.vx += (0.07 - f.vx) * Math.min(1, dt * 4);
-      if (f.x > 1 - rightPad - 0.06) f.vx += (-0.07 - f.vx) * Math.min(1, dt * 4);
+      if (f.x < leftPad + 0.06) f.vx += (0.035 - f.vx) * Math.min(1, dt * 3);
+      if (f.x > 1 - rightPad - 0.06) f.vx += (-0.035 - f.vx) * Math.min(1, dt * 3);
       /* only the top and bottom of the glass are hard limits; a fish outside its depth band eases home */
-      if (f.y < 0.18) f.vy += (0.05 - f.vy) * Math.min(1, dt * 4);
-      if (f.y > 0.92) f.vy += (-0.05 - f.vy) * Math.min(1, dt * 4);
-      if (f.bolt > 0) { f.bolt -= dt; f.vx *= 1.02; }
-      var vmax = sp.speed / 100 * speed * (chasing ? 2.4 : 1) * (f.fed < 0.25 && !chasing ? 0.6 : 1) * (f.bolt > 0 ? 2.2 : 1);
+      if (f.y < 0.18) f.vy += (0.025 - f.vy) * Math.min(1, dt * 3);
+      if (f.y > 0.92) f.vy += (-0.025 - f.vy) * Math.min(1, dt * 3);
+      if (f.bolt > 0) { f.bolt -= dt; f.vx *= 1.015; }
+      var vmax = baseMax * (chasing ? 1.8 : 1) * (f.fed < 0.25 && !chasing ? 0.7 : 1) * (f.bolt > 0 ? 1.8 : 1);
       f.vx = DF.clamp(f.vx, -vmax, vmax);
-      f.vy = DF.clamp(f.vy, -vmax * 0.6, vmax * 0.6);
+      f.vy = DF.clamp(f.vy, -vmax * 0.65, vmax * 0.65);
+      /* turn only when the fish is really swimming the other way, with a pause between turns */
+      if (!chasing && f.bolt <= 0 && f.dirHold <= 0) {
+        var flipAt = Math.max(0.012, baseMax * 0.35);
+        if ((f.dir > 0 && f.vx < -flipAt) || (f.dir < 0 && f.vx > flipAt)) { f.dir = -f.dir; f.dirHold = 0.8; }
+      }
       f.x = DF.clamp(f.x + f.vx * dt, leftPad, 1 - rightPad);
       f.y = DF.clamp(f.y + f.vy * dt, 0.14, 0.96);
-      if (Math.abs(f.vx) > 0.005 && !chasing) f.dir = f.vx < 0 ? -1 : 1;
       /* eat when the mouth, not the tail root, meets the pellet */
       var mx = f.x + (f.dir > 0 ? 1 : -1) * (bl + 1) / L.ww, my = f.y + 1 / L.wh;
       for (var q2 = S.pellets.length - 1; q2 >= 0; q2--) {
@@ -380,6 +415,7 @@
         if (ex * ex + ey * ey < 0.0022) {
           S.pellets.splice(q2, 1);
           f.fed = Math.min(1, f.fed + 0.26);
+          f.prey = 0;
           S.water = Math.max(5, S.water - 0.2);
           if (Date.now() - lastEat > 450) {
             lastEat = Date.now();

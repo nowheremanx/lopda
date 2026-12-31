@@ -88,13 +88,15 @@ DF.fmt = function (s, v) {
 };
 DF.clamp = function (v, a, b) { return v < a ? a : (v > b ? b : v); };
 
-/* Four original species. depth is a share of the water column; speed is world px per second. */
+/* Four original species. depth is a share of the water column; speed is world px per second, kept calm
+   so the tank reads as something to watch rather than a race. SIGHT is how far a fish can spot food, in world px. */
 DF.SPECIES = [
-  { id: "minnow", zh: "细条", en: "minnow", depth: [0.12, 0.46], speed: 21, shy: 0.12, bottom: false },
-  { id: "lantern", zh: "小灯", en: "lantern", depth: [0.30, 0.68], speed: 10, shy: 0.04, bottom: false },
-  { id: "veil", zh: "长尾", en: "veil", depth: [0.48, 0.84], speed: 8, shy: 0.72, bottom: false },
-  { id: "whisker", zh: "须子", en: "whisker", depth: [0.80, 0.96], speed: 12, shy: 0.06, bottom: true }
+  { id: "minnow", zh: "细条", en: "minnow", depth: [0.12, 0.46], speed: 12, shy: 0.12, bottom: false },
+  { id: "lantern", zh: "小灯", en: "lantern", depth: [0.30, 0.68], speed: 6, shy: 0.04, bottom: false },
+  { id: "veil", zh: "长尾", en: "veil", depth: [0.48, 0.84], speed: 5, shy: 0.72, bottom: false },
+  { id: "whisker", zh: "须子", en: "whisker", depth: [0.80, 0.96], speed: 7, shy: 0.06, bottom: true }
 ];
+DF.SIGHT = 70;
 DF.species = function (id) {
   for (var i = 0; i < DF.SPECIES.length; i++) if (DF.SPECIES[i].id === id) return DF.SPECIES[i];
   return DF.SPECIES[0];
@@ -118,8 +120,8 @@ DF.rnd = rnd;
 DF.makeFish = function (kind, now, x, y) {
   return {
     id: Math.floor(rnd() * 1e9),
-    kind: kind, x: x, y: y, vx: (rnd() < 0.5 ? -1 : 1) * 0.14, vy: 0,
-    tx: x, ty: y, rest: 0,
+    kind: kind, x: x, y: y, vx: (rnd() < 0.5 ? -1 : 1) * 0.05, vy: 0,
+    tx: x, ty: y, rest: 0, dirHold: 0, prey: 0,
     dir: rnd() < 0.5 ? -1 : 1, age: 0, fed: 0.8, phase: rnd() * 6.28,
     turn: 0.2 + rnd() * 1.2, nick: ""
   };
@@ -180,8 +182,10 @@ DF.read = function (raw, now) {
       var hasTarget = typeof f.tx === "number" && isFinite(f.tx) && typeof f.ty === "number" && isFinite(f.ty);
       o.tx = hasTarget ? DF.clamp(f.tx, 0.04, 0.96) : o.x;
       o.ty = hasTarget ? DF.clamp(f.ty, 0.04, 0.96) : o.y;
-      o.turn = hasTarget ? DF.clamp(+f.turn || 2, 0.1, 16) : 0;
+      o.turn = hasTarget ? DF.clamp(+f.turn || 2, 0.1, 20) : 0;
       o.rest = 0;
+      o.dirHold = 0;
+      o.prey = +f.prey > 0 ? +f.prey : 0;
       o.dir = f.dir < 0 ? -1 : 1;
       o.nick = typeof f.nick === "string" ? f.nick.slice(0, 4) : "";
       return o;
@@ -189,13 +193,15 @@ DF.read = function (raw, now) {
   }
   if (!s.fish.length) s.fish = DF.fresh(now).fish;
   if (Array.isArray(raw.pellets)) {
-    s.pellets = raw.pellets.slice(0, 24).map(function (p) {
+    s.pellets = raw.pellets.slice(0, 24).map(function (p, i) {
       return p && typeof p === "object" ? {
+        id: +p.id || (i + 1),
         x: DF.clamp(+p.x || 0.5, 0.04, 0.96), y: DF.clamp(+p.y || 0.1, 0.02, 0.98),
         vy: DF.clamp(+p.vy || 0.08, 0.02, 0.4), age: DF.clamp(+p.age || 0, 0, 7200000)
       } : null;
     }).filter(Boolean);
   }
+  s.pelletSeq = +raw.pelletSeq > 0 ? Math.floor(+raw.pelletSeq) : s.pellets.length;
   if (Array.isArray(raw.log)) s.log = raw.log.slice(-12).filter(function (l) { return typeof l === "string"; });
   return { state: s, err: null };
 };
