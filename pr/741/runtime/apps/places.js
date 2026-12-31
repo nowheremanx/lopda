@@ -34,6 +34,7 @@ var CITIES=[
   ["guomao",39.9087,116.4610], ["qianmen",39.8990,116.3920], ["bund",31.2400,121.4850], ["lujiazui",31.2380,121.5010],
   ["zhujiang",23.1190,113.3220], ["huaqiang",22.5430,114.0850], ["chunxi",30.6560,104.0810], ["jiefangbei",29.5575,106.5772],
   ["xian",34.2610,108.9423], ["hubin",30.2590,120.1630], ["xinjiekou",32.0410,118.7840], ["central",22.2820,114.1580],
+  ["taipei",25.0420,121.5080],
   ["shibuya",35.6595,139.7005], ["midtown",40.7549,-73.9840], ["paris",48.8560,2.3470], ["london",51.5007,-0.1246]
 ];
 var K={o:null, ask:null, pick:-1, at:0, arm:"", busy:"", ctl:null, err:"", msg:"", typed:"", watch:null, focusWas:null}, sent=[], lettersP=null;
