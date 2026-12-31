@@ -53,7 +53,7 @@ async function played(map, caption, from, to) {
   while (R.t < to && !R.over) {
     if (R.t >= next && !(me.down > 0)) {
       next = R.t + 0.12; let goal = null, least = 1e9;
-      for (const o of R.orders) { if (o.on ? me.bag.length >= CK.TUNE.bag : o.by !== me) continue; const p = o.on ? o.shop : o.home, d = R.far(me, p) - (o.nag && !o.on ? 40 : 0); if (d < least) { least = d; goal = p; } }
+      for (const o of R.orders) { if (o.on ? me.bag.length >= R.size : o.by !== me) continue; const p = o.on ? o.shop : o.home, d = R.far(me, p) - (o.nag && !o.on ? 40 : 0); if (d < least) { least = d; goal = p; } }
       if (goal) {
         const via = (n) => Math.min(G.D[n][goal.a] + goal.at, G.D[n][goal.b] + goal.len - goal.at), here = me.from === goal.a && me.to === goal.b ? goal.at - me.d : me.from === goal.b && me.to === goal.a ? goal.len - goal.at - me.d : null;
         if (here !== null) { if (here < 0) R.steer(-me.hx, -me.hy); } else if (via(me.from) + me.d + 14 < via(me.to) + me.len - me.d) R.steer(-me.hx, -me.hy);

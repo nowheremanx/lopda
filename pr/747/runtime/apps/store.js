@@ -873,6 +873,9 @@ function saveKvSoon(appId){
 function flushKv(appId){
   clearTimeout(kvTimers[appId]); delete kvTimers[appId];
   if(!S.db || !Object.prototype.hasOwnProperty.call(S.kv,appId)) return Promise.resolve(true);
+  /* an app that saved nothing leaves nothing behind: an empty document here would make its next PAD.saveInfo
+     speak of a save that has no keys, which a careful app takes for a damaged one (decisions.md section 169) */
+  if(!kvSaved[appId] && !Object.keys(S.kv[appId]||{}).length) return Promise.resolve(true);
   var sid=localScriptId(appId), p;
   try{
     if(sid && LP.scripts) p=LP.scripts.saveData(sid, S.kv[appId]);
@@ -903,13 +906,14 @@ function warnSave(appId,e){
   else if(code==="newer") toast(tr("run.savenewer",{name:name}));
   else toast(tr("run.savereadfail",{name:name,code:code}));
 }
-/* the document's metadata without loading its keys into a running app */
+/* the document's metadata without loading its keys into a running app. No keys and no schema is "nothing saved", null
+   (SPEC.md section 6): runtimes up to 1.22.28 left such an empty document when an app was only opened and closed. */
 function saveInfo(appId){
   var sid=localScriptId(appId);
   if(sid && LP.scripts && LP.scripts.info) return LP.scripts.info(sid);
   if(kvLoaded[appId] && kvMeta[appId]){
-    if(!kvSaved[appId] && !Object.keys(S.kv[appId]||{}).length) return Promise.resolve(null);
     var m=kvMeta[appId];
+    if(!Object.keys(S.kv[appId]||{}).length && (!kvSaved[appId] || m.schema==null)) return Promise.resolve(null);
     return Promise.resolve(AS.info({schema:m.schema, app:m.app, updated:m.updated, bytes:AS.size(S.kv[appId])}));
   }
   if(!S.db) return Promise.resolve(null);
@@ -918,6 +922,7 @@ function saveInfo(appId){
     var rec=AS.read(own(s.data()), appId);
     if(rec.code) throw AS.error(rec.code);
     kvMeta[appId]=rec;
+    if(!Object.keys(rec.kv).length && rec.schema==null) return null;
     return AS.info(rec);
   },function(){ throw AS.error("readfail"); });
 }

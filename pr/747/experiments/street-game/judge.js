@@ -22,11 +22,11 @@ function judgeMap(CK, M, quick) {
   var kept = CK.GUOMAO, crashes = 0; CK.GUOMAO = M;
   function ride(seed, err, think, day) {
     var rnd = (function (a) { return function () { a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; })(seed * 31);
-    var R = CK.run({ seed: seed, day: day, heat: 0, gear: {} }), G = R.G, me = R.me, next = 0, seen = -1, asleep = false; R.begin();
+    var R = CK.run({ seed: seed, day: day, heat: 0, gear: { box: 1 } }), G = R.G, me = R.me, next = 0, seen = -1, asleep = false; R.begin();
     while (!R.over) {
       if (R.t >= next && me.down <= 0) {
         next = R.t + think; var goal = null, least = 1e9;
-        R.orders.forEach(function (o) { if (o.on ? me.bag.length >= CK.TUNE.bag : o.by !== me) return; var p = o.on ? o.shop : o.home, d = R.far(me, p); if (d < least) { least = d; goal = p; } });
+        R.orders.forEach(function (o) { if (o.on ? me.bag.length >= R.size : o.by !== me) return; var p = o.on ? o.shop : o.home, d = R.far(me, p); if (d < least) { least = d; goal = p; } });
         var road = me.from * 100 + me.to; if (road !== seen) { seen = road; asleep = rnd() < err; }
         if (goal && !asleep) {
           var via = function (n) { return Math.min(G.D[n][goal.a] + goal.at, G.D[n][goal.b] + goal.len - goal.at); };
