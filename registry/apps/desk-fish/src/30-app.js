@@ -186,7 +186,7 @@
       var near = DF.clamp(1 - d / 110, 0.4, 1);
       var push = sp.speed / 100 * 1.8 * near * (1 + sp.shy * 0.4);
       f.vx = (dx / d) * push;
-      f.vy = (dy / d) * push * 0.55;
+      f.vy = (dy / d) * push * 0.8;
       f.bolt = 1.1 + DF.rnd() * 0.3;
       f.dir = dx < 0 ? -1 : 1;
       f.dirHold = 0.9;
@@ -304,7 +304,7 @@
   /* ---------- live motion ---------- */
   /* pick a fresh cruising target inside the fish's own depth band, mostly ahead of it so it keeps
      gliding one way instead of doubling back; a rest keeps it hovering briefly */
-  function pickTarget(f, sp, leftPad, rightPad, rest) {
+  function pickTarget(f, sp, rest) {
     if (rest) {
       f.tx = f.x; f.ty = f.y; f.rest = 1;
       f.turn = 0.8 + DF.rnd() * 1.8;
@@ -317,29 +317,35 @@
     else if (f.x < 0.26) goRight = true;
     else if (DF.rnd() < 0.14) goRight = !goRight;
     var tx = goRight ? f.x + 0.16 + DF.rnd() * 0.44 : f.x - 0.16 - DF.rnd() * 0.44;
-    f.tx = DF.clamp(tx, leftPad + 0.06, 1 - rightPad - 0.06);
+    f.tx = DF.clamp(tx, 0.10, 0.90);
     var lo = sp.depth[0] + 0.03, hi = sp.depth[1] - 0.03;
     if (hi < lo) lo = hi = (sp.depth[0] + sp.depth[1]) / 2;
     f.ty = DF.clamp(lo + DF.rnd() * (hi - lo), 0.16, 0.90);
     f.turn = 9 + DF.rnd() * 9;
   }
+  /* turn in place around the body centre: f.x is the tail root, so a fish facing the other way needs
+     its anchor shifted by one body reach. The drawn body stays in the same spot while it turns. */
+  function faceDir(f, d, reach) {
+    if (d === f.dir) return;
+    f.x = DF.clamp(f.x + f.dir * reach, 0.03, 0.97);
+    f.dir = d;
+  }
   function stepFish(dt, L) {
     var q = DF.quality(S), speed = 0.4 + q * 0.6;
     for (var i = 0; i < S.fish.length; i++) {
       var f = S.fish[i], sp = DF.species(f.kind);
-      var targetX = null, targetY = null;
       /* f.x is the tail root, so the head and tail need different room at each pane */
       var grow = DF.fishStage(f) === 1 ? 0.78 : (DF.fishStage(f) === 2 ? 0.90 : 1.0);
       var bl = (sp.id === "lantern" ? 14 : sp.id === "veil" ? 13 : 16) * grow;
       var tl = (sp.id === "veil" ? 11 : 6) * grow;
-      var head = (bl + 2) / L.ww, tail = (tl + 2) / L.ww;
+      var head = (bl + 2) / L.ww, tail = (tl + 2) / L.ww, reach = (bl + 1) / L.ww;
       var leftPad = f.dir > 0 ? tail : head;
       var rightPad = f.dir > 0 ? head : tail;
       if (f.dirHold > 0) f.dirHold = Math.max(0, f.dirHold - dt);
       /* a hungry fish only notices a pellet that falls into its field of view: in front of its eye,
          inside a forward cone and within a short reach. Once spotted it remembers the pellet (prey id)
          even if the pellet sinks below its eye line. */
-      var hx = f.x + (f.dir > 0 ? 1 : -1) * (bl + 1) / L.ww, hy = f.y + 1 / L.wh;
+      var hx = f.x + (f.dir > 0 ? 1 : -1) * reach, hy = f.y + 1 / L.wh;
       var prey = null, best = 999;
       if (f.fed < 0.92) {
         if (f.prey) for (var p0 = 0; p0 < S.pellets.length; p0++) if (S.pellets[p0].id === f.prey) { prey = S.pellets[p0]; break; }
@@ -358,22 +364,28 @@
       var chasing = !!prey;
       var baseMax = sp.speed / 100 * speed;
       if (chasing) {
-        targetX = prey.x; targetY = prey.y;
-        /* flip heading only when the pellet is clearly behind the fish's centre and the last turn has
-           settled, so a fish never flickers left-right over one spot */
-        var cx = f.x + f.dir * head * 0.5;
-        if ((targetX - cx) * f.dir < -0.025 && f.dirHold <= 0) { f.dir = -f.dir; f.dirHold = 0.7; }
-        var mouthDir = f.dir;
-        leftPad = mouthDir > 0 ? tail : head;
-        rightPad = mouthDir > 0 ? head : tail;
+        /* a pellet that ends up behind the tail means the fish overshot: turn around in place and
+           come back mouth first, never swim tail-first after it */
+        if ((prey.x - f.x) * f.dir < -0.02 && f.dirHold <= 0) {
+          faceDir(f, -f.dir, reach);
+          f.dirHold = 0.6;
+        }
+        leftPad = f.dir > 0 ? tail : head;
+        rightPad = f.dir > 0 ? head : tail;
         f.turn = 0;
-        /* aim the tail root so the mouth, not the belly, meets the pellet */
-        var aimX = DF.clamp(targetX - mouthDir * (bl + 1) / L.ww, leftPad, 1 - rightPad);
-        var aimY = DF.clamp(targetY - 1 / L.wh, 0.16, 0.86);
-        var ddx = aimX - f.x, ddy = aimY - f.y, dd = Math.sqrt(ddx * ddx + ddy * ddy) + 0.001;
+        /* aim the tail root so the mouth, not the belly, meets the pellet; ease in as it gets close */
+        var aimX = DF.clamp(prey.x - f.dir * reach, leftPad, 1 - rightPad);
+        var aimY = DF.clamp(prey.y - 1 / L.wh, 0.16, 0.86);
+        var ddx = aimX - f.x, ddy = aimY - f.y, dd = Math.sqrt(ddx * ddx + ddy * ddy);
         var surge = sp.speed / 100 * 1.8;
-        f.vx += ((ddx / dd) * surge - f.vx) * Math.min(1, dt * 3.6);
-        f.vy += ((ddy / dd) * surge - f.vy) * Math.min(1, dt * 3.6);
+        var spd = Math.min(surge, dd * 3.2);
+        if (dd > 0.001) {
+          f.vx += ((ddx / dd) * spd - f.vx) * Math.min(1, dt * 4);
+          f.vy += ((ddy / dd) * spd - f.vy) * Math.min(1, dt * 4);
+        } else {
+          f.vx += (0 - f.vx) * Math.min(1, dt * 4);
+          f.vy += (0 - f.vy) * Math.min(1, dt * 4);
+        }
       } else if (f.bolt > 0) {
         /* startled: keep darting away from the knock, no idle steering */
         f.turn = 0;
@@ -381,15 +393,23 @@
         /* idle cruising: steer for a point inside its own layer and pick a new one on arrival, so a fish
            keeps crossing the glass instead of hovering against a wall or corner */
         f.turn -= dt;
-        if (f.turn <= 0 || typeof f.tx !== "number" || typeof f.ty !== "number") pickTarget(f, sp, leftPad, rightPad, false);
+        if (f.turn <= 0 || typeof f.tx !== "number" || typeof f.ty !== "number") pickTarget(f, sp, false);
+        /* if the chosen point is behind the fish, turn around in place first and then swim forward */
+        if ((f.tx - f.x) * f.dir < -0.02 && f.dirHold <= 0) {
+          faceDir(f, -f.dir, reach);
+          f.dirHold = 0.6;
+          leftPad = f.dir > 0 ? tail : head;
+          rightPad = f.dir > 0 ? head : tail;
+        }
         var wx = f.tx - f.x, wy2 = f.ty - f.y, wd = Math.sqrt(wx * wx + wy2 * wy2);
         if (!f.rest && wd < 0.05) {
-          pickTarget(f, sp, leftPad, rightPad, DF.rnd() < 0.22);
+          pickTarget(f, sp, DF.rnd() < 0.22);
           wx = f.tx - f.x; wy2 = f.ty - f.y; wd = Math.sqrt(wx * wx + wy2 * wy2);
         }
         var cruise = sp.speed / 100 * speed * 0.7;
-        f.vx += ((wx / (wd + 0.001)) * cruise - f.vx) * Math.min(1, dt * 1.5);
-        f.vy += ((wy2 / (wd + 0.001)) * cruise * 0.75 - f.vy) * Math.min(1, dt * 1.1);
+        var cspd = Math.min(cruise, wd * 2.2);
+        f.vx += ((wx / (wd + 0.001)) * cspd - f.vx) * Math.min(1, dt * 1.6);
+        f.vy += ((wy2 / (wd + 0.001)) * cspd * 0.75 - f.vy) * Math.min(1, dt * 1.2);
       }
       /* ease away from the glass before a fin can touch it */
       if (f.x < leftPad + 0.06) f.vx += (0.035 - f.vx) * Math.min(1, dt * 3);
@@ -397,19 +417,25 @@
       /* only the top and bottom of the glass are hard limits; a fish outside its depth band eases home */
       if (f.y < 0.18) f.vy += (0.025 - f.vy) * Math.min(1, dt * 3);
       if (f.y > 0.92) f.vy += (-0.025 - f.vy) * Math.min(1, dt * 3);
-      if (f.bolt > 0) { f.bolt -= dt; f.vx *= 1.015; }
+      if (f.bolt > 0) f.bolt -= dt;
       var vmax = baseMax * (chasing ? 1.8 : 1) * (f.fed < 0.25 && !chasing ? 0.7 : 1) * (f.bolt > 0 ? 1.8 : 1);
       f.vx = DF.clamp(f.vx, -vmax, vmax);
-      f.vy = DF.clamp(f.vy, -vmax * 0.65, vmax * 0.65);
+      var vyMax = vmax * (f.bolt > 0 ? 0.8 : 0.65);
+      f.vy = DF.clamp(f.vy, -vyMax, vyMax);
       /* turn only when the fish is really swimming the other way, with a pause between turns */
       if (!chasing && f.bolt <= 0 && f.dirHold <= 0) {
         var flipAt = Math.max(0.012, baseMax * 0.35);
-        if ((f.dir > 0 && f.vx < -flipAt) || (f.dir < 0 && f.vx > flipAt)) { f.dir = -f.dir; f.dirHold = 0.8; }
+        if ((f.dir > 0 && f.vx < -flipAt) || (f.dir < 0 && f.vx > flipAt)) {
+          faceDir(f, -f.dir, reach);
+          f.dirHold = 0.8;
+          leftPad = f.dir > 0 ? tail : head;
+          rightPad = f.dir > 0 ? head : tail;
+        }
       }
       f.x = DF.clamp(f.x + f.vx * dt, leftPad, 1 - rightPad);
       f.y = DF.clamp(f.y + f.vy * dt, 0.14, 0.96);
       /* eat when the mouth, not the tail root, meets the pellet */
-      var mx = f.x + (f.dir > 0 ? 1 : -1) * (bl + 1) / L.ww, my = f.y + 1 / L.wh;
+      var mx = f.x + (f.dir > 0 ? 1 : -1) * reach, my = f.y + 1 / L.wh;
       for (var q2 = S.pellets.length - 1; q2 >= 0; q2--) {
         var e = S.pellets[q2], ex = e.x - mx, ey = (e.y - my) * 1.6;
         if (ex * ex + ey * ey < 0.0022) {
