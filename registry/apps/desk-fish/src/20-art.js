@@ -1,0 +1,509 @@
+/* The desk, the tank and everything in it. One tone buffer for the whole stage, written with putImageData.
+   Layout fills the phone: extra height becomes more wall above the desk; the control keys live in the desk front. */
+DF.art = (function () {
+  var P = DF.PAPER, M = DF.MID, D = DF.DARK, I = DF.INK;
+  var B8 = [0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26,
+    12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22,
+    3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25,
+    15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21];
+
+  function buf(w, h) { return new Uint8Array(w * h); }
+  function dot(b, W, H, x, y, c) {
+    x = Math.round(x); y = Math.round(y);
+    if (x >= 0 && y >= 0 && x < W && y < H) b[y * W + x] = c;
+  }
+  function rect(b, W, H, x, y, w, h, c) {
+    var x0 = Math.max(0, Math.round(x)), y0 = Math.max(0, Math.round(y));
+    var x1 = Math.min(W, Math.round(x + w)), y1 = Math.min(H, Math.round(y + h));
+    for (var yy = y0; yy < y1; yy++) for (var xx = x0; xx < x1; xx++) b[yy * W + xx] = c;
+  }
+  function dith(b, W, H, x, y, w, h, c0, c1, lv) {
+    var x0 = Math.max(0, Math.round(x)), y0 = Math.max(0, Math.round(y));
+    var x1 = Math.min(W, Math.round(x + w)), y1 = Math.min(H, Math.round(y + h));
+    for (var yy = y0; yy < y1; yy++) for (var xx = x0; xx < x1; xx++) {
+      var on = (B8[(yy & 7) * 8 + (xx & 7)] + 0.5) / 64 < lv;
+      b[yy * W + xx] = on ? c1 : c0;
+    }
+  }
+  function line(b, W, H, x0, y0, x1, y1, c) {
+    x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+    var dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1, dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1, e = dx + dy;
+    for (;;) {
+      dot(b, W, H, x0, y0, c);
+      if (x0 === x1 && y0 === y1) break;
+      var e2 = 2 * e;
+      if (e2 >= dy) { e += dy; x0 += sx; }
+      if (e2 <= dx) { e += dx; y0 += sy; }
+    }
+  }
+
+  /* lopix12 glyphs, shared with the title screen by the bundler's font block */
+  var GLYPHS = {}, CELL = 13;
+  function glyph(ch) {
+    if (GLYPHS[ch]) return GLYPHS[ch];
+    var F = (typeof LoTitle !== "undefined" && LoTitle.fontData) ? LoTitle.fontData() : null;
+    CELL = F ? F.cell : 13;
+    var src = F && (F.glyphs[ch] || F.glyphs["?"]), adv = 5, m = null, i;
+    if (src) {
+      var cut = src.indexOf(":");
+      adv = +src.slice(0, cut);
+      var raw = atob(src.slice(cut + 1));
+      m = new Uint8Array(CELL * adv);
+      for (i = 0; i < m.length; i++) m[i] = (raw.charCodeAt(i >> 3) >> (7 - (i & 7))) & 1;
+    }
+    return (GLYPHS[ch] = { w: adv, h: CELL, m: m });
+  }
+  function textWidth(str, k) {
+    var w = 0, a = Array.from(String(str));
+    for (var i = 0; i < a.length; i++) w += glyph(a[i]).w * (k || 1);
+    return w;
+  }
+  function text(b, W, H, str, x, y, c, k) {
+    k = k || 1;
+    var a = Array.from(String(str)), cx = Math.round(x);
+    for (var n = 0; n < a.length; n++) {
+      var g = glyph(a[n]);
+      for (var yy = 0; yy < g.h; yy++) for (var xx = 0; xx < g.w; xx++) {
+        if (g.m && g.m[yy * g.w + xx]) rect(b, W, H, cx + xx * k, y + yy * k, k, k, c);
+      }
+      cx += g.w * k;
+    }
+    return cx;
+  }
+
+  /* whole-stage geometry; W is 160, H grows with the phone's aspect */
+  function layout(W, H) {
+    var deskY = H - 48;
+    var tx = 22, tw = 116, th = DF.clamp(Math.round(H * 0.34), 66, 104), ty = deskY - th - 2;
+    var keys = [];
+    var labels = DF.LANG === "en" ? ["FEED", "WATER", "WIPE", "ADD"] : ["喂食", "换水", "擦缸", "添鱼"];
+    var kw = 36, gap = 3, kx = Math.round((W - (kw * 4 + gap * 3)) / 2), ky = deskY + 7;
+    for (var i = 0; i < 4; i++) keys.push({ id: ["feed", "change", "wipe", "add"][i], label: labels[i], x: kx + i * (kw + gap), y: ky, w: kw, h: 25 });
+    var hudY = Math.max(2, ty - 46);
+    var lampY = Math.max(hudY + 16, ty - 28);
+    return {
+      W: W, H: H, deskY: deskY, hudY: hudY,
+      tx: tx, ty: ty, tw: tw, th: th,
+      wx: tx + 3, wy: ty + 6, ww: tw - 6, wh: th - 15,
+      lamp: { x: tx + tw - 42, y: lampY, w: 28, h: ty - lampY },
+      keys: keys
+    };
+  }
+
+  /* tone shifts for a dim lamp or cloudy water: never add contrast that isn't there */
+  function shade(t, dim, pale) {
+    if (dim) t = Math.min(3, t + 1);
+    if (pale && t <= 1) t = Math.min(3, t + 1);
+    return t;
+  }
+  function oval(b, W, H, cx, cy, rx, ry, fill, edge) {
+    cx = Math.round(cx); cy = Math.round(cy);
+    for (var y = -ry; y <= ry; y++) {
+      var f = Math.sqrt(Math.max(0, 1 - (y * y) / ((ry + 0.4) * (ry + 0.4))));
+      var half = Math.max(1, Math.round(rx * f));
+      var c = (y === -ry || y === ry) ? edge : (y > ry * 0.4 ? shade(fill, false, true) : fill);
+      rect(b, W, H, cx - half, cy + y, half * 2 + 1, 1, c);
+      if (y > -ry && y < ry) dot(b, W, H, cx - half, cy + y, edge);
+      if (y > -ry && y < ry) dot(b, W, H, cx + half, cy + y, edge);
+    }
+  }
+
+  /* four original fish, drawn from shapes so they grow through three sizes */
+  function fish(b, W, H, f, L, t, dim, pale) {
+    var sp = DF.species(f.kind);
+    var stage = DF.fishStage(f);
+    var grow = stage === 1 ? 0.72 : (stage === 2 ? 0.88 : 1.0);
+    var frame = Math.floor(t * (3.2 + DF.quality({ water: 100 }) * 0.2) + f.phase * 2) & 1;
+    var wag = frame ? 1 : -1;
+    var rx = Math.round((sp.id === "lantern" ? 7.6 : sp.id === "veil" ? 6.4 : sp.id === "whisker" ? 8.2 : 7.0) * grow);
+    var ry = Math.round((sp.id === "lantern" ? 5.1 : sp.id === "veil" ? 3.9 : sp.id === "whisker" ? 3.2 : 3.2) * grow);
+    var fx = Math.round(L.wx + f.x * L.ww), fy = Math.round(L.wy + f.y * (L.wh - 7));
+    var dir = f.dir < 0 ? -1 : 1;
+    var fill = shade(sp.id === "whisker" ? D : P, dim, pale);
+    var edge = shade(sp.id === "whisker" ? I : D, dim, pale);
+    var tail = shade(sp.id === "veil" ? M : D, dim, pale);
+    var hx = fx + dir * rx;             /* head side */
+    var tx0 = fx - dir * (rx + 1);      /* tail root */
+
+    /* soft shadow on the gravel below */
+    var depth = DF.clamp(f.y, 0, 1);
+    if (depth > 0.5) rect(b, W, H, fx - rx, L.wy + L.wh + 1, rx * 2, 1, I);
+
+    /* tail: two-triangle fork, one px of wag */
+    var tlen = sp.id === "veil" ? Math.round(8 * grow) : Math.round(4 * grow);
+    for (var i = 0; i < tlen; i++) {
+      var spread = Math.max(0, Math.round((i + 1) * (sp.id === "veil" ? 0.7 : 0.9)));
+      var yy = fy + Math.round(wag * i / Math.max(1, tlen));
+      var txp = tx0 - dir * i;
+      if (sp.id === "veil") {
+        dot(b, W, H, txp, yy - spread, tail);
+        dot(b, W, H, txp, yy, shade(M, dim, pale));
+        dot(b, W, H, txp, yy + spread, tail);
+      } else {
+        dot(b, W, H, txp, yy - spread, tail);
+        dot(b, W, H, txp, yy + spread, tail);
+        if (i < tlen - 1) dot(b, W, H, txp, yy, edge);
+      }
+    }
+    /* body */
+    oval(b, W, H, fx, fy, rx, ry, fill, edge);
+    /* species marks */
+    if (sp.id === "minnow") {
+      rect(b, W, H, fx - dir * 1, fy - ry, 1, ry * 2 + 1, shade(I, dim, true));
+      rect(b, W, H, fx - dir * 3, fy - ry + 1, 1, ry * 2 - 1, shade(I, dim, true));
+    } else if (sp.id === "lantern") {
+      /* a little lure stalk and a paper bulb above the head */
+      var lx = hx - dir * 1, ly = fy - ry - 2;
+      line(b, W, H, lx, fy - ry, lx + dir, ly + 1, edge);
+      rect(b, W, H, lx + dir - 1, ly - 1, 2, 2, dim ? M : P);
+      dot(b, W, H, fx - dir * 2, fy + ry - 1, shade(M, dim, pale));
+    } else if (sp.id === "veil") {
+      /* a long dorsal fin */
+      for (var d = 0; d < 4; d++) dot(b, W, H, fx - dir * d, fy - ry - 1 - (d === 1 ? 1 : 0), shade(M, dim, pale));
+      rect(b, W, H, fx - 1, fy, Math.max(2, rx), 1, shade(M, dim, pale));
+    } else if (sp.id === "whisker") {
+      /* two barbels at the mouth and a flat dark back */
+      dot(b, W, H, hx + dir, fy + 1, edge);
+      dot(b, W, H, hx + dir * 2, fy + 2, edge);
+      rect(b, W, H, fx - rx + 1, fy - ry, rx * 2 - 1, 1, I);
+    }
+    /* eye */
+    dot(b, W, H, hx - dir * 2, fy - Math.max(0, Math.floor(ry / 2)), sp.id === "whisker" ? P : I);
+  }
+
+  function plant(b, W, H, L, pl, t, dim) {
+    var slot = L.plants ? L.plants.indexOf(pl) : 0;
+    var px = L.wx + [12, 24, L.ww - 26, L.ww - 12][slot % 4];
+    var base = L.wy + L.wh + 4;
+    var h = Math.round((pl.kind === "tall" ? 34 : pl.kind === "fern" ? 24 : 18) * (0.5 + pl.growth * 0.5));
+    var sway = Math.sin(t * 0.9 + pl.phase) * 1.6;
+    var tone = shade(pl.kind === "fern" ? D : M, dim, false);
+    var hi = shade(P, dim, false);
+    if (pl.kind === "grass") {
+      for (var i = -2; i <= 2; i++) {
+        var bx = px + i * 2, hh = h - Math.abs(i) * 2;
+        for (var y = 0; y < hh; y++) {
+          dot(b, W, H, bx + sway * y / hh, base - y, i % 2 ? tone : hi);
+        }
+      }
+    } else if (pl.kind === "fern") {
+      line(b, W, H, px, base, px + sway, base - h, tone);
+      for (var j = 3; j < h; j += 4) {
+        var lx = px + sway * j / h, ly = base - j;
+        line(b, W, H, lx, ly, lx - 4, ly - 2, tone);
+        line(b, W, H, lx, ly, lx + 4, ly - 2, hi);
+      }
+    } else {
+      for (var s = -1; s <= 1; s += 2) {
+        var topx = px + sway + s * 5, topy = base - h + (s > 0 ? 3 : 0);
+        line(b, W, H, px, base, topx, topy, tone);
+        oval(b, W, H, topx, topy, 3, 2, tone, shade(I, dim, false));
+        dot(b, W, H, topx - 1, topy - 1, hi);
+      }
+    }
+  }
+
+  function wall(b, W, H, L, s, t, on) {
+    var hour = new Date(s.t).getHours();
+    var night = !on && (hour < 6 || hour >= 19);
+    /* wallpaper: paper with faint vertical seams and a shaded top edge, no all-over grain */
+    rect(b, W, H, 0, 0, W, L.deskY, P);
+    for (var x = 8; x < W; x += 54) rect(b, W, H, x, 0, 1, L.deskY, M);
+    dith(b, W, H, 0, 0, W, 8, P, M, 0.22);
+    rect(b, W, H, 0, L.deskY - 5, W, 5, M);
+    dith(b, W, H, 0, L.deskY - 8, W, 3, P, M, 0.30);
+
+    /* a shelf above the window on tall screens: three books, a clock, a trailing plant */
+    if (L.ty > 158) {
+      var sy = 14;
+      rect(b, W, H, 10, sy + 14, 94, 3, I);
+      rect(b, W, H, 12, sy + 12, 90, 2, D);
+      rect(b, W, H, 16, sy + 2, 6, 12, D);
+      rect(b, W, H, 17, sy + 3, 4, 1, P);
+      rect(b, W, H, 23, sy, 7, 14, I);
+      rect(b, W, H, 24, sy + 2, 5, 1, P);
+      rect(b, W, H, 31, sy + 4, 6, 10, M);
+      rect(b, W, H, 32, sy + 5, 4, 1, I);
+      /* small round clock */
+      oval(b, W, H, 60, sy + 6, 7, 7, P, I);
+      line(b, W, H, 60, sy + 6, 60, sy + 2, I);
+      line(b, W, H, 60, sy + 6, 63, sy + 7, I);
+      /* a pot with a hanging vine */
+      rect(b, W, H, 82, sy + 6, 12, 8, D);
+      rect(b, W, H, 81, sy + 4, 14, 3, I);
+      for (var v = 0; v < 16; v++) {
+        var vx = 88 + Math.round(Math.sin(v * 0.4 + t * 0.5) * 3);
+        dot(b, W, H, vx, sy + 14 + v, v % 3 === 0 ? I : D);
+        if (v % 4 === 1) dot(b, W, H, vx - 2, sy + 14 + v, M);
+      }
+    }
+    /* window, anchored above the tank when there is room */
+    if (L.ty > 78) {
+      var wy = Math.max(L.ty > 158 ? 45 : 8, L.ty - 108), wx = 12, ww = 38, wh = 40;
+      rect(b, W, H, wx - 2, wy - 2, ww + 4, wh + 4, I);
+      var sky = night ? I : (hour >= 17 || hour < 8 ? D : M);
+      rect(b, W, H, wx, wy, ww, wh, sky);
+      if (night) {
+        dith(b, W, H, wx, wy, ww, wh, I, D, 0.16);
+        dot(b, W, H, wx + 29, wy + 8, P); dot(b, W, H, wx + 31, wy + 8, P);
+        dot(b, W, H, wx + 30, wy + 6, P); dot(b, W, H, wx + 30, wy + 10, P);
+        dot(b, W, H, wx + 8, wy + 10, P); dot(b, W, H, wx + 18, wy + 24, P);
+      } else {
+        dith(b, W, H, wx, wy, ww, wh - 14, sky, P, hour >= 17 || hour < 8 ? 0.35 : 0.55);
+        rect(b, W, H, wx, wy + wh - 12, ww, 12, D);
+        rect(b, W, H, wx + 4, wy + wh - 15, 10, 3, D);
+        rect(b, W, H, wx + 22, wy + wh - 17, 12, 5, D);
+        dot(b, W, H, wx + 27, wy + wh - 15, P);
+      }
+      rect(b, W, H, wx + ww / 2 - 1, wy, 2, wh, P);
+      rect(b, W, H, wx, wy + wh / 2 - 1, ww, 2, P);
+      rect(b, W, H, wx - 4, wy + wh + 2, ww + 8, 3, D);
+      rect(b, W, H, wx - 4, wy + wh + 2, ww + 8, 1, P);
+      /* a small plant on the sill */
+      if (L.ty > 100) {
+        rect(b, W, H, wx + 28, wy + wh - 4, 7, 6, I);
+        for (var lf = 0; lf < 6; lf++) {
+          var lx = wx + 31 + Math.round(Math.sin(lf * 1.7 + t * 0.6) * 2), ly = wy + wh - 5 - lf;
+          dot(b, W, H, lx, ly, D);
+          if (lf % 2) dot(b, W, H, lx + 2, ly - 1, M);
+        }
+      }
+    }
+    /* calendar on the wall, right */
+    if (L.ty > 78) {
+      var cx = W - 30, cy = L.ty > 158 ? 45 : Math.max(8, L.ty - 100);
+      rect(b, W, H, cx, cy, 20, 24, I);
+      rect(b, W, H, cx + 1, cy + 1, 18, 22, P);
+      rect(b, W, H, cx + 1, cy + 1, 18, 6, on ? D : M);
+      rect(b, W, H, cx + 8, cy - 2, 3, 3, I);
+      text(b, W, H, String(new Date(s.t).getDate()), cx + 5, cy + 9, I, 1);
+    }
+    /* a thin cable from the lamp down the wall to a socket */
+    if (L.ty > 48) {
+      line(b, W, H, L.lamp.x + L.lamp.w + 1, L.lamp.y + 8, W - 7, L.lamp.y + 8, I);
+      line(b, W, H, W - 7, L.lamp.y + 8, W - 7, L.deskY - 12, I);
+      rect(b, W, H, W - 10, L.deskY - 12, 6, 7, M);
+      rect(b, W, H, W - 9, L.deskY - 11, 2, 3, I);
+    }
+    /* the day's HUD line, clear of the lamp */
+    var hudY = L.hudY;
+    var left = s.days + (DF.LANG === "en" ? "D  " : "天 ") + s.fish.length + (DF.LANG === "en" ? "F" : "尾");
+    text(b, W, H, left, L.tx, hudY, I, 1);
+    var lampLabel = s.lamp === "auto" ? (DF.LANG === "en" ? "AUTO" : "自动") : (on ? DF.T.on : DF.T.off);
+    var lw = textWidth(lampLabel, 1);
+    text(b, W, H, lampLabel, L.tx + L.tw - lw, hudY, on ? I : D, 1);
+    /* water gauge */
+    var gx = L.tx + 48, gy = hudY + 4, gw = 24;
+    rect(b, W, H, gx, gy, gw, 6, I);
+    rect(b, W, H, gx + 1, gy + 1, gw - 2, 4, P);
+    rect(b, W, H, gx + 1, gy + 1, Math.round((gw - 2) * DF.quality(s)), 4, s.water > 45 ? I : D);
+  }
+
+  function desk(b, W, H, L, t, dim) {
+    /* surface, front and grain */
+    rect(b, W, H, 0, L.deskY, W, 2, P);
+    rect(b, W, H, 0, L.deskY + 2, W, 4, D);
+    rect(b, W, H, 0, L.deskY + 6, W, H - L.deskY - 6, D);
+    dith(b, W, H, 0, L.deskY + 6, W, 4, D, I, 0.35);
+    for (var y = L.deskY + 15; y < H; y += 12) rect(b, W, H, (y * 23) % 46, y, 34 + (y % 3) * 13, 1, I);
+    /* mug on the left with steam */
+    var mx = 6, my = L.deskY - 12;
+    rect(b, W, H, mx, my, 11, 12, I);
+    rect(b, W, H, mx + 1, my + 1, 9, 10, M);
+    rect(b, W, H, mx + 2, my + 1, 7, 2, P);
+    rect(b, W, H, mx + 11, my + 2, 3, 6, I);
+    rect(b, W, H, mx + 11, my + 3, 2, 4, P);
+    for (var st = 0; st < 3; st++) {
+      var v = (t * 0.22 + st * 0.34) % 1;
+      dot(b, W, H, mx + 5 + Math.sin(v * 7 + st * 2) * 2, my - 2 - v * 12, v < 0.7 ? M : D);
+    }
+    /* two books and a pencil on the right */
+    rect(b, W, H, 141, L.deskY - 4, 14, 4, I);
+    rect(b, W, H, 142, L.deskY - 3, 12, 2, P);
+    rect(b, W, H, 143, L.deskY - 8, 12, 4, M);
+    rect(b, W, H, 143, L.deskY - 8, 12, 1, I);
+    rect(b, W, H, 145, L.deskY - 7, 8, 1, P);
+    line(b, W, H, 140, L.deskY - 10, 151, L.deskY - 10, I);
+    /* keys engraved in the desk front */
+    for (var i = 0; i < L.keys.length; i++) {
+      var k = L.keys[i], down = DF.art.pressed === k.id;
+      rect(b, W, H, k.x, k.y, k.w, k.h, down ? P : I);
+      rect(b, W, H, k.x + 1, k.y + 1, k.w - 2, k.h - 2, down ? I : P);
+      var tw = textWidth(k.label, 1);
+      text(b, W, H, k.label, k.x + Math.round((k.w - tw) / 2), k.y + 7, down ? P : I, 1);
+    }
+  }
+
+  function tank(b, W, H, L, s, t, on) {
+    var tx = L.tx, ty = L.ty, tw = L.tw, th = L.th, wx = L.wx, wy = L.wy, ww = L.ww, wh = L.wh;
+    var dim = !on, pale = s.water < 42;
+    /* shadow on the desk */
+    dith(b, W, H, tx - 3, L.deskY - 1, tw + 6, 5, P, I, 0.55);
+    /* lamp cone outside the glass */
+    if (on) {
+      for (var cy = ty - 10; cy < ty + 26; cy++) {
+        var half = 6 + (cy - ty + 10) * 0.45, cx = tx + tw - 32 - (cy - ty + 10) * 0.20;
+        dith(b, W, H, Math.round(cx - half), cy, Math.round(half * 2), 1, P, M, 0.22);
+      }
+    }
+    /* water: flat mid body, one paper band at the surface, one dark band at depth, narrow Bayer transitions */
+    var baseTone = dim ? D : M;
+    rect(b, W, H, wx, wy, ww, wh, baseTone);
+    rect(b, W, H, wx, wy, ww, 7, dim ? M : P);
+    dith(b, W, H, wx, wy + 7, ww, 5, dim ? M : P, baseTone, 0.5);
+    var deepY = wy + wh - 14;
+    dith(b, W, H, wx, deepY, ww, 5, baseTone, dim ? I : D, 0.5);
+    rect(b, W, H, wx, deepY + 5, ww, 9, dim ? I : D);
+    if (s.water < 60) dith(b, W, H, wx, wy + 12, ww, wh - 26, baseTone, D, (60 - s.water) / 180);
+    if (on) {
+      /* one clear shaft of lamp light through the water */
+      for (var sy = wy + 4; sy < deepY; sy++) {
+        var sx = tx + tw - 36 - (sy - wy) * 0.20, sw = 7 + (sy - wy) * 0.10;
+        dith(b, W, H, Math.round(sx), sy, Math.round(sw), 1, baseTone, P, 0.24);
+      }
+    }
+    /* waterline ripple */
+    for (var x = wx; x < wx + ww; x++) {
+      var y = wy + Math.round(Math.sin(x * 0.16 + t * 1.6) * 0.7);
+      dot(b, W, H, x, y, dim ? M : P);
+      dot(b, W, H, x, y + 1, D);
+    }
+    /* algae on the glass and back pane */
+    if (s.algae > 8) {
+      var wipeX = -1;
+      if (s.anim && s.anim.kind === "wipe") {
+        var u = DF.clamp((t - s.anim.start) / s.anim.dur, 0, 1);
+        wipeX = wx + u * ww;
+      }
+      var specks = Math.floor(s.algae * 0.9);
+      for (var a = 0; a < specks; a++) {
+        var side = a % 2;
+        var ax = side ? wx + 2 + (a * 7) % 10 : wx + ww - 12 + (a * 11) % 10;
+        var ay = wy + 3 + ((a * 29 + a * a * 11) % (wh - 5));
+        if (s.algae > 60 && a % 5 === 0) ax = wx + 8 + ((a * 23) % (ww - 16));
+        if (wipeX >= 0 && ax < wipeX + 6 && ax > wipeX - 22) continue;
+        dot(b, W, H, ax, ay, a % 4 === 0 ? I : D);
+      }
+    }
+    /* plants */
+    L.plants = s.plants;
+    for (var pi = 0; pi < s.plants.length; pi++) plant(b, W, H, L, s.plants[pi], t, dim);
+    /* gravel and stones */
+    rect(b, W, H, wx, wy + wh - 2, ww, 7, D);
+    for (var gx = wx; gx < wx + ww; gx++) {
+      var hh = (gx * 37 + gx * gx * 13) % 11;
+      dot(b, W, H, gx, wy + wh - 2 + (hh % 3), hh > 7 ? shade(M, dim, false) : I);
+      if (hh > 5) dot(b, W, H, gx, wy + wh + 2, hh > 8 ? shade(P, dim, false) : M);
+    }
+    rect(b, W, H, wx + 76, wy + wh - 5, 9, 4, I);
+    rect(b, W, H, wx + 77, wy + wh - 5, 4, 1, M);
+    rect(b, W, H, wx + 30, wy + wh - 4, 6, 3, I);
+    /* air tube and stone */
+    rect(b, W, H, wx + 3, wy + 2, 2, wh - 6, I);
+    rect(b, W, H, wx + 2, wy + wh - 5, 6, 4, I);
+    rect(b, W, H, wx + 3, wy + wh - 5, 4, 1, M);
+    /* bubbles */
+    for (var bi = 0; bi < 5; bi++) {
+      var bu = (t * 0.34 + bi * 0.21) % 1;
+      var bx = wx + 5 + Math.round(Math.sin(bu * 9 + bi) * 1.6), by = Math.round(wy + wh - 6 - bu * (wh - 9));
+      dot(b, W, H, bx, by, dim ? M : P);
+      dot(b, W, H, bx - 1, by + 1, D);
+    }
+    /* sinking pellets and feeding ripples */
+    for (var pe = 0; pe < s.pellets.length; pe++) {
+      var p = s.pellets[pe];
+      dot(b, W, H, wx + p.x * ww, wy + p.y * wh, I);
+      dot(b, W, H, wx + p.x * ww + 1, wy + p.y * wh, D);
+    }
+    if (s.anim && s.anim.kind === "feed") {
+      var fu = DF.clamp((t - s.anim.start) / s.anim.dur, 0, 1);
+      var rx2 = wx + s.anim.x * ww, ry2 = wy + 2;
+      var rad = Math.round(fu * 9);
+      dot(b, W, H, rx2 - rad, ry2, P); dot(b, W, H, rx2 + rad, ry2, P);
+    }
+    /* fish, back to front: deeper fish first */
+    var order = s.fish.slice().sort(function (a, b) { return b.y - a.y; });
+    for (var fi = 0; fi < order.length; fi++) fish(b, W, H, order[fi], L, t, dim, pale);
+    /* glass frame, rim, reflections, water-change level */
+    var levelDrop = 0;
+    if (s.anim && s.anim.kind === "change") {
+      var cu = DF.clamp((t - s.anim.start) / s.anim.dur, 0, 1);
+      levelDrop = Math.round(Math.sin(cu * Math.PI) * 12);
+      /* fresh water pouring in from the right */
+      if (cu > 0.35) for (var dy = wy; dy < wy + wh - levelDrop; dy += 2) dot(b, W, H, wx + ww - 5 + Math.round(Math.sin(dy + t * 9)), dy, P);
+    }
+    if (levelDrop > 0) {
+      rect(b, W, H, wx, wy, ww, levelDrop, dim ? M : P);
+      rect(b, W, H, wx, wy + levelDrop, ww, 1, I);
+    }
+    rect(b, W, H, tx, ty, tw, 4, I);
+    rect(b, W, H, tx + 2, ty, tw - 4, 1, M);
+    rect(b, W, H, tx, ty + 4, 2, th - 4, I);
+    rect(b, W, H, tx + tw - 2, ty + 4, 2, th - 4, I);
+    rect(b, W, H, tx, ty + th - 2, tw, 3, I);
+    rect(b, W, H, tx + 1, ty + th - 2, tw - 2, 1, D);
+    /* 1px reflections on the glass */
+    rect(b, W, H, tx + 3, ty + 8, 1, 26, dim ? M : P);
+    rect(b, W, H, tx + 5, ty + 8, 1, 10, dim ? M : P);
+    rect(b, W, H, tx + tw - 5, ty + 12, 1, 22, dim ? M : P);
+    /* wipe scraper */
+    if (s.anim && s.anim.kind === "wipe") {
+      var wu = DF.clamp((t - s.anim.start) / s.anim.dur, 0, 1);
+      var sx2 = Math.round(wx + wu * (ww - 4));
+      rect(b, W, H, sx2, ty + 5, 2, th - 9, I);
+      rect(b, W, H, sx2 + 2, ty + 5, 1, th - 9, P);
+      for (var bw = 0; bw < 4; bw++) dot(b, W, H, sx2 - 2 - bw * 2, ty + 12 + ((bw * 17) % (th - 20)), P);
+    }
+    /* the clamp lamp on the rim */
+    var lx = L.lamp.x, ly = L.lamp.y;
+    rect(b, W, H, lx + 14, ty - 4, 12, 4, I);
+    line(b, W, H, lx + 20, ty - 4, lx + 20, ly + 8, I);
+    line(b, W, H, lx + 20, ly + 8, lx + 10, ly + 2, I);
+    for (var sr = 0; sr < 8; sr++) {
+      var sw = 7 + sr * 2;
+      rect(b, W, H, lx + 6 - Math.floor(sr / 2), ly + sr, sw, 1, sr < 2 ? I : D);
+      rect(b, W, H, lx + 6 - Math.floor(sr / 2), ly + sr, 2, 1, I);
+    }
+    rect(b, W, H, lx + 3, ly + 8, 22, 2, on ? P : I);
+    rect(b, W, H, lx + 3, ly + 10, 22, 1, I);
+    dot(b, W, H, lx + 20, ly + 12, on ? P : M);
+  }
+
+  /* a paper sheet over the tank for picking a fish, help or the away note */
+  function sheet(b, W, H, L, box, title, rows, sel) {
+    var x = box.x, y = box.y, w = box.w, h = box.h;
+    dith(b, W, H, 0, 0, W, H, I, I, 0.5);
+    rect(b, W, H, x, y, w, h, I);
+    rect(b, W, H, x + 2, y + 2, w - 4, h - 4, P);
+    rect(b, W, H, x + 2, y + 2, w - 4, 2, D);
+    text(b, W, H, title, x + 7, y + 7, I, 1);
+    rect(b, W, H, x + 5, y + 21, w - 10, 1, D);
+    for (var i = 0; i < rows.length; i++) {
+      var ry = y + 25 + i * rows[i].h;
+      if (rows[i].selected || (sel === i)) {
+        rect(b, W, H, x + 4, ry, w - 8, rows[i].h, I);
+      }
+      text(b, W, H, rows[i].label, x + 8, ry + 2, (rows[i].selected || sel === i) ? P : I, 1);
+    }
+  }
+
+  return {
+    pressed: null,
+    layout: layout, buf: buf, rect: rect, dot: dot, dith: dith, line: line,
+    text: text, textWidth: textWidth, sheet: sheet,
+    miniFish: function (b, W, H, kind, x, y) {
+      var fake = { wx: x - 15, wy: y - 8, ww: 100, wh: 60 };
+      var f = { kind: kind, x: 0.15, y: 0.15, dir: 1, phase: 0, age: 4 * 864e5, fed: 0.9 };
+      fish(b, W, H, f, fake, 0, false, false);
+    },
+    frame: function (s, W, H, t) {
+      var L = layout(W, H);
+      var on = DF.lampOn(s);
+      var b = buf(W, H);
+      wall(b, W, H, L, s, t, on);
+      desk(b, W, H, L, t, !on);
+      tank(b, W, H, L, s, t, on);
+      return { px: b, L: L };
+    }
+  };
+})();
