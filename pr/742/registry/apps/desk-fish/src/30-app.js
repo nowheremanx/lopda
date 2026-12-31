@@ -115,11 +115,9 @@
     panel = { kind: "away", rows: rows, sel: rows.length - 1 };
   }
   function openAdd() {
-    var can = DF.canAdd(S, Date.now());
-    if (can !== "ok") { sfx("err"); say(can === "today" ? T.noFishToday : T.fullTank); return; }
     click();
     var rows = DF.SPECIES.map(function (sp) {
-      return { label: DF.LANG === "en" ? sp.en : sp.zh, kind: sp.id, h: 18 };
+      return { label: DF.LANG === "en" ? sp.en : sp.zh, kind: sp.id, dots: DF.countKind(S, sp.id), h: 18 };
     });
     rows.push({ label: T.cancel, h: 18 });
     panel = { kind: "add", rows: rows, sel: 0 };
@@ -143,14 +141,14 @@
     var row = panel.rows[i];
     if (panel.kind === "add") {
       if (!row.kind) { panel = null; click(); return; }
-      var f = DF.makeFish(row.kind, Date.now(), 0.25 + DF.rnd() * 0.5, DF.species(row.kind).depth[0] + 0.1);
-      f.age = 864e5 * 2; /* a young fish, not a fry */
-      S.fish.push(f);
-      S.lastAdd = Date.now();
-      DF.pushLog(S, DF.fmt(T.dayAdd, { day: S.days, name: DF.LANG === "en" ? DF.species(row.kind).en : DF.species(row.kind).zh }));
-      sfx({ wave: "triangle", from: 280, to: 520, ms: 140, attack: 4, decay: 130, vol: 0.22 });
+      var next = (row.dots + 1) % 3; /* 0 -> 1 -> 2 -> 0 */
+      var r = DF.setKindCount(S, row.kind, next, Date.now());
+      if (r === "full") { sfx("err"); say(T.fullTank); return; }
+      row.dots = next;
+      sfx(next === 0
+        ? { wave: "triangle", from: 440, to: 220, ms: 100, attack: 4, decay: 90, vol: 0.18 }
+        : { wave: "triangle", from: 280, to: 520, ms: 120, attack: 4, decay: 110, vol: 0.20 });
       say(T.releaseMsg);
-      panel = null;
       save();
     } else {
       click();
@@ -292,15 +290,22 @@
     for (var i = 0; i < S.fish.length; i++) {
       var f = S.fish[i], sp = DF.species(f.kind);
       var targetX = null, targetY = null, best = 999;
-      /* seek the nearest pellet when hungry */
+      /* a hungry fish spots any pellet in the tank and dashes at it, mouth first */
       if (f.fed < 0.92) for (var p = 0; p < S.pellets.length; p++) {
         var pe = S.pellets[p], dx = pe.x - f.x, dy = pe.y - f.y, d = dx * dx + dy * dy;
         if (d < best) { best = d; targetX = pe.x; targetY = pe.y; }
       }
-      if (targetX !== null && best < 0.12) {
-        var tx = (targetX - f.x) / Math.sqrt(best + 0.001), ty = (targetY - f.y) / Math.sqrt(best + 0.001);
-        f.vx += (tx * sp.speed / 100 - f.vx) * Math.min(1, dt * 2.4);
-        f.vy += (ty * sp.speed / 100 - f.vy) * Math.min(1, dt * 2.4);
+      var chasing = targetX !== null;
+      if (chasing) {
+        var mouthDir = targetX >= f.x ? 1 : -1;
+        f.dir = mouthDir;
+        f.turn = 0;
+        /* aim the center so the mouth, not the belly, meets the pellet */
+        var aimX = targetX - mouthDir * 9 / L.ww, aimY = targetY - 1 / L.wh;
+        var ddx = aimX - f.x, ddy = aimY - f.y, dd = Math.sqrt(ddx * ddx + ddy * ddy) + 0.001;
+        var surge = sp.speed / 100 * 2.4;
+        f.vx += ((ddx / dd) * surge - f.vx) * Math.min(1, dt * 6.5);
+        f.vy += ((ddy / dd) * surge - f.vy) * Math.min(1, dt * 6.5);
       } else {
         f.turn -= dt;
         if (f.turn <= 0) {
@@ -315,16 +320,17 @@
       /* turn at the glass; shy fish bolt from a tap */
       if (f.x < 0.08) f.vx = Math.abs(f.vx) * 0.9;
       if (f.x > 0.92) f.vx = -Math.abs(f.vx) * 0.9;
-      var yMin = sp.depth[0], yMax = sp.depth[1];
+      /* a feeding fish leaves its usual depth band and goes after the pellet */
+      var yMin = chasing ? 0.06 : sp.depth[0], yMax = chasing ? 0.94 : sp.depth[1];
       if (f.y < yMin) f.vy = Math.abs(f.vy) * 0.8;
       if (f.y > yMax) f.vy = -Math.abs(f.vy) * 0.8;
       if (f.bolt > 0) { f.bolt -= dt; f.vx *= 1.02; }
-      var vmax = sp.speed / 100 * speed * (f.fed < 0.25 ? 0.6 : 1) * (f.bolt > 0 ? 2.2 : 1);
+      var vmax = sp.speed / 100 * speed * (chasing ? 2.4 : 1) * (f.fed < 0.25 && !chasing ? 0.6 : 1) * (f.bolt > 0 ? 2.2 : 1);
       f.vx = DF.clamp(f.vx, -vmax, vmax);
       f.vy = DF.clamp(f.vy, -vmax * 0.6, vmax * 0.6);
       f.x = DF.clamp(f.x + f.vx * dt, 0.05, 0.95);
       f.y = DF.clamp(f.y + f.vy * dt, yMin - 0.03, yMax + 0.03);
-      if (Math.abs(f.vx) > 0.005) f.dir = f.vx < 0 ? -1 : 1;
+      if (Math.abs(f.vx) > 0.005 && !chasing) f.dir = f.vx < 0 ? -1 : 1;
       /* eat */
       for (var q2 = S.pellets.length - 1; q2 >= 0; q2--) {
         var e = S.pellets[q2], ex = e.x - f.x, ey = (e.y - f.y) * 1.6;
