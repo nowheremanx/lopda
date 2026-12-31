@@ -130,9 +130,9 @@ test("desk-fish: a damaged save is repaired, a newer one is left alone", () => {
 test("desk-fish: time away: water, algae, growth and what the note says", () => {
   const DF = load(), s = DF.fresh(NOW);
   assert.equal(DF.simulate(s, NOW + HOUR), null, "an hour is not worth a note");
-  const r = DF.simulate(s, NOW + 5 * DAY);
+  const r = DF.simulate(s, NOW + 7 * DAY);
   assert.ok(s.water < 60 && s.water > 5, "a week without care clouds it: " + s.water);
-  assert.match(r.title, /5 天/); assert.doesNotMatch(r.title + r.lines.join(), /\{/);
+  assert.match(r.title, /7 天/); assert.doesNotMatch(r.title + r.lines.join(), /\{/);
   assert.equal(r.lines[0], DF.T.awayCloudy);
   assert.equal(s.fish.length, 10, "nobody dies");
   /* already cloudy, and no worse: it does not claim to be clear */

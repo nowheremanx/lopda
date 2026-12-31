@@ -46,7 +46,7 @@ DF.T = {
     fed: "A pinch of food", tooMuchFood: "Let them finish first", clear: "Water is still clear",
     changed: "Changed a third", wiped: "The glass shines", clean: "Glass is clean",
     knock: "Easy, that scares them", hint: "Tap the surface to feed",
-    fishTitle: "FISH", fishFull: "No room for more", fishApart: "Not with {name}", done: "DONE", more: "NEXT",
+    fishTitle: "FISH", fishFull: "No room for more", fishApart: "Not w/ {name}", done: "DONE", more: "NEXT",
     grass: "REED", fern: "FERN", tall: "LEAF", removePlant: "PULL", finish: "DONE",
     plantPick: "{name}: tap the gravel", planted: "Planted", removed: "Pulled one out", plantFull: "Five plants at most", plantNone: "No plants left",
     howTitle: "CARE",
@@ -190,8 +190,8 @@ DF.simulate = function (s, now) {
       s.food[i].age += h * HOUR;
       if (s.food[i].age > HOUR / 2) { s.food.splice(i, 1); s.water -= ROT; }
     }
-    /* the filter just keeps up with a third of a full tank */
-    s.water = DF.clamp(s.water + (0.46 - 1.4 * load - 0.03 * full - (on ? 0 : 0.04)) * h, 5, 100);
+    /* the filter just keeps up with two fifths of a full tank */
+    s.water = DF.clamp(s.water + (0.46 - 1.1 * load - 0.03 * full - (on ? 0 : 0.04)) * h, 5, 100);
     s.algae = DF.clamp(s.algae + ((on ? 0.42 : 0.14) - 0.11 * cleaners) * h, 0, 100);
     s.plants.forEach(function (p) { p.growth = DF.clamp(p.growth + (on && s.water > 32 ? 0.0016 : 0.0002) * h, 0.2, 1); });
   }
