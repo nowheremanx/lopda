@@ -136,7 +136,7 @@ const ABROAD = ["shibuya", "midtown", "paris", "london"], HOME = NAMES.map((p) =
 
 test("the handheld's list and the harness's copy of it are the same; the map has every place of it that is in China, where it really is", async () => {
   const str = (lang) => { const c = runScript("runtime/strings.js", { navigator: { language: lang } }); c.LopdaStrings.lang = lang; return (k) => c.LopdaStrings.t(k); }, tz = str("zh"), te = str("en"), src = read("runtime/apps/places.js"), rows = [...src.slice(src.indexOf("var CITIES="), src.indexOf("];", src.indexOf("var CITIES="))).matchAll(/\["([a-z]+)",([-.\d]+),([-.\d]+)\]/g)], ids = rows.map((m) => m[1]);
-  assert.deepEqual(NAMES.map((p) => p[0]), ["here", ...ids]); assert.equal(ids.length, 16);
+  assert.deepEqual(NAMES.map((p) => p[0]), ["here", ...ids]); assert.equal(ids.length, 17);
   for (const [id, zh, en] of NAMES) { const k = id === "here" ? "place.here" : "place.c." + id; assert.equal(tz(k), zh); assert.equal(te(k), en); }
   const a = start(all); await settle(); const T = a.get("TRIP"), spots = T.spots; assert.deepEqual(Object.keys(spots).sort(), [...HOME].sort());
   const x = (lon) => 8 + (lon - 90) / 38.4 * 144, y = (lat) => 22 + (46.2 - lat) / 30.36 * 138;
