@@ -132,6 +132,7 @@ test("去别处骑: from the cover to a city on the game's own map, the handheld
   await p.waitForFunction(() => LP.S.runMenu.items.some((i) => i.id === "cover"), null, { timeout: 8000 });          // the way back to the cover stands in the runtime's menu
   const story = await f.evaluate(() => JSON.stringify(SAVE)), key = await f.evaluate(() => { const s = game.stage, q = TRIP.spots.guomao; return [(s.x + q[0]) * s.k, (s.y + q[1]) * s.k]; });
   assert.equal(await f.evaluate(() => TRIP.U.mode), "map"); await p.waitForTimeout(150); await tap(key[0], key[1]);
+  await f.waitForFunction(() => TRIP.U.spot === "guomao"); await p.waitForTimeout(150); assert.equal(await f.evaluate(() => TRIP.U.mode), "map", "the first tap only says the name"); assert.equal(await p.locator("#place-pick:not([hidden])").count(), 0); await tap(key[0], key[1]);
   await p.locator("#place-pick.small:not([hidden])").waitFor(); assert.equal(await p.locator("#file-ask").count(), 0, "one question"); assert.match(await p.locator("#place-pick").innerText(), /北京国贸/); await p.waitForTimeout(450); await p.click("#place-pick .sk-a");
   await f.waitForFunction(() => TRIP.U.mode === "make"); await f.waitForFunction(() => S.phase === "ready" && !!S.trip, null, { timeout: 90000 });
   assert.equal(await f.evaluate(() => S.trip.name), "北京国贸"); assert.equal(await f.evaluate(() => JSON.stringify(SAVE)), story);
@@ -143,7 +144,7 @@ test("a controller picks a city on the map, answers the handheld's card and come
   const { p, f, phase } = await open(t);
   const tap = async (i) => { await p.evaluate((n) => window.__pad(n, true), i); await p.waitForTimeout(80); await p.evaluate((n) => window.__pad(n, false), i); await p.waitForTimeout(120); };
   await p.waitForTimeout(500); await f.evaluate(() => TRIP.open()); await phase("away"); assert.equal(await f.evaluate(() => TRIP.U.mode), "map");
-  await tap(12); await tap(15); const spot = await f.evaluate(() => TRIP.U.spot), names = await p.evaluate(() => LP.placePick.list()); assert.notEqual(spot, "here");
+  await tap(12); await tap(15); const spot = await f.evaluate(() => TRIP.U.spot), names = await p.evaluate(() => LP.placePick.list()); assert.ok(names.some((n) => n.id === spot), spot);
   await tap(0); await p.locator("#place-pick.small:not([hidden])").waitFor(); assert.ok((await p.locator("#place-pick").innerText()).includes(names.find((n) => n.id === spot).name));
   await p.waitForTimeout(450); await tap(1); await p.locator("#place-pick").waitFor({ state: "hidden" }); await f.waitForFunction(() => TRIP.U.mode === "map"); assert.equal(await f.evaluate(() => S.phase), "away", "the B that closed the card did not leave the map");
 });
