@@ -5076,7 +5076,7 @@ const PET_TONES = [[31, 42, 20], [74, 90, 50], [125, 138, 88], [163, 173, 126]].
    empty (shiftX dropped every pixel). Watch the pet's part of the room for 40 s of idle variety, baby and child. */
 test("pet: the pet never disappears from the room while it idles", { skip, timeout: 120000 }, async (t) => {
   const { p, errors } = await page(t, { ...pw.devices["iPhone 13"], locale: "zh-CN", serviceWorkers: "block" });
-  await p.clock.install({ time: new Date(2026, 9, 11, 10, 0) });
+  await p.clock.install({ time: new Date(2026, 9, 11, 9, 0) });   /* 09:00: no automatic outing, which would empty the room */
   await p.goto(base + "/runtime/?debug", { waitUntil: "networkidle" });
   await p.waitForFunction(() => document.getElementById("savestate").textContent !== "启动中…");
   await p.evaluate(() => LP.builtins.find((x) => x.id === "pet").open());
