@@ -72,17 +72,23 @@ DF.art = (function () {
   }
 
   /* whole-stage geometry; W is 160, H grows with the phone's aspect */
-  function layout(W, H) {
+  function layout(W, H, arrange) {
+    var T = DF.T;
     var deskY = H - 48;
     var tx = 22, tw = 116, th = DF.clamp(Math.round(H * 0.34), 66, 104), ty = deskY - th - 2;
     var keys = [];
-    var labels = DF.LANG === "en" ? ["FEED", "WATER", "WIPE", "ADD"] : ["喂食", "换水", "擦缸", "添鱼"];
-    var kw = 36, gap = 3, kx = Math.round((W - (kw * 4 + gap * 3)) / 2), ky = deskY + 7;
-    for (var i = 0; i < 4; i++) keys.push({ id: ["feed", "change", "wipe", "add"][i], label: labels[i], x: kx + i * (kw + gap), y: ky, w: kw, h: 25 });
+    var ids = arrange
+      ? ["pGrass", "pFern", "pTall", "pRemove", "pDone"]
+      : ["feed", "change", "wipe", "arrange", "add"];
+    var labels = arrange
+      ? [T.grass, T.fern, T.tall, T.removePlant, T.done]
+      : [T.feed, T.change, T.wipe, T.arrange, T.add];
+    var kw = 30, gap = 2, kx = Math.round((W - (kw * 5 + gap * 4)) / 2), ky = deskY + 7;
+    for (var i = 0; i < 5; i++) keys.push({ id: ids[i], label: labels[i], x: kx + i * (kw + gap), y: ky, w: kw, h: 25 });
     var hudY = Math.max(2, ty - 46);
     var lampY = Math.max(hudY + 16, ty - 28);
     return {
-      W: W, H: H, deskY: deskY, hudY: hudY,
+      W: W, H: H, deskY: deskY, hudY: hudY, arrange: !!arrange,
       tx: tx, ty: ty, tw: tw, th: th,
       wx: tx + 3, wy: ty + 6, ww: tw - 6, wh: th - 15,
       lamp: { x: tx + tw - 42, y: lampY, w: 28, h: ty - lampY },
@@ -108,72 +114,171 @@ DF.art = (function () {
     }
   }
 
-  /* four original fish, drawn from shapes so they grow through three sizes */
+  /* Fine four-tone fish: smooth analytic silhouettes, 1px ink contours and fin rays.
+     Drawn into a small local buffer so the outline stays crisp and the tail never blends into the water. */
   function fish(b, W, H, f, L, t, dim, pale) {
     var sp = DF.species(f.kind);
     var stage = DF.fishStage(f);
-    var grow = stage === 1 ? 0.72 : (stage === 2 ? 0.88 : 1.0);
-    var frame = Math.floor(t * (3.2 + DF.quality({ water: 100 }) * 0.2) + f.phase * 2) & 1;
-    var wag = frame ? 1 : -1;
-    var rx = Math.round((sp.id === "lantern" ? 7.6 : sp.id === "veil" ? 6.4 : sp.id === "whisker" ? 8.2 : 7.0) * grow);
-    var ry = Math.round((sp.id === "lantern" ? 5.1 : sp.id === "veil" ? 3.9 : sp.id === "whisker" ? 3.2 : 3.2) * grow);
-    var fx = Math.round(L.wx + f.x * L.ww), fy = Math.round(L.wy + f.y * (L.wh - 7));
-    var dir = f.dir < 0 ? -1 : 1;
-    var fill = shade(sp.id === "whisker" ? D : P, dim, pale);
-    var edge = shade(sp.id === "whisker" ? I : D, dim, pale);
-    var tail = shade(sp.id === "veil" ? M : D, dim, pale);
-    var hx = fx + dir * rx;             /* head side */
-    var tx0 = fx - dir * (rx + 1);      /* tail root */
+    var grow = stage === 1 ? 0.76 : (stage === 2 ? 0.90 : 1.0);
+    var bodyLen = Math.max(11, Math.round((sp.id === "lantern" ? 17 : sp.id === "veil" ? 16 : 20) * grow));
+    var ry = (sp.id === "lantern" ? 6.2 : sp.id === "veil" ? 4.8 : 4.2) * grow;
+    var tailLen = Math.max(5, Math.round((sp.id === "veil" ? 14 : 7) * grow));
+    var spread = (sp.id === "veil" ? 7.0 : sp.id === "lantern" ? 5.0 : sp.id === "whisker" ? 5.2 : 4.4) * grow;
+    var wag = Math.sin(t * 5.2 + f.phase) * (sp.id === "veil" ? 1.8 : 1.1);
 
-    /* soft shadow on the gravel below */
-    var depth = DF.clamp(f.y, 0, 1);
-    if (depth > 0.5) rect(b, W, H, fx - rx, L.wy + L.wh + 1, rx * 2, 1, I);
+    var ox = tailLen + 4;                  /* local x of the tail root */
+    var gw = ox + bodyLen + 6;
+    var cy = Math.ceil(ry + spread + 4);
+    var gh = cy * 2 + 1;
+    var g = new Int8Array(gw * gh);
+    for (var gi = 0; gi < g.length; gi++) g[gi] = -1;
 
-    /* tail: two-triangle fork, one px of wag */
-    var tlen = sp.id === "veil" ? Math.round(8 * grow) : Math.round(4 * grow);
-    for (var i = 0; i < tlen; i++) {
-      var spread = Math.max(0, Math.round((i + 1) * (sp.id === "veil" ? 0.7 : 0.9)));
-      var yy = fy + Math.round(wag * i / Math.max(1, tlen));
-      var txp = tx0 - dir * i;
-      if (sp.id === "veil") {
-        dot(b, W, H, txp, yy - spread, tail);
-        dot(b, W, H, txp, yy, shade(M, dim, pale));
-        dot(b, W, H, txp, yy + spread, tail);
-      } else {
-        dot(b, W, H, txp, yy - spread, tail);
-        dot(b, W, H, txp, yy + spread, tail);
-        if (i < tlen - 1) dot(b, W, H, txp, yy, edge);
+    function set(x, y, c) {
+      x = Math.round(x); y = Math.round(y);
+      if (x >= 0 && x < gw && y >= 0 && y < gh) g[y * gw + x] = c;
+    }
+    function get(x, y) {
+      return (x >= 0 && x < gw && y >= 0 && y < gh) ? g[y * gw + x] : -1;
+    }
+    function stroke(inside, x0, y0, x1, y1, c) {
+      for (var y = Math.max(0, y0 | 0); y <= Math.min(gh - 1, y1 | 0); y++) {
+        for (var x = Math.max(0, x0 | 0); x <= Math.min(gw - 1, x1 | 0); x++) {
+          if (inside(x, y) && (get(x - 1, y) < 0 || get(x + 1, y) < 0 || get(x, y - 1) < 0 || get(x, y + 1) < 0)) set(x, y, c);
+        }
       }
     }
-    /* body */
-    oval(b, W, H, fx, fy, rx, ry, fill, edge);
-    /* species marks */
-    if (sp.id === "minnow") {
-      rect(b, W, H, fx - dir * 1, fy - ry, 1, ry * 2 + 1, shade(I, dim, true));
-      rect(b, W, H, fx - dir * 3, fy - ry + 1, 1, ry * 2 - 1, shade(I, dim, true));
-    } else if (sp.id === "lantern") {
-      /* a little lure stalk and a paper bulb above the head */
-      var lx = hx - dir * 1, ly = fy - ry - 2;
-      line(b, W, H, lx, fy - ry, lx + dir, ly + 1, edge);
-      rect(b, W, H, lx + dir - 1, ly - 1, 2, 2, dim ? M : P);
-      dot(b, W, H, fx - dir * 2, fy + ry - 1, shade(M, dim, pale));
-    } else if (sp.id === "veil") {
-      /* a long dorsal fin */
-      for (var d = 0; d < 4; d++) dot(b, W, H, fx - dir * d, fy - ry - 1 - (d === 1 ? 1 : 0), shade(M, dim, pale));
-      rect(b, W, H, fx - 1, fy, Math.max(2, rx), 1, shade(M, dim, pale));
-    } else if (sp.id === "whisker") {
-      /* two barbels at the mouth and a flat dark back */
-      dot(b, W, H, hx + dir, fy + 1, edge);
-      dot(b, W, H, hx + dir * 2, fy + 2, edge);
-      rect(b, W, H, fx - rx + 1, fy - ry, rx * 2 - 1, 1, I);
+
+    /* Highlights never pale-shift with cloudy water, so a fish stays legible in murky tanks. */
+    var ink = I;
+    var body = shade(P, dim, false);
+    var mid = shade(M, dim, false);
+    var dark = shade(D, dim, false);
+    var tailFill = sp.id === "whisker" ? body : dark;   /* paper tail over dark bottom, dark tail over mid water */
+    var tailRay = sp.id === "whisker" ? dark : body;
+
+    function bodyHalf(u) {
+      var p = sp.id === "lantern" ? 0.62 : (sp.id === "whisker" ? 0.96 : 0.78);
+      var s = Math.sin(Math.PI * Math.pow(DF.clamp(u, 0, 1), p));
+      return ry * (0.10 + 0.90 * s) * (1 - 0.14 * u);
     }
-    /* eye */
-    dot(b, W, H, hx - dir * 2, fy - Math.max(0, Math.floor(ry / 2)), sp.id === "whisker" ? P : I);
+    function tailSpan(u) { return spread * (0.18 + 0.82 * Math.pow(u, sp.id === "veil" ? 0.60 : 0.72)); }
+    function tailNotch(u) {
+      if (sp.id === "veil") return spread * 0.24 * Math.pow(u, 2.2);
+      if (sp.id === "minnow") return spread * 0.44 * Math.pow(u, 1.6);
+      return spread * 0.14 * Math.pow(u, 2.2);
+    }
+    function bend(u) { return cy + wag * u * u; }
+    function inTail(x, y) {
+      var u = (ox - x) / tailLen;
+      if (u < 0 || u > 1) return false;
+      var dy = Math.abs(y - bend(u));
+      return dy <= tailSpan(u) && (u < 0.22 || dy >= tailNotch(u));
+    }
+    function inDorsal(x, y) {
+      var u = (x - ox) / bodyLen, end = sp.id === "veil" ? 0.74 : 0.64;
+      if (u < 0.16 || u > end) return false;
+      var peak = Math.sin(Math.PI * (u - 0.16) / (end - 0.16));
+      var h = (sp.id === "veil" ? ry * 1.15 : sp.id === "lantern" ? ry * 0.55 : ry * 0.60) * peak;
+      return y >= cy - bodyHalf(u) - h && y <= cy - bodyHalf(u) + 0.6;
+    }
+    function inAnal(x, y) {
+      var u = (x - ox) / bodyLen, end = sp.id === "veil" ? 0.66 : 0.50;
+      if (u < 0.18 || u > end) return false;
+      var peak = Math.sin(Math.PI * (u - 0.18) / (end - 0.18));
+      var h = (sp.id === "veil" ? ry * 0.95 : ry * 0.50) * peak;
+      return y <= cy + bodyHalf(u) + h && y >= cy + bodyHalf(u) - 0.6;
+    }
+    function inPectoral(x, y) {
+      var u = (x - ox) / bodyLen;
+      if (u < 0.52 || u > 0.79) return false;
+      var t = (u - 0.52) / 0.27;
+      var drop = (sp.id === "whisker" ? ry * 1.15 : ry * 0.72) * Math.sin(Math.PI * t);
+      return y >= cy + 0.6 && y <= cy + bodyHalf(u) + drop;
+    }
+    function inBody(x, y) {
+      var u = (x - ox) / bodyLen;
+      return u >= 0 && u <= 1 && Math.abs(y - cy) <= bodyHalf(u);
+    }
+
+    /* tail, dorsal, anal and pectoral fins: contrasting fill, fine rays, ink contour */
+    var fins = [inTail, inDorsal, inAnal, inPectoral];
+    for (var fi = 0; fi < fins.length; fi++) {
+      var inside = fins[fi];
+      for (var x = 0; x < gw; x++) for (var y = 0; y < gh; y++) {
+        if (!inside(x, y)) continue;
+        var u = fi === 0 ? (ox - x) / tailLen : (x - ox) / bodyLen;
+        var rayOn = u > 0.28 && Math.abs((u * (sp.id === "veil" ? 6 : 4) + y * 0.16) % 1 - 0.5) > 0.44;
+        set(x, y, rayOn ? tailRay : tailFill);
+      }
+      stroke(inside, 0, 0, gw - 1, gh - 1, ink);
+    }
+
+    /* body: dark back, paper flank, structured mid belly, 1px ink contour */
+    for (var bx = ox; bx <= ox + bodyLen; bx++) {
+      var bu = (bx - ox) / bodyLen, hh = bodyHalf(bu);
+      for (var by = Math.ceil(cy - hh); by <= Math.floor(cy + hh); by++) {
+        var v = (by - cy) / Math.max(0.6, hh);
+        var c = body;
+        if (v < -0.58) c = dark;
+        else if (v > 0.62) c = (sp.id === "whisker" ? body : mid);
+        else if (v > 0.30 && (B8[(by & 7) * 8 + (bx & 7)] + 0.5) / 64 < 0.33) c = mid;
+        if (sp.id === "minnow" && Math.abs(v + 0.10) < 0.11 && bu > 0.14 && bu < 0.80) c = dark;
+        if (sp.id === "veil" && bu > 0.26 && bu < 0.66 && (bx % 5 === 0) && Math.abs(v - 0.12) < 0.22) c = mid;
+        if (sp.id === "whisker" && v > 0.20 && v < 0.62) c = body;
+        set(bx, by, c);
+      }
+    }
+    /* gill arc and mouth */
+    var gx = ox + Math.round(0.68 * bodyLen);
+    for (var gv = -0.55; gv <= 0.55; gv += 0.16) {
+      var gy = cy + gv * bodyHalf(0.68);
+      set(gx + Math.round(Math.abs(gv) * 1.2), gy, sp.id === "whisker" ? body : dark);
+    }
+    set(ox + bodyLen, cy + 1, ink);
+    /* eye: ink ring with a paper glint (paper ring with ink pupil on the dark whisker) */
+    var ex = ox + Math.round(0.81 * bodyLen), ey = cy - Math.max(1, Math.round(ry * 0.28));
+    if (sp.id === "whisker") {
+      set(ex, ey, ink); set(ex + 1, ey, body); set(ex, ey + 1, body); set(ex + 1, ey + 1, ink);
+    } else {
+      set(ex, ey, ink); set(ex + 1, ey, ink); set(ex, ey + 1, ink); set(ex + 1, ey + 1, ink);
+      set(ex, ey, body);
+    }
+    /* species ornaments */
+    if (sp.id === "lantern") {
+      var lx0 = ox + Math.round(0.78 * bodyLen), ly0 = cy - bodyHalf(0.78);
+      var lx1 = ox + bodyLen + 2, ly1 = ly0 - 4;
+      line(g, gw, gh, lx0, ly0, lx0 + 2, ly1 + 2, ink);
+      line(g, gw, gh, lx0 + 2, ly1 + 2, lx1, ly1, ink);
+      rect(g, gw, gh, lx1 - 1, ly1 - 1, 3, 3, ink);
+      rect(g, gw, gh, lx1, ly1, 2, 2, body);
+    } else if (sp.id === "whisker") {
+      var mx0 = ox + bodyLen;
+      line(g, gw, gh, mx0, cy + 1, mx0 + 3, cy + 3, ink);
+      line(g, gw, gh, mx0, cy + 1, mx0 + 3, cy + 5, ink);
+      for (var sc = 0.18; sc <= 0.62; sc += 0.11) set(ox + Math.round(sc * bodyLen), cy - bodyHalf(sc), ink);
+    }
+    stroke(inBody, ox - 1, cy - ry - 2, ox + bodyLen + 1, cy + ry + 2, ink);
+
+    /* place the local buffer into the tank, mirrored by direction and clipped to the glass */
+    var fx = Math.round(L.wx + f.x * L.ww), fy = Math.round(L.wy + f.y * (L.wh - 7));
+    var dir = f.dir < 0 ? -1 : 1;
+    var x0 = fx - (dir > 0 ? ox : gw - 1 - ox);
+    if (f.y > 0.62) rect(b, W, H, fx - bodyLen / 2, L.wy + L.wh + 1, bodyLen, 1, I);
+    for (var ly2 = 0; ly2 < gh; ly2++) {
+      var py = fy - cy + ly2;
+      if (py < L.wy + 3 || py > L.wy + L.wh - 3) continue;
+      for (var lx2 = 0; lx2 < gw; lx2++) {
+        var tone = g[ly2 * gw + lx2];
+        if (tone < 0) continue;
+        var px = x0 + (dir > 0 ? lx2 : gw - 1 - lx2);
+        if (px < L.wx + 2 || px > L.wx + L.ww - 3) continue;
+        dot(b, W, H, px, py, tone);
+      }
+    }
   }
 
   function plant(b, W, H, L, pl, t, dim) {
-    var slot = L.plants ? L.plants.indexOf(pl) : 0;
-    var px = L.wx + [12, 24, L.ww - 26, L.ww - 12][slot % 4];
+    var px = L.wx + (typeof pl.x === "number" ? pl.x : 0.5) * L.ww;
     var base = L.wy + L.wh + 4;
     var h = Math.round((pl.kind === "tall" ? 34 : pl.kind === "fern" ? 24 : 18) * (0.5 + pl.growth * 0.5));
     var sway = Math.sin(t * 0.9 + pl.phase) * 1.6;
@@ -306,17 +411,6 @@ DF.art = (function () {
     rect(b, W, H, 0, L.deskY + 6, W, H - L.deskY - 6, D);
     dith(b, W, H, 0, L.deskY + 6, W, 4, D, I, 0.35);
     for (var y = L.deskY + 15; y < H; y += 12) rect(b, W, H, (y * 23) % 46, y, 34 + (y % 3) * 13, 1, I);
-    /* mug on the left with steam */
-    var mx = 6, my = L.deskY - 12;
-    rect(b, W, H, mx, my, 11, 12, I);
-    rect(b, W, H, mx + 1, my + 1, 9, 10, M);
-    rect(b, W, H, mx + 2, my + 1, 7, 2, P);
-    rect(b, W, H, mx + 11, my + 2, 3, 6, I);
-    rect(b, W, H, mx + 11, my + 3, 2, 4, P);
-    for (var st = 0; st < 3; st++) {
-      var v = (t * 0.22 + st * 0.34) % 1;
-      dot(b, W, H, mx + 5 + Math.sin(v * 7 + st * 2) * 2, my - 2 - v * 12, v < 0.7 ? M : D);
-    }
     /* two books and a pencil on the right */
     rect(b, W, H, 141, L.deskY - 4, 14, 4, I);
     rect(b, W, H, 142, L.deskY - 3, 12, 2, P);
@@ -387,6 +481,7 @@ DF.art = (function () {
     }
     /* plants */
     L.plants = s.plants;
+    if (L.arrange) for (var ag = wx + 3; ag < wx + ww - 2; ag += 4) dot(b, W, H, ag, wy + wh - 9, dim ? P : I);
     for (var pi = 0; pi < s.plants.length; pi++) plant(b, W, H, L, s.plants[pi], t, dim);
     /* gravel and stones */
     rect(b, W, H, wx, wy + wh - 2, ww, 7, D);
@@ -398,6 +493,11 @@ DF.art = (function () {
     rect(b, W, H, wx + 76, wy + wh - 5, 9, 4, I);
     rect(b, W, H, wx + 77, wy + wh - 5, 4, 1, M);
     rect(b, W, H, wx + 30, wy + wh - 4, 6, 3, I);
+    if (L.arrange) for (var mk = 0; mk < s.plants.length; mk++) {
+      var mxp = Math.round(wx + s.plants[mk].x * ww);
+      rect(b, W, H, mxp - 2, wy + wh + 3, 5, 2, P);
+      dot(b, W, H, mxp, wy + wh + 3, I);
+    }
     /* air tube and stone */
     rect(b, W, H, wx + 3, wy + 2, 2, wh - 6, I);
     rect(b, W, H, wx + 2, wy + wh - 5, 6, 4, I);
@@ -490,14 +590,14 @@ DF.art = (function () {
   return {
     pressed: null,
     layout: layout, buf: buf, rect: rect, dot: dot, dith: dith, line: line,
-    text: text, textWidth: textWidth, sheet: sheet,
+    text: text, textWidth: textWidth, sheet: sheet, fish: fish,
     miniFish: function (b, W, H, kind, x, y) {
-      var fake = { wx: x - 15, wy: y - 8, ww: 100, wh: 60 };
-      var f = { kind: kind, x: 0.15, y: 0.15, dir: 1, phase: 0, age: 4 * 864e5, fed: 0.9 };
+      var fake = { wx: x - 27, wy: y - 10, ww: 100, wh: 60 };
+      var f = { kind: kind, x: 0.10, y: 0.17, dir: 1, phase: 0, age: 4 * 864e5, fed: 0.9 };
       fish(b, W, H, f, fake, 0, false, false);
     },
-    frame: function (s, W, H, t) {
-      var L = layout(W, H);
+    frame: function (s, W, H, t, arrange) {
+      var L = layout(W, H, arrange);
       var on = DF.lampOn(s);
       var b = buf(W, H);
       wall(b, W, H, L, s, t, on);

@@ -1,6 +1,6 @@
 /* The title cover: 160 x 160 tone indices (0 paper, 1 mid, 2 dark, 3 ink).
-   A desk lamp over a glass tank at night, drawn pixel by pixel; bubbles and fish animate over a still base.
-   The lower third is kept calm for the fog title's menu (sdk/LO-TITLE.md). */
+   A desk lamp over a glass tank at night; bubbles and detailed fish animate over a still base.
+   The lower third is kept calm for lo-title's menu (sdk/LO-TITLE.md). */
 DF.cover = (function () {
   var W = 160, H = 160, P = 0, M = 1, D = 2, I = 3;
   var B8 = [0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26,
@@ -28,31 +28,6 @@ DF.cover = (function () {
       if (e2 <= dx) { e += dx; y0 += sy; }
     }
   }
-  /* a clean 11x5 fish with a forked tail and an eye; 0 paper, 1 mid, 2 dark, 3 ink */
-  var FISH_A = [
-    "2..00003..",
-    "2200000003",
-    "2..0000033",
-    "2200000003",
-    "2..00003.."
-  ];
-  var FISH_B = [
-    "3..00003..",
-    "23.0000003",
-    "2..0000033",
-    "23.0000003",
-    "3..00003.."
-  ];
-  function fish(b, s, x, y, dir) {
-    for (var r = 0; r < s.length; r++) for (var c = 0; c < s[r].length; c++) {
-      var ch = s[r][c];
-      if (ch === ".") continue;
-      var xx = dir > 0 ? x + c : x + s[r].length - 1 - c;
-      dot(b, xx, y + r, +ch);
-    }
-    dot(b, dir > 0 ? x + 7 : x + 3, y + 1, I);
-  }
-
   /* still base: wall, window, lamp, tank, water, gravel, plants, desk */
   var base = (function () {
     var b = new Uint8Array(W * H);
@@ -162,12 +137,6 @@ DF.cover = (function () {
     dith(b, 0, 126, W, 4, D, I, 0.35);
     rect(b, 12, 140, 46, 1, I);
     rect(b, 102, 147, 44, 1, I);
-    /* mug on the desk, left */
-    rect(b, 10, 112, 11, 10, I);
-    rect(b, 11, 113, 9, 8, M);
-    rect(b, 12, 113, 7, 2, P);
-    rect(b, 21, 114, 3, 5, I);
-    rect(b, 21, 115, 2, 3, P);
     /* two books on the right of the desk */
     rect(b, 136, 118, 12, 4, I);
     rect(b, 137, 117, 10, 1, P);
@@ -180,23 +149,20 @@ DF.cover = (function () {
     fps: 18,
     paint: function (px, t) {
       px.set(base);
-      /* two fish drifting inside the tank */
-      var f1x = 70 + Math.sin(t * 0.55) * 12, f1y = 82 + Math.sin(t * 0.9) * 4;
-      var f2x = 96 - Math.sin(t * 0.38 + 1) * 9, f2y = 98 + Math.cos(t * 0.7) * 3;
-      fish(px, Math.floor(t * 4) % 2 ? FISH_A : FISH_B, Math.round(f1x), Math.round(f1y), 1);
-      fish(px, Math.floor(t * 3 + 1) % 2 ? FISH_A : FISH_B, Math.round(f2x), Math.round(f2y), -1);
+      /* two fish drifting inside the tank, using the same fine renderer as the tank screen */
+      if (DF.art && DF.art.fish) {
+        var L = { wx: 30, wy: 68, ww: 100, wh: 44 };
+        var x1 = 0.42 + Math.sin(t * 0.55) * 0.11, y1 = 0.36 + Math.sin(t * 0.9) * 0.08;
+        var x2 = 0.66 - Math.sin(t * 0.38 + 1) * 0.09, y2 = 0.76 + Math.cos(t * 0.7) * 0.05;
+        DF.art.fish(px, W, H, { kind: "minnow", x: x1, y: y1, dir: Math.cos(t * 0.55) >= 0 ? 1 : -1, phase: 0.3, age: 5 * 864e5, fed: 0.9 }, L, t, false, false);
+        DF.art.fish(px, W, H, { kind: "veil", x: x2, y: y2, dir: -Math.cos(t * 0.38 + 1) >= 0 ? 1 : -1, phase: 2.1, age: 5 * 864e5, fed: 0.9 }, L, t, false, false);
+      }
       /* bubbles from the airstone */
       for (var i = 0; i < 5; i++) {
         var u = ((t * 0.38 + i * 0.21) % 1);
         var bx = 36 + Math.round(Math.sin(u * 9 + i) * 2), by = Math.round(108 - u * 48);
         dot(px, bx, by, P);
         dot(px, bx - 1, by + 1, D);
-      }
-      /* steam from the mug */
-      for (var s = 0; s < 3; s++) {
-        var v = (t * 0.22 + s * 0.34) % 1;
-        var sx = 15 + Math.round(Math.sin(v * 7 + s * 2) * 2), sy = Math.round(110 - v * 14);
-        dot(px, sx, sy, M);
       }
     }
   };
