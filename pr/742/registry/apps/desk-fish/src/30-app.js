@@ -38,9 +38,7 @@
   function refreshMenu() {
     if (typeof PAD.menu !== "function" || !S) return;
     PAD.menu([
-      { id: "sound", on: soundOn },
-      { id: "lamp", text: T.menuLampMode },
-      { id: "help", text: T.menuHelp }
+      { id: "sound", on: soundOn }
     ]);
   }
 
@@ -90,6 +88,7 @@
     if (typeof PAD.on === "function") { if (typeof PAD.off === "function") PAD.off("back", onBack); PAD.on("back", onBack); }
     syncAudio();
     refreshMenu();
+    say(T.hint);
     if (awayReport) { openAway(); awayReport = null; }
   }
   function onBack() {
@@ -100,30 +99,31 @@
   }
   function openHelp() {
     click();
-    panel = { kind: "help", rows: [
-      { label: T.how, h: 18 }, { label: T.how2, h: 18 },
-      { label: T.how3, h: 18 }, { label: T.how4, h: 18 },
-      { label: T.gotIt, h: 18 }
-    ], sel: 4 };
+    var rows = T.how.map(function (line) { return { label: line, h: 18 }; });
+    panel = { kind: "help", rows: rows, button: T.gotIt, sel: rows.length };
   }
   function openAway() {
     var lines = awayReport.split(DF.LANG === "en" ? "; " : "，");
     var rows = [];
     for (var i = 0; i < Math.min(3, lines.length); i++) rows.push({ label: lines[i], h: 18 });
-    rows.push({ label: T.gotIt, h: 18 });
-    panel = { kind: "away", rows: rows, sel: rows.length - 1 };
+    panel = { kind: "away", rows: rows, button: T.gotIt, sel: rows.length };
   }
   function openAdd() {
     click();
     var rows = DF.SPECIES.map(function (sp) {
       return { label: DF.LANG === "en" ? sp.en : sp.zh, kind: sp.id, dots: DF.countKind(S, sp.id), h: 18 };
     });
-    rows.push({ label: T.cancel, h: 18 });
-    panel = { kind: "add", rows: rows, sel: 0 };
+    panel = { kind: "add", rows: rows, button: T.cancel, sel: 0 };
   }
   function panelBox(L) {
-    var h = 31 + panel.rows.length * 18;
+    var h = 49 + panel.rows.length * 18;
     return { x: 12, y: Math.max(2, Math.round((L.deskY - h) / 2)), w: 136, h: h };
+  }
+  /* the centred closing button at the foot of a sheet */
+  function panelButtonBox(L) {
+    var b = panelBox(L);
+    var bw = Math.max(46, DF.art.textWidth(panel.button, 1) + 22), bh = 15;
+    return { x: Math.round(b.x + (b.w - bw) / 2), y: b.y + 25 + panel.rows.length * 18 + 4, w: bw, h: bh };
   }
   function panelAt(L, x, y) {
     if (!panel) return -1;
@@ -133,13 +133,18 @@
       var ry = b.y + 25 + i * 18;
       if (y >= ry && y < ry + 16) return i;
     }
+    if (panel.button) {
+      var bb = panelButtonBox(L);
+      if (x >= bb.x - 6 && x <= bb.x + bb.w + 6 && y >= bb.y - 5 && y <= bb.y + bb.h + 5) return panel.rows.length;
+    }
     return -1;
   }
   function panelPick(i) {
     if (!panel || i < 0) return;
+    /* help and away sheets have nothing to pick: the centred button (or any row) closes them */
+    if (panel.kind !== "add" || i >= panel.rows.length) { click(); panel = null; return; }
     var row = panel.rows[i];
     if (panel.kind === "add") {
-      if (!row.kind) { panel = null; click(); return; }
       var next = (row.dots + 1) % 3; /* 0 -> 1 -> 2 -> 0 */
       var r = DF.setKindCount(S, row.kind, next, Date.now());
       if (r === "full") { sfx("err"); say(T.fullTank); return; }
@@ -149,9 +154,6 @@
         : { wave: "triangle", from: 280, to: 520, ms: 120, attack: 4, decay: 110, vol: 0.20 });
       say(T.releaseMsg);
       save();
-    } else {
-      click();
-      panel = null;
     }
   }
 
@@ -166,6 +168,27 @@
     S.anim = { kind: "feed", start: nowSec(), dur: 0.75, x: px };
     sfx({ wave: "triangle", from: 520, to: 240, ms: 110, attack: 4, decay: 100, vol: 0.22 });
     say(T.pellets);
+    save();
+  }
+  /* a knuckle on the glass: dull thump, two rings on the pane, every fish darts away from the finger */
+  function knock(nx, ny, L) {
+    S.anim = { kind: "knock", start: nowSec(), dur: 0.55, x: nx, y: ny };
+    sfx({ wave: "noise", from: 200, to: 70, ms: 85, attack: 2, decay: 75, vol: 0.26 });
+    sfx({ wave: "triangle", from: 300, to: 130, ms: 55, attack: 1, decay: 50, vol: 0.16 });
+    say(T.knock);
+    for (var i = 0; i < S.fish.length; i++) {
+      var f = S.fish[i], sp = DF.species(f.kind);
+      var dx = (f.x - nx) * L.ww, dy = (f.y - ny) * L.wh;
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if (d < 1) { dx = f.x < 0.5 ? -10 : 10; dy = -4; d = Math.sqrt(dx * dx + dy * dy); }
+      var near = DF.clamp(1 - d / 110, 0.4, 1);
+      var push = sp.speed / 100 * 2.2 * near * (1 + sp.shy * 0.4);
+      f.vx = (dx / d) * push;
+      f.vy = (dy / d) * push * 0.6;
+      f.bolt = 1 + DF.rnd() * 0.3;
+      f.dir = dx < 0 ? -1 : 1;
+      f.turn = 0;
+    }
     save();
   }
   function changeWater() {
@@ -275,6 +298,20 @@
   }
 
   /* ---------- live motion ---------- */
+  /* pick a fresh cruising target inside the fish's own depth band; a rest keeps it hovering briefly */
+  function pickTarget(f, sp, leftPad, rightPad, rest) {
+    if (rest) {
+      f.tx = f.x; f.ty = f.y; f.rest = 1;
+      f.turn = 0.5 + DF.rnd() * 1.2;
+      return;
+    }
+    f.rest = 0;
+    f.tx = DF.clamp(0.10 + DF.rnd() * 0.80, leftPad + 0.05, 1 - rightPad - 0.05);
+    var lo = sp.depth[0] + 0.03, hi = sp.depth[1] - 0.03;
+    if (hi < lo) lo = hi = (sp.depth[0] + sp.depth[1]) / 2;
+    f.ty = DF.clamp(lo + DF.rnd() * (hi - lo), 0.16, 0.90);
+    f.turn = 6 + DF.rnd() * 7;
+  }
   function stepFish(dt, L) {
     var q = DF.quality(S), speed = 0.35 + q * 0.65;
     for (var i = 0; i < S.fish.length; i++) {
@@ -287,8 +324,8 @@
       var head = (bl + 2) / L.ww, tail = (tl + 2) / L.ww;
       var leftPad = f.dir > 0 ? tail : head;
       var rightPad = f.dir > 0 ? head : tail;
-      /* a hungry fish spots any pellet in the tank and dashes at it, mouth first */
-      if (f.fed < 0.92) for (var p = 0; p < S.pellets.length; p++) {
+      /* a hungry fish that isn't bolting from a knock spots any pellet and dashes at it, mouth first */
+      if (f.bolt <= 0 && f.fed < 0.92) for (var p = 0; p < S.pellets.length; p++) {
         var pe = S.pellets[p], dx = pe.x - f.x, dy = pe.y - f.y, d = dx * dx + dy * dy;
         if (d < best) { best = d; targetX = pe.x; targetY = pe.y; }
       }
@@ -306,23 +343,24 @@
         var surge = sp.speed / 100 * 2.4;
         f.vx += ((ddx / dd) * surge - f.vx) * Math.min(1, dt * 6.5);
         f.vy += ((ddy / dd) * surge - f.vy) * Math.min(1, dt * 6.5);
+      } else if (f.bolt > 0) {
+        /* startled: keep darting away from the knock, no idle steering */
+        f.turn = 0;
       } else {
+        /* idle cruising: steer for a point inside its own layer and pick a new one on arrival, so a fish
+           keeps crossing the glass instead of hovering against a wall or corner */
         f.turn -= dt;
-        if (f.turn <= 0) {
-          f.turn = 1.4 + DF.rnd() * 3.6;
-          f.vx = (f.vx < 0 ? 1 : -1) * sp.speed / 100 * (0.4 + DF.rnd() * 0.8);
-          if (DF.rnd() < 0.35) f.dir = f.vx < 0 ? -1 : 1;
+        if (f.turn <= 0 || typeof f.tx !== "number" || typeof f.ty !== "number") pickTarget(f, sp, leftPad, rightPad, false);
+        var wx = f.tx - f.x, wy2 = f.ty - f.y, wd = Math.sqrt(wx * wx + wy2 * wy2);
+        if (!f.rest && wd < 0.05) {
+          pickTarget(f, sp, leftPad, rightPad, DF.rnd() < 0.2);
+          wx = f.tx - f.x; wy2 = f.ty - f.y; wd = Math.sqrt(wx * wx + wy2 * wy2);
         }
-        var mid = (sp.depth[0] + sp.depth[1]) / 2;
-        if (f.y < sp.depth[0] || f.y > sp.depth[1]) {
-          /* a meal away from home: swim back into its own layer, never snap there */
-          f.vy += ((mid - f.y) * 0.18 - f.vy) * Math.min(1, dt * 2.2);
-        } else {
-          f.vy += ((mid - f.y) * 0.10 - f.vy) * Math.min(1, dt * 1.4);
-        }
-        f.vy += (DF.rnd() - 0.5) * 0.012;
+        var cruise = sp.speed / 100 * speed * 0.85;
+        f.vx += ((wx / (wd + 0.001)) * cruise - f.vx) * Math.min(1, dt * 2.4);
+        f.vy += ((wy2 / (wd + 0.001)) * cruise * 0.8 - f.vy) * Math.min(1, dt * 1.8);
       }
-      /* ease away from the glass before a fin can touch it; shy fish bolt from a tap */
+      /* ease away from the glass before a fin can touch it */
       if (f.x < leftPad + 0.06) f.vx += (0.07 - f.vx) * Math.min(1, dt * 4);
       if (f.x > 1 - rightPad - 0.06) f.vx += (-0.07 - f.vx) * Math.min(1, dt * 4);
       /* only the top and bottom of the glass are hard limits; a fish outside its depth band eases home */
@@ -395,7 +433,7 @@
       if (panel) {
         DF.art.sheet(px, fit.W, fit.H, fr.L, b,
           panel.kind === "add" ? T.chooseFish : (panel.kind === "help" ? T.menuHelp : T.day + " " + S.days),
-          panel.rows);
+          panel.rows, panel.button ? { label: panel.button } : null);
         if (panel.kind === "add") for (var ri = 0; ri < panel.rows.length; ri++) {
           if (panel.rows[ri].kind) DF.art.miniFish(px, fit.W, fit.H, panel.rows[ri].kind, b.x + b.w - 22, b.y + 25 + ri * 18 + 7);
         }
@@ -457,16 +495,15 @@
     }
     var l = p.L.lamp;
     if (p.x >= l.x && p.x < l.x + l.w && p.y >= l.y && p.y < l.y + l.h) { cycleLamp(); return; }
-    if (p.x >= p.L.wx && p.x < p.L.wx + p.L.ww && p.y >= p.L.wy && p.y < p.L.wy + p.L.wh) {
-      var fx = (p.x - p.L.wx) / p.L.ww, fy = (p.y - p.L.wy) / p.L.wh;
-      /* a tap near a shy fish sends it off */
-      for (var j = 0; j < S.fish.length; j++) {
-        var f = S.fish[j], sp = DF.species(f.kind);
-        if (Math.abs(f.x - fx) < 0.14 && Math.abs(f.y - fy) < 0.18 && DF.rnd() < sp.shy) {
-          f.bolt = 1.1; f.vx = (f.x < fx ? -1 : 1) * sp.speed / 80;
-        }
-      }
-      feed(fx);
+    /* the glass: a knock sends the fish darting away from the finger */
+    if (p.x >= p.L.tx && p.x < p.L.tx + p.L.tw && p.y >= p.L.ty && p.y < p.L.ty + p.L.th) {
+      knock(DF.clamp((p.x - p.L.wx) / p.L.ww, 0.05, 0.95), DF.clamp((p.y - p.L.wy) / p.L.wh, 0.05, 0.95), p.L);
+      return;
+    }
+    /* the wall above the tank: sprinkle food in from that spot */
+    if (p.x >= p.L.tx && p.x < p.L.tx + p.L.tw && p.y >= p.L.hudY + 15 && p.y < p.L.ty) {
+      feed((p.x - p.L.wx) / p.L.ww);
+      return;
     }
   });
   canvas.addEventListener("pointercancel", function () { downAt = null; DF.art.pressed = null; });
@@ -474,8 +511,9 @@
   function keyPress(b) {
     if (screen === "title") { if (menu) menu.press(b); return; }
     if (panel) {
-      if (b === "up") { panel.sel = (panel.sel + panel.rows.length - 1) % panel.rows.length; sfx("move"); }
-      else if (b === "down") { panel.sel = (panel.sel + 1) % panel.rows.length; sfx("move"); }
+      var pn = panel.rows.length + (panel.button ? 1 : 0);
+      if (b === "up") { panel.sel = (panel.sel + pn - 1) % pn; sfx("move"); }
+      else if (b === "down") { panel.sel = (panel.sel + 1) % pn; sfx("move"); }
       else if (b === "a" || b === "start") panelPick(panel.sel);
       else if (b === "b") { panel = null; click(); }
       return;
@@ -494,16 +532,12 @@
   }
   if (typeof PAD.on === "function") {
     PAD.on("press", keyPress);
-    PAD.on("help", function () {
-      if (screen === "tank") openHelp();
-      else if (menu) menu.set({ index: 1 });
-    });
-    if (typeof PAD.on === "function" && typeof PAD.menu === "function") {
+    /* the runtime's menu carries one item only, the filter sound: no lamp or help there. Care stays on
+       the cover; the lamp is tapped or switched with START. Not listening to "help" keeps it off that menu. */
+    if (typeof PAD.menu === "function") {
       PAD.on("menu", function (m) {
         if (!S) return;
         if (m.id === "sound") { soundOn = !!m.on; syncAudio(); refreshMenu(); }
-        else if (m.id === "lamp") cycleLamp();
-        else if (m.id === "help") { if (screen !== "tank") enterTank(); openHelp(); }
       });
     }
   }

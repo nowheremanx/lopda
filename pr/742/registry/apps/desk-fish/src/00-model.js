@@ -26,8 +26,7 @@ DF.T = {
     grass: "细草", fern: "蕨草", tall: "长叶", removePlant: "移走", done: "完成",
     plantHint: "选草，点缸底种下", plantPick: "{name} · 点缸底种下", planted: "种好了", removed: "拔掉了一株",
     doneArrange: "布景好了", plantFull: "水草放不下了",
-    how: "点水撒食，点灯开关", how2: "换水、擦缸、布景种草",
-    how3: "鱼数随手调，每类最多两条", how4: "日子按真时间走",
+    how: ["缸上方撒食，点灯开关", "点玻璃吓鱼，换水擦缸", "布景种草，鱼数随调", "每类最多两条，共五条", "日子按真时间走"],
     gotIt: "知道了",
     menuSound: "过滤器水声", menuLamp: "灯", menuHelp: "养法",
     away: "你不在的 {dur}：{what}",
@@ -38,7 +37,8 @@ DF.T = {
     awayNew: "水色没怎么变",
     mins: "{n} 分钟", hours: "{n} 小时", days: "{n} 天",
     readErr: "存档读不出来，这一缸先不写回",
-    oldFish: "老鱼", tipFeed: "点水面撒食", tipLamp: "点灯盖开关",
+    oldFish: "老鱼", tipFeed: "点缸上方撒食", tipLamp: "点灯盖开关",
+    hint: "上方撒食 · 点玻璃吓鱼", knock: "敲了敲玻璃",
     menu: "菜单", fishCount: "{n} 尾", algae: "藻",
     auto: "自动", on: "开", off: "关",
     menuLampMode: "灯光",
@@ -59,8 +59,7 @@ DF.T = {
     grass: "MOSS", fern: "FERN", tall: "LEAF", removePlant: "DIG", done: "DONE",
     plantHint: "Pick a plant, tap gravel", plantPick: "{name} · tap gravel", planted: "Planted", removed: "Pulled one out",
     doneArrange: "Arranged", plantFull: "No room for more",
-    how: "Tap water, tap lamp", how2: "Change, wipe, plant",
-    how3: "Each kind 0-2, max 5", how4: "Time runs for real",
+    how: ["Tap above to feed", "Tap glass to scare", "Tap lamp to switch", "Change, wipe, plant", "Each kind 0-2, max 5", "Time runs for real"],
     gotIt: "GOT IT",
     menuSound: "Filter sound", menuLamp: "Lamp", menuHelp: "Care",
     away: "{dur}: {what}",
@@ -71,7 +70,8 @@ DF.T = {
     awayNew: "little changed",
     mins: "{n} min", hours: "{n} h", days: "{n} d",
     readErr: "Save unreadable; leaving it untouched",
-    oldFish: "Old fish", tipFeed: "Tap water to feed", tipLamp: "Tap lamp to switch",
+    oldFish: "Old fish", tipFeed: "Tap above the tank to feed", tipLamp: "Tap lamp to switch",
+    hint: "Tap above to feed", knock: "Knocked the glass",
     menu: "MENU", fishCount: "{n} fish", algae: "ALGAE",
     auto: "AUTO", on: "ON", off: "OFF",
     menuLampMode: "LAMP",
@@ -119,8 +119,9 @@ DF.makeFish = function (kind, now, x, y) {
   return {
     id: Math.floor(rnd() * 1e9),
     kind: kind, x: x, y: y, vx: (rnd() < 0.5 ? -1 : 1) * 0.14, vy: 0,
+    tx: x, ty: y, rest: 0,
     dir: rnd() < 0.5 ? -1 : 1, age: 0, fed: 0.8, phase: rnd() * 6.28,
-    turn: 1 + rnd() * 3, nick: ""
+    turn: 0.2 + rnd() * 1.2, nick: ""
   };
 };
 
@@ -175,7 +176,12 @@ DF.read = function (raw, now) {
       o.age = DF.clamp(+f.age || 0, 0, 365 * 864e5);
       o.fed = DF.clamp(typeof f.fed === "number" ? f.fed : 0.8, 0, 1);
       o.phase = +f.phase || o.phase;
-      o.turn = DF.clamp(+f.turn || 2, 0.5, 8);
+      /* cruising targets are optional: an old save without them simply picks one on its first frame */
+      var hasTarget = typeof f.tx === "number" && isFinite(f.tx) && typeof f.ty === "number" && isFinite(f.ty);
+      o.tx = hasTarget ? DF.clamp(f.tx, 0.04, 0.96) : o.x;
+      o.ty = hasTarget ? DF.clamp(f.ty, 0.04, 0.96) : o.y;
+      o.turn = hasTarget ? DF.clamp(+f.turn || 2, 0.1, 16) : 0;
+      o.rest = 0;
       o.dir = f.dir < 0 ? -1 : 1;
       o.nick = typeof f.nick === "string" ? f.nick.slice(0, 4) : "";
       return o;
