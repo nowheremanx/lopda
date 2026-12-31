@@ -19,14 +19,17 @@ DF.T = {
     open: "看缸", help: "养法", back: "回封面",
     day: "第 {n} 天", water: "水", clear: "清", cloudy: "浑",
     lampAuto: "灯 自动", lampOn: "灯 开", lampOff: "灯 关",
-    feed: "喂食", change: "换水", wipe: "擦缸", add: "添鱼",
+    feed: "喂食", change: "换水", wipe: "擦缸", arrange: "布景", add: "添鱼",
     pellets: "撒了两粒", tooFull: "水已经很清", wiped: "玻璃亮了",
     noFishToday: "今天添过了", fullTank: "缸里放不下了",
     release: "放一尾进缸", chooseFish: "挑一尾", cancel: "算了",
-    how: "点水撒食，点灯开关", how2: "换水、擦缸、添鱼",
-    how3: "一天一尾，鱼慢慢长", how4: "日子按真时间走",
+    grass: "细草", fern: "蕨草", tall: "长叶", removePlant: "移走", done: "完成",
+    plantHint: "选草，点缸底种下", planted: "种好了", removed: "拔掉了一株",
+    doneArrange: "布景好了", plantFull: "水草放不下了",
+    how: "点水撒食，点灯开关", how2: "换水、擦缸、布景种草",
+    how3: "一天添一尾，鱼慢慢长", how4: "日子按真时间走",
     gotIt: "知道了",
-    menuSound: "水声与音乐", menuLamp: "灯", menuDiary: "写进记事本", menuHelp: "养法",
+    menuSound: "过滤器水声", menuLamp: "灯", menuDiary: "写进记事本", menuHelp: "养法",
     diaryTitle: "一缸水",
     diary: "第 {day} 天 · {n} 尾鱼 · 水{water} · 藻{algae}",
     away: "你不在的 {dur}：{what}",
@@ -52,21 +55,24 @@ DF.T = {
     open: "TANK", help: "CARE", back: "COVER",
     day: "DAY {n}", water: "WATER", clear: "CLEAR", cloudy: "CLOUDY",
     lampAuto: "LAMP AUTO", lampOn: "LAMP ON", lampOff: "LAMP OFF",
-    feed: "FEED", change: "CHANGE", wipe: "WIPE", add: "ADD FISH",
+    feed: "FEED", change: "H2O", wipe: "WIPE", arrange: "DECO", add: "FISH",
     pellets: "Two pellets", tooFull: "Water is clear", wiped: "Glass shines",
     noFishToday: "Added today", fullTank: "Tank is full",
     release: "Let it in", chooseFish: "PICK ONE", cancel: "BACK",
-    how: "Tap water to feed, lamp to switch", how2: "Change, wipe, add fish",
+    grass: "MOSS", fern: "FERN", tall: "LEAF", removePlant: "DIG", done: "DONE",
+    plantHint: "Pick a plant, tap gravel", planted: "Planted", removed: "Pulled one out",
+    doneArrange: "Arranged", plantFull: "No room for more",
+    how: "Tap water, tap lamp", how2: "Change, wipe, plant",
     how3: "One new fish a day", how4: "Time runs for real",
     gotIt: "GOT IT",
-    menuSound: "Bubbles & tune", menuLamp: "Lamp", menuDiary: "Save to notes", menuHelp: "Care",
+    menuSound: "Filter sound", menuLamp: "Lamp", menuDiary: "Save to notes", menuHelp: "Care",
     diaryTitle: "Aquarium",
     diary: "Day {day} · {n} fish · water {water} · algae {algae}",
-    away: "Away {dur}: {what}",
-    awayClear: "water held clear, fish drifted",
-    awayCloudy: "water clouded, fish slowed",
-    awayAlgae: "algae on the glass",
-    awayGrow: "{name} grew a little",
+    away: "{dur}: {what}",
+    awayClear: "water clear, fish calm",
+    awayCloudy: "water clouded",
+    awayAlgae: "algae on glass",
+    awayGrow: "{name} grew",
     awayNew: "little changed",
     mins: "{n} min", hours: "{n} h", days: "{n} d",
     readErr: "Save unreadable; leaving it untouched",
@@ -99,6 +105,11 @@ DF.species = function (id) {
   for (var i = 0; i < DF.SPECIES.length; i++) if (DF.SPECIES[i].id === id) return DF.SPECIES[i];
   return DF.SPECIES[0];
 };
+DF.PLANT_KINDS = ["grass", "fern", "tall"];
+DF.MAX_PLANTS = 6;
+DF.plantKind = function (id) {
+  return DF.PLANT_KINDS.indexOf(id) >= 0 ? id : "grass";
+};
 DF.fishName = function (f) {
   var s = DF.species(f.kind), base = DF.LANG === "en" ? s.en : s.zh;
   return f.nick ? base + " " + f.nick : base;
@@ -127,9 +138,9 @@ DF.fresh = function (now) {
   s.fish.push(DF.makeFish("minnow", now, 0.36, 0.32));
   s.fish.push(DF.makeFish("veil", now, 0.68, 0.66));
   s.plants = [
-    { kind: "grass", growth: 0.62, phase: 0.4 },
-    { kind: "fern", growth: 0.48, phase: 2.1 },
-    { kind: "tall", growth: 0.55, phase: 4.3 }
+    { kind: "grass", x: 0.12, growth: 0.62, phase: 0.4 },
+    { kind: "fern", x: 0.24, growth: 0.48, phase: 2.1 },
+    { kind: "tall", x: 0.80, growth: 0.55, phase: 4.3 }
   ];
   s.log.push(DF.T.dayOne);
   return s;
@@ -149,9 +160,15 @@ DF.read = function (raw, now) {
   s.lastChange = +raw.lastChange || 0;
   s.lastWipe = +raw.lastWipe || 0;
   s.days = Math.max(1, Math.floor((now - s.born) / 864e5) + 1);
-  if (Array.isArray(raw.plants) && raw.plants.length) {
-    s.plants = raw.plants.slice(0, 4).map(function (p, i) {
-      return { kind: p && p.kind || "grass", growth: DF.clamp(+p.growth || 0.3, 0.2, 1), phase: (i + 0.5) * 1.4 };
+  if (Array.isArray(raw.plants)) {
+    /* old saves had no plant x: place them where the fixed slots used to be */
+    var slots = [0.11, 0.22, 0.78, 0.89, 0.50, 0.65];
+    s.plants = raw.plants.slice(0, DF.MAX_PLANTS).map(function (p, i) {
+      var x = p && typeof p.x === "number" && isFinite(p.x) ? DF.clamp(p.x, 0.07, 0.93) : slots[i % slots.length];
+      return {
+        kind: DF.plantKind(p && p.kind), x: x,
+        growth: DF.clamp(+p.growth || 0.3, 0.2, 1), phase: (i + 0.5) * 1.4
+      };
     });
   }
   if (Array.isArray(raw.fish)) {

@@ -6,9 +6,11 @@
   var T = DF.T;
   var S = null, broken = false, screen = "title", panel = null, awayReport = null;
   var menu = null, cursor = 0, soundOn = true, tip = "", tipUntil = 0;
+  var arrange = false, plantKind = "grass";
+  var MAIN_KEYS = ["feed", "change", "wipe", "arrange", "add"];
+  var ARRANGE_KEYS = ["pGrass", "pFern", "pTall", "pRemove", "pDone"];
   var img = null, u32 = null, lastK = 0, lastH = 0;
   var startMs = performance.now(), lastMs = startMs, lastSim = 0, lastSave = 0, lastEat = 0, lastAmb = "";
-  var SONG = { bpm: 66, p1: "@3 v4 o4 l8 [e r g r a4 r g r | e r d r >c4 r r r]2", tri: "v7 o3 l4 [c g a e f c d g]2" };
 
   function nowSec() { return (performance.now() - startMs) / 1000; }
   function say(s) { tip = s; tipUntil = nowSec() + 3.2; }
@@ -22,19 +24,15 @@
     lastSave = Date.now();
   }
 
-  /* ---------- audio: follows the lamp, the screen and the ⋯ sound switch ---------- */
+  /* ---------- audio: only the filter's water, never a tune ---------- */
   function syncAudio() {
     var on = screen === "tank";
-    var lamp = S ? DF.lampOn(S) : false;
-    var key = [soundOn, on, lamp].join("|");
+    var key = [soundOn, on].join("|");
     if (key === lastAmb) return;
     lastAmb = key;
     try {
       if (PAD.ambience) PAD.ambience(soundOn && on ? "stream" : null, 0.28);
-      if (PAD.music) {
-        if (soundOn && on && lamp) PAD.music.play(SONG);
-        else PAD.music.stop();
-      }
+      if (PAD.music) PAD.music.stop();
     } catch (e) {}
   }
   function refreshMenu() {
@@ -56,6 +54,8 @@
   function enterTitle() {
     screen = "title";
     panel = null;
+    arrange = false;
+    cursor = 0;
     DF.art.pressed = null;
     canvas.style.width = "";
     canvas.style.height = "";
@@ -83,6 +83,9 @@
   }
   function enterTank() {
     screen = "tank";
+    arrange = false;
+    cursor = 0;
+    DF.art.pressed = null;
     lastK = 0; lastH = 0;
     if (menu) { menu.destroy(); menu = null; }
     if (typeof PAD.on === "function") { if (typeof PAD.off === "function") PAD.off("back", onBack); PAD.on("back", onBack); }
@@ -93,6 +96,7 @@
   function onBack() {
     if (screen === "title") return;
     if (panel) { panel = null; click(); return; }
+    if (arrange) { exitArrange(false); return; }
     enterTitle();
   }
   function openHelp() {
@@ -194,10 +198,84 @@
     refreshMenu();
     save();
   }
+  /* ---------- arranging the water plants ---------- */
+  function enterArrange() {
+    click();
+    arrange = true;
+    plantKind = "grass";
+    DF.art.pressed = "pGrass";
+    say(T.plantHint);
+  }
+  function exitArrange(silent) {
+    if (!arrange) return;
+    arrange = false;
+    DF.art.pressed = null;
+    if (!silent) { click(); say(T.doneArrange); }
+    save();
+  }
+  function placePlant(kind, nx) {
+    var list = S.plants, near = -1, best = 0.09;
+    if (nx == null) {
+      /* keyboard placement: take the widest open spot along the gravel */
+      if (list.length >= DF.MAX_PLANTS) { sfx("err"); say(T.plantFull); return; }
+      var slots = [0.12, 0.24, 0.38, 0.52, 0.66, 0.80, 0.90], room = -1;
+      for (var s = 0; s < slots.length; s++) {
+        var gap = 1;
+        for (var j = 0; j < list.length; j++) gap = Math.min(gap, Math.abs(list[j].x - slots[s]));
+        if (gap > room) { room = gap; nx = slots[s]; }
+      }
+      for (var k = 0; k < list.length; k++) if (Math.abs(list[k].x - nx) < best) { near = k; break; }
+    } else {
+      for (var i = 0; i < list.length; i++) {
+        var d = Math.abs(list[i].x - nx);
+        if (d < best) { best = d; near = i; }
+      }
+    }
+    if (near >= 0) {
+      list[near].kind = kind;
+      list[near].x = nx;
+      list[near].growth = Math.max(list[near].growth, 0.5);
+    } else {
+      if (list.length >= DF.MAX_PLANTS) { sfx("err"); say(T.plantFull); return; }
+      list.push({ kind: kind, x: nx, growth: 0.55, phase: DF.rnd() * 6.28 });
+    }
+    sfx({ wave: "triangle", from: 300, to: 440, ms: 90, attack: 4, decay: 80, vol: 0.16 });
+    say(T.planted);
+    save();
+  }
+  function doArrangeKey(id, tapX) {
+    var kind = id === "pGrass" ? "grass" : (id === "pFern" ? "fern" : (id === "pTall" ? "tall" : null));
+    if (kind) {
+      plantKind = kind;
+      DF.art.pressed = id;
+      sfx("move");
+      if (tapX === "key") placePlant(kind, null);
+      else say(T.plantHint);
+      return;
+    }
+    if (id === "pRemove") {
+      if (!S.plants.length) { sfx("err"); return; }
+      var idx = S.plants.length - 1, best = 999;
+      if (tapX != null && tapX !== "key") {
+        for (var i = 0; i < S.plants.length; i++) {
+          var d = Math.abs(S.plants[i].x - tapX);
+          if (d < best) { best = d; idx = i; }
+        }
+      }
+      S.plants.splice(idx, 1);
+      sfx({ wave: "triangle", from: 260, to: 120, ms: 120, attack: 4, decay: 110, vol: 0.16 });
+      say(T.removed);
+      save();
+      return;
+    }
+    if (id === "pDone") exitArrange(false);
+  }
   function doKey(id) {
+    if (arrange) { doArrangeKey(id, null); return; }
     if (id === "feed") { click(); feed(0.3 + DF.rnd() * 0.4); }
     else if (id === "change") { click(); changeWater(); }
     else if (id === "wipe") { click(); wipe(); }
+    else if (id === "arrange") enterArrange();
     else if (id === "add") openAdd();
   }
   function diary() {
@@ -299,8 +377,8 @@
     }
     if (screen === "tank" && S) {
       var fit = fitTank();
-      stepFish(dt, DF.art.layout(fit.W, fit.H));
-      var fr = DF.art.frame(S, fit.W, fit.H, nowSec());
+      stepFish(dt, DF.art.layout(fit.W, fit.H, arrange));
+      var fr = DF.art.frame(S, fit.W, fit.H, nowSec(), arrange);
       var px = fr.px;
       var b = panel ? panelBox(fr.L) : null;
       if (panel) {
@@ -325,7 +403,7 @@
   /* ---------- input: touch on the canvas, keys through PAD ---------- */
   function stagePoint(ev) {
     var r = canvas.getBoundingClientRect();
-    var L = DF.art.layout(160, canvas.height || 180);
+    var L = DF.art.layout(160, canvas.height || 180, arrange);
     return {
       x: (ev.clientX - r.left) / (r.width / 160),
       y: (ev.clientY - r.top) / (r.height / (canvas.height || 180)),
@@ -353,7 +431,17 @@
     if (panel) { panelPick(panelAt(p.L, p.x, p.y)); return; }
     for (var i = 0; i < p.L.keys.length; i++) {
       var k = p.L.keys[i];
-      if (p.x >= k.x && p.x < k.x + k.w && p.y >= k.y && p.y < k.y + k.h) { doKey(k.id); return; }
+      if (p.x >= k.x && p.x < k.x + k.w && p.y >= k.y && p.y < k.y + k.h) {
+        if (arrange) doArrangeKey(k.id, null);
+        else doKey(k.id);
+        return;
+      }
+    }
+    if (arrange) {
+      if (p.x >= p.L.wx && p.x < p.L.wx + p.L.ww && p.y >= p.L.wy && p.y <= p.L.wy + p.L.wh + 4) {
+        placePlant(plantKind, DF.clamp((p.x - p.L.wx) / p.L.ww, 0.07, 0.93));
+      }
+      return;
     }
     var l = p.L.lamp;
     if (p.x >= l.x && p.x < l.x + l.w && p.y >= l.y && p.y < l.y + l.h) { cycleLamp(); return; }
@@ -380,12 +468,22 @@
       else if (b === "b") { panel = null; click(); }
       return;
     }
-    if (b === "left") { cursor = (cursor + 3) % 4; DF.art.pressed = ["feed", "change", "wipe", "add"][cursor]; sfx("move"); }
-    else if (b === "right") { cursor = (cursor + 1) % 4; DF.art.pressed = ["feed", "change", "wipe", "add"][cursor]; sfx("move"); }
+    var keys = arrange ? ARRANGE_KEYS : MAIN_KEYS;
+    if (b === "left") { cursor = (cursor + keys.length - 1) % keys.length; DF.art.pressed = keys[cursor]; sfx("move"); }
+    else if (b === "right") { cursor = (cursor + 1) % keys.length; DF.art.pressed = keys[cursor]; sfx("move"); }
     else if (b === "a" || b === "start") {
       if (b === "start") cycleLamp();
-      else { DF.art.pressed = ["feed", "change", "wipe", "add"][cursor]; doKey(DF.art.pressed); setTimeout(function () { DF.art.pressed = null; }, 120); }
-    } else if (b === "b") onBack();
+      else {
+        var id = keys[cursor];
+        DF.art.pressed = id;
+        if (arrange) doArrangeKey(id, "key");
+        else doKey(id);
+        if (!arrange) { (function () { var held = id; setTimeout(function () { if (DF.art.pressed === held) DF.art.pressed = null; }, 120); })(); }
+      }
+    } else if (b === "b") {
+      if (arrange) exitArrange(false);
+      else onBack();
+    }
   }
   if (typeof PAD.on === "function") {
     PAD.on("press", keyPress);
