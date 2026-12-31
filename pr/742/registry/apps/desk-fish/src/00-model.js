@@ -97,6 +97,8 @@ DF.SPECIES = [
   { id: "whisker", zh: "须子", en: "whisker", depth: [0.80, 0.96], speed: 7, shy: 0.06, bottom: true }
 ];
 DF.SIGHT = 70;
+/* how far a knuckle on the glass carries, in world px: fish beyond this keep their calm */
+DF.KNOCK_R = 62;
 DF.species = function (id) {
   for (var i = 0; i < DF.SPECIES.length; i++) if (DF.SPECIES[i].id === id) return DF.SPECIES[i];
   return DF.SPECIES[0];
