@@ -58,15 +58,15 @@ a{color:inherit}
 <script src="../../registry/apps/courier-king/src/10-rules.js"></script>
 <!-- v: raise it with every change, or a phone may pair a new page with old scripts for ten minutes -->
 <script src="../../runtime/streets.js"></script>
-<script src="tiles.js?v=22"></script>
-<script src="land.js?v=22"></script>
-<script src="letters.js?v=22"></script>
-<script src="marks.js?v=22"></script>
-<script src="generate.js?v=22"></script>
-<script src="slopes.js?v=22"></script>
-<script src="judge.js?v=22"></script>
-<script src="play.js?v=22"></script>
-<script src="fake-cities.js?v=22"></script>
+<script src="tiles.js?v=23"></script>
+<script src="land.js?v=23"></script>
+<script src="letters.js?v=23"></script>
+<script src="marks.js?v=23"></script>
+<script src="generate.js?v=23"></script>
+<script src="slopes.js?v=23"></script>
+<script src="judge.js?v=23"></script>
+<script src="play.js?v=23"></script>
+<script src="fake-cities.js?v=23"></script>
 <script>
 (function () {
 "use strict";
@@ -208,7 +208,7 @@ function make(p) {
       if (!m) { say("这里的路太少，拼不出一张能骑的地图。换个地方试试。"); return; }
       show(m); address(p, zoom);
       return html.then(function (h) {
-        store = {}; game.srcdoc = lopdaWrapApp(gameWith(h, m.map, MARKS), { lang: "zh", music: !!chip, ambience: !!chip });
+        store = {}; game.srcdoc = lopdaWrapApp(gameWith(h, m.map), { lang: "zh", music: !!chip, ambience: !!chip });
         say(p.name + "：" + m.map.nodes.length + " 个路口，" + m.map.roads.length + " 条路，" + m.map.shops.length + " 家店" + "，约 " + (m.half * 2 / 1000).toFixed(1) + " 公里见方" + (m.bridges ? "，" + m.bridges + " 座桥" : "") + (m.angle ? "，转正了 " + Math.round(Math.abs(m.angle) * 180 / Math.PI) + " 度" : ""));
         setTimeout(function () { if (mine === turn) facts(m, ms, p); }, 400);
       });
