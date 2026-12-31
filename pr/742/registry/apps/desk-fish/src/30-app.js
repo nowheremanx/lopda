@@ -314,22 +314,26 @@
           if (DF.rnd() < 0.35) f.dir = f.vx < 0 ? -1 : 1;
         }
         var mid = (sp.depth[0] + sp.depth[1]) / 2;
-        f.vy += ((mid - f.y) * 0.10 - f.vy) * Math.min(1, dt * 1.4);
+        if (f.y < sp.depth[0] || f.y > sp.depth[1]) {
+          /* a meal away from home: swim back into its own layer, never snap there */
+          f.vy += ((mid - f.y) * 0.18 - f.vy) * Math.min(1, dt * 2.2);
+        } else {
+          f.vy += ((mid - f.y) * 0.10 - f.vy) * Math.min(1, dt * 1.4);
+        }
         f.vy += (DF.rnd() - 0.5) * 0.012;
       }
       /* ease away from the glass before a fin can touch it; shy fish bolt from a tap */
       if (f.x < leftPad + 0.06) f.vx += (0.07 - f.vx) * Math.min(1, dt * 4);
       if (f.x > 1 - rightPad - 0.06) f.vx += (-0.07 - f.vx) * Math.min(1, dt * 4);
-      /* a feeding fish leaves its usual depth band and goes after the pellet */
-      var yMin = chasing ? 0.14 : sp.depth[0], yMax = chasing ? 0.86 : sp.depth[1];
-      if (f.y < yMin + 0.04) f.vy += (0.05 - f.vy) * Math.min(1, dt * 4);
-      if (f.y > yMax - 0.04) f.vy += (-0.05 - f.vy) * Math.min(1, dt * 4);
+      /* only the top and bottom of the glass are hard limits; a fish outside its depth band eases home */
+      if (f.y < 0.18) f.vy += (0.05 - f.vy) * Math.min(1, dt * 4);
+      if (f.y > 0.92) f.vy += (-0.05 - f.vy) * Math.min(1, dt * 4);
       if (f.bolt > 0) { f.bolt -= dt; f.vx *= 1.02; }
       var vmax = sp.speed / 100 * speed * (chasing ? 2.4 : 1) * (f.fed < 0.25 && !chasing ? 0.6 : 1) * (f.bolt > 0 ? 2.2 : 1);
       f.vx = DF.clamp(f.vx, -vmax, vmax);
       f.vy = DF.clamp(f.vy, -vmax * 0.6, vmax * 0.6);
       f.x = DF.clamp(f.x + f.vx * dt, leftPad, 1 - rightPad);
-      f.y = DF.clamp(f.y + f.vy * dt, yMin, yMax);
+      f.y = DF.clamp(f.y + f.vy * dt, 0.14, 0.96);
       if (Math.abs(f.vx) > 0.005 && !chasing) f.dir = f.vx < 0 ? -1 : 1;
       /* eat when the mouth, not the tail root, meets the pellet */
       var mx = f.x + (f.dir > 0 ? 1 : -1) * (bl + 1) / L.ww, my = f.y + 1 / L.wh;
