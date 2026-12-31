@@ -3,7 +3,9 @@
 (function () {
   "use strict";
   var T = CK.TUNE = {
-    time: 120, bag: 5,
+    time: 120,
+    boxes: [3, 5, 6, 8], calls: [0, 0, 1, 2], callsMost: 4,      /* the box by its level: what it holds, and how many more orders the app keeps in the air because of it.
+                                               They are for everyone: a big box earns more, and is no win by itself. With the day's own they are never more than callsMost */
     slow: 46, fast: 70, gain: 9,            /* you pick up speed while nothing stops you, px/s and px/s per s */
     boost: 26, accel: 150, brake: 420,
     chain: 5.5,                             /* seconds between two drops that still count as one run */
@@ -147,16 +149,16 @@
   /* the end of a year for a save {tens, book, house, gear}: what was put by, what was built with it, and what has worn out. A year
      takes one level off the motor and the whole helmet; the alarm clock lives for ever */
   CK.settle = function (s) {
-    var o = { earned: s.tens, add: Math.max(0, Math.round(s.tens * CK.SAVES / 100) * 100), built: [], from: s.house, motor: s.gear.motor, helmet: s.gear.helmet };
+    var o = { earned: s.tens, add: Math.max(0, Math.round(s.tens * CK.SAVES / 100) * 100), built: [], from: s.house, motor: s.gear.motor, helmet: s.gear.helmet, box: s.gear.box || 0 };
     s.tens = 0; s.book += o.add;
     while (s.house < CK.HOUSE.length && s.book >= CK.HOUSE[s.house].price) { s.book -= CK.HOUSE[s.house].price; o.built.push(s.house++); }
-    s.gear.motor = Math.max(0, s.gear.motor - 1); s.gear.helmet = 0; o.left = s.book;
+    s.gear.motor = Math.max(0, s.gear.motor - 1); s.gear.helmet = 0; if (s.gear.box > 1) s.gear.box--; o.left = s.book;
     return o;
   };
   /* what the pocket buys: the price of the first, the second... as many as there are prices. The guard breaks when it saves you,
      the meal and the tip last one day, a year wears down the rest. `up`: it costs more every year, two thirds more by 2026 */
   CK.SHOP = {
-    guard: { price: [25, 25, 25], up: true }, helmet: { price: [120], up: true }, motor: { price: [120, 250, 380, 500] },
+    guard: { price: [25, 25, 25], up: true }, helmet: { price: [120], up: true }, motor: { price: [120, 250, 380, 500] }, box: { price: [80, 300, 500] },
     early: { price: [100, 240, 450] }, food: { price: [15], up: true }, mood: { price: [20], up: true }
   };
   CK.price = function (what, have, day) { var s = CK.SHOP[what], p = s.price; return have >= p.length ? 0 : Math.round(p[have] * (s.up ? 1 + CK.year(day || 1) * 0.074 : 1)); };
@@ -171,7 +173,7 @@
     opt = opt || {};
     var day = CK.day(opt.day, opt.heat, opt.test), long = opt.test && opt.test.secs || T.time, gear = opt.gear || {};
     var G = opt.graph || CK.graph(CK[day.map]), M = G.map, rnd = rng(opt.seed == null ? 1 : opt.seed);
-    var R = { G: G, t: 0, left: long, over: false, events: [], orders: [], bus: null, busIn: T.busFirst, nextId: 1, wave: 0, next: null, rating: 0, gold: 0, day: day, guard: gear.guard || 0, chain: T.chain + (gear.mood ? 1.5 : 0), bills: 0, twice: false, sum: { pay: 0, twice: 0, late: 0, fines: 0, tips: 0, nLate: 0, nFines: 0 }, notes: 0, spawnIn: 2.2, third: 0 };
+    var R = { G: G, size: T.boxes[gear.box || 0], calls: day.price ? T.calls[gear.box || 0] : 0, t: 0, left: long, over: false, events: [], orders: [], bus: null, busIn: T.busFirst, nextId: 1, wave: 0, next: null, rating: 0, gold: 0, day: day, guard: gear.guard || 0, chain: T.chain + (gear.mood ? 1.5 : 0), bills: 0, twice: false, sum: { pay: 0, twice: 0, late: 0, fines: 0, tips: 0, nLate: 0, nFines: 0 }, notes: 0, spawnIn: 2.2, third: 0 };
     function say(type, o) { o = o || {}; o.type = type; R.events.push(o); }
 
     /* ---- riders: always on a road, from one point toward the next ---- */
@@ -208,7 +210,7 @@
        yours, turn off and it is not */
     R.look = function () {
       var best = null, least = T.look;
-      if (!day.price || me.bag.length >= T.bag) return null;
+      if (!day.price || me.bag.length >= R.size) return null;
       R.orders.forEach(function (o) {
         if (!o.on) return;
         var p = o.shop, d = me.from === p.a && me.to === p.b ? p.at - me.d : me.from === p.b && me.to === p.a ? p.len - p.at - me.d
@@ -249,7 +251,7 @@
     }
     function goals(m) {
       var g = m.bag.map(function (o) { return o.home; });
-      if (m.bag.length < T.bag) R.orders.forEach(function (o) { if (o.on) g.push(o.shop); });
+      if (m.bag.length < R.size) R.orders.forEach(function (o) { if (o.on) g.push(o.shop); });
       return g;
     }
 
@@ -356,7 +358,7 @@
       add(s, h, kind); R.next = choose(); return true;
     }
     function between(p, q) { return Math.min(G.D[p.a][q.a] , G.D[p.a][q.b], G.D[p.b][q.a], G.D[p.b][q.b]) + p.len / 2 + q.len / 2; }
-    function wanted() { return (R.t < long / 3 ? 2 : 3) + (rivals.length > 1 && R.t > long / 6 ? 1 : 0) + (day.junk ? 1 : 0) + (day.more || 0) + R.gold; }
+    function wanted() { return (R.t < long / 3 ? 2 : 3) + (rivals.length > 1 && R.t > long / 6 ? 1 : 0) + (day.junk ? 1 : 0) + Math.min(T.callsMost, (day.more || 0) + R.calls) + R.gold; }
 
     function touch(m, size) {
       for (var i = R.orders.length - 1; i >= 0; i--) {
@@ -455,7 +457,7 @@
       if (!R.twice && R.left <= long * T.twice) { R.twice = true; say("twice"); }
       traffic(dt);
       if (me.full > 0) me.full -= dt;
-      speed(me, dt, T.slow * kick, T.fast * kick); ride(me, dt, myWay); hit(me); touch(me, T.bag);
+      speed(me, dt, T.slow * kick, T.fast * kick); ride(me, dt, myWay); hit(me); touch(me, R.size);
       if (R.wave > 0) { R.wave -= dt; me.boost = Math.max(me.boost, 0.2); me.lastDrop = R.t; }     /* and the run does not run out meanwhile */
       rivals.forEach(function (m) {
         var h = m.habit;
@@ -477,7 +479,7 @@
       }
       var open = 0; R.orders.forEach(function (o) { if (o.on) open++; });
       R.spawnIn -= dt;
-      if (R.spawnIn <= 0 && open < wanted()) R.spawnIn = spawn() ? (1.6 + rnd() * 1.2) / (1 + 0.25 * (rivals.length - 1)) : 0.3;
+      if (R.spawnIn <= 0 && open < wanted()) R.spawnIn = spawn() ? (1.6 + rnd() * 1.2) / (1 + 0.25 * (rivals.length - 1 + R.calls)) : 0.3;
       if (third() !== R.third) { R.third = third(); say("rush", { third: R.third }); }
       if (R.left <= 0) { R.over = true; say("over"); }
     };

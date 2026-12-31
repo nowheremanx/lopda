@@ -171,7 +171,7 @@ var CK_BOT = function () {
     function look() {
       var goal = null, least = 1e9, way = null, best = 1e9;
       R.orders.forEach(function (q) {
-        if (q.on ? me.bag.length >= CK.TUNE.bag || q.junk : q.by !== me) return;
+        if (q.on ? me.bag.length >= R.size || q.junk : q.by !== me) return;
         var p = q.on ? q.shop : q.home, d = R.far(me, p) - (q.nag && !q.on ? 40 : 0); if (d < least) { least = d; goal = p; }
       });
       if (!goal) return;

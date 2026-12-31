@@ -31,7 +31,7 @@ var YEAREND = {
   earned: T0("这十天挣了", "These ten days"), times: T0("算一年，去掉吃用", "A year, less living"), add: T0("存进存折", "Into the bank"), left: T0("存折还剩", "In the bank"),
   moved: T0("口袋里多的", "From your pocket"), past: T0("这几年攒下的", "The years so far"),
   base: T0("付：打地基", "Paid: the footing"), ground: T0("付：盖一楼", "Paid: ground floor"), upper: T0("付：盖二楼", "Paid: upstairs"), top: T0("付：封顶", "Paid: the roof"), tiles: T0("付：贴瓷砖", "Paid: the tiles"), yard: T0("付：围院子", "Paid: the yard"),
-  motor: T0("电机旧了一级", "Motor, a year older"), helmet: T0("安全帽旧了，要换", "Helmet worn out"), food: T0("一顿饭涨价", "A dinner costs"), rent: T0("房租涨价", "The room costs"),
+  motor: T0("电机旧了一级", "Motor, a year older"), box: T0("后备箱旧了一级", "Box, a year older"), helmet: T0("安全帽旧了，要换", "Helmet worn out"), food: T0("一顿饭涨价", "A dinner costs"), rent: T0("房租涨价", "The room costs"),
   see: T0("看看房子", "See the house"), paid: T0("存折付了 ￥{n}", "From the bank: ${n}")
 };
 /* the end of the story, all the days in ten lines: [what, how much]. The ten million riders are the same news as 2024's */
