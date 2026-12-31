@@ -55,6 +55,10 @@ async function openPage(t, opts = {}) {
   t.after(() => ctx.close().catch(() => {}));
   return { p, errors };
 }
+/* 09:00, before the outing hours (10 to 17, tests/petsim.test.mjs): the hour of the day's outing comes from the pet's
+   birth to the millisecond, so at 10:00 about one new pet in fifteen walks out during the test, and a room whose pet is
+   out opens no souvenir card */
+const MORNING = new Date(2026, 11, 25, 9, 0).getTime();
 async function boot(p, atMs) {
   if (atMs) await p.clock.install({ time: new Date(atMs) });
   await p.goto(base + "/runtime/?debug", { waitUntil: "networkidle" });
@@ -184,7 +188,7 @@ test("pet AI: a recipe gift with one retry makes kit pixels, a state and a note;
 
 test("pet AI: a closed mood gate makes no AI call and falls back to the ordinary weekly local roll, never worse than no AI", { skip, timeout: 90000 }, async (t) => {
   const { p, errors } = await openPage(t);
-  await boot(p, new Date(2026, 11, 25, 9, 0).getTime());
+  await boot(p, MORNING);
   const plan = await p.evaluate(() => {
     const P = window.LopdaPet, d = new Date(); d.setHours(9, 0, 0, 0);
     const start = d.getTime(), born = start - 5 * 86400000, s = P.fresh(born, P.rng(77));
@@ -223,7 +227,7 @@ test("pet AI: a closed mood gate makes no AI call and falls back to the ordinary
 
 test("pet menu & memory: four START rows by keys, teach a phrase, see it on 状态, forget with SELECT, fits 331x359", { skip, timeout: 90000 }, async (t) => {
   const { p, errors } = await openPage(t);
-  await boot(p, new Date(2026, 11, 25, 10, 0).getTime());
+  await boot(p, MORNING);
   await openPet(p);
   await p.evaluate(() => LOPDA_DEBUG.pet.hatch());
   await p.waitForTimeout(200);
@@ -280,7 +284,7 @@ test("pet menu & memory: four START rows by keys, teach a phrase, see it on 状�
 
 test("pet 小本本: entries open, a gift note jumps to its souvenir card and B returns to the notebook entry", { skip, timeout: 90000 }, async (t) => {
   const { p, errors } = await openPage(t);
-  await boot(p, new Date(2026, 11, 25, 10, 0).getTime());
+  await boot(p, MORNING);
   const packItem = await p.evaluate(() => {
     const e = window.LopdaPetSouv.byId("key");
     const map = { k: "0", d: "1", m: "2", p: "3", ".": "3" };
@@ -318,7 +322,7 @@ test("pet 小本本: entries open, a gift note jumps to its souvenir card and B 
 
 test("pet shelves: three spots, immediate A placement with no confirm page, d-pad slot switch, grow on other spots, reload keeps them", { skip, timeout: 120000 }, async (t) => {
   const { p, errors } = await openPage(t);
-  await boot(p, new Date(2026, 11, 25, 10, 0).getTime());
+  await boot(p, MORNING);
   await openPet(p);
   await p.evaluate(() => LOPDA_DEBUG.pet.hatch());
   const kitData = await p.evaluate(() => {
@@ -393,9 +397,9 @@ test("pet shelves: three spots, immediate A placement with no confirm page, d-pa
   await fourTones(p);
 
   /* short tap on the sill item in the room opens its card; B goes straight back to the room.
-     Wait until the souvenir list itself has loaded from IDB (not just the pet save) and deliver the
-     tap straight to the canvas so a late toast or layout settle cannot swallow it. */
+     Wait until the souvenir list itself has loaded from IDB (not just the pet save). */
   await p.waitForFunction(() => !!(window.LOPDA_DEBUG && LOPDA_DEBUG.pet.souvState("g2")));
+  assert.equal((await p.evaluate(() => LOPDA_DEBUG.pet.spot())).outing, false, "the pet is at home, so the room takes taps");
   await p.evaluate(() => {
     const cv = document.getElementById("pet-cv"), r = cv.getBoundingClientRect();
     const cx = r.left + 22 * r.width / 162, cy = r.top + 38 * r.height / 120;
@@ -415,7 +419,7 @@ test("pet shelves: three spots, immediate A placement with no confirm page, d-pa
 
 test("pet 小灶与导出: four food rows with icons, favourite dish unlocks and notes, card export via button and SELECT", { skip, timeout: 90000 }, async (t) => {
   const { p, errors } = await openPage(t);
-  await boot(p, new Date(2026, 11, 25, 10, 0).getTime());
+  await boot(p, MORNING);
   await p.locator("#home .app", { hasText: "宠物" }).click();
   await p.waitForFunction(() => window.LOPDA_DEBUG.pet && LOPDA_DEBUG.pet.save());
   await p.evaluate(() => { LOPDA_DEBUG.pet.hatch(); });
@@ -482,7 +486,7 @@ test("pet 小灶与导出: four food rows with icons, favourite dish unlocks and
 
 test("pet 主屏抱包裹图标: unseen gift shows parcel icon unless a need speaks; opening box clears it back to face", { skip, timeout: 90000 }, async (t) => {
   const { p, errors } = await openPage(t);
-  await boot(p, new Date(2026, 11, 25, 10, 0).getTime());
+  await boot(p, MORNING);
   await openPet(p);
   await p.evaluate(() => { LOPDA_DEBUG.pet.hatch(); LOPDA_DEBUG.pet.setStats(4, 4); });
   const iconRows = () => p.evaluate(() => LP.builtins.find((b) => b.id === "pet").icon());
@@ -528,7 +532,7 @@ test("pet 主屏抱包裹图标: unseen gift shows parcel icon unless a need spe
 
 test("pet menu hierarchy: B from each START subpage returns to START with cursor on that row", { skip, timeout: 90000 }, async (t) => {
   const { p, errors } = await openPage(t);
-  await boot(p, new Date(2026, 11, 25, 10, 0).getTime());
+  await boot(p, MORNING);
   await openPet(p);
   await p.evaluate(() => LOPDA_DEBUG.pet.hatch());
   await p.waitForTimeout(200);
@@ -578,7 +582,7 @@ const petSave = (p) => p.evaluate(() => LOPDA_DEBUG.pet.save());
 
 test("pet 跟它说一句: says what leaves the phone, keeps a sentence with an emoji, and 忘掉 forgets it everywhere", { skip, timeout: 90000 }, async (t) => {
   const { p, errors } = await openPage(t);
-  await boot(p, new Date(2026, 11, 25, 10, 0).getTime());
+  await boot(p, MORNING);
   await seedPet(p);
   await p.locator("#pet-keys .sk-start").click();
   await p.locator('#pet-panel .pet-menu[data-sub="say"]').click();
@@ -620,7 +624,7 @@ test("pet 跟它说一句: says what leaves the phone, keeps a sentence with an 
 
 test("pet 小本本: a full notebook still shows its unread dot", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await openPage(t);
-  await boot(p, new Date(2026, 11, 25, 10, 0).getTime());
+  await boot(p, MORNING);
   const notes = Array.from({ length: 60 }, (_, i) => ({ id: "n" + i, day: "2026-11-" + String(1 + (i % 28)).padStart(2, "0"), kind: "day", text: "第" + i + "条" }));
   await seedPet(p, { notes, bookSeen: 60 });
   await key(p, "start");
@@ -653,7 +657,7 @@ test("pet 陈列: a write that fails leaves the plant on show with its growth, a
       return put.apply(this, arguments);
     };
   });
-  await boot(p, new Date(2026, 11, 25, 10, 0).getTime());
+  await boot(p, MORNING);
   const doc = await plantDoc(p, "zh");
   await seedPet(p, { shelf: "g1" }, { g1: doc });
   await key(p, "start");
