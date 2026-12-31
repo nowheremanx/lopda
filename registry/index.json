@@ -1999,6 +1999,47 @@
     },
     {
       "spec": "lopda/1",
+      "id": "desk-fish",
+      "name": "养鱼",
+      "glyph": "鱼",
+      "category": "life",
+      "keys": true,
+      "icon": [
+        "................",
+        ".......00.......",
+        "......0000......",
+        "......00000.....",
+        ".00..01111100...",
+        ".0.00........0..",
+        "..010.....1.0.0.",
+        "...00.....1...0.",
+        "...00.....1...0.",
+        "...10....2...0..",
+        ".000.0.....00...",
+        "......00000.....",
+        ".......000......",
+        "........0.......",
+        "................",
+        "................"
+      ],
+      "version": "0.2.0",
+      "released": "2026-12-30",
+      "updated": "2026-12-31",
+      "description": "一口铺满屏的淡水鱼缸：斗鱼、红绿灯、熊猫鼠慢慢长大。喂食、换水、擦鱼缸、种水草，不会死。",
+      "i18n": {
+        "en": {
+          "name": "FishTank",
+          "description": "An aquarium in real time. Feed your fish, keep the tank clean. Nothing dies."
+        }
+      },
+      "author": "Haowei Wu",
+      "license": "MIT",
+      "path": "apps/desk-fish/index.html",
+      "sha256": "7ab89ef27b71e3bc65b2424a566507aabe5c6f6fd3c2e2e98687df78095dc2f3",
+      "bytes": 112381
+    },
+    {
+      "spec": "lopda/1",
       "id": "french-travel",
       "name": "法语·旅游篇",
       "glyph": "法",
