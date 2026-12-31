@@ -151,11 +151,11 @@
      than one on which he beats 小飞 by fifteen orders */
   function rode(G, seed) {
     var rnd = (function (a) { return function () { a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; })(seed * 31);
-    var R = CK.slopes(CK.run({ seed: seed, day: 1, heat: 0, gear: {}, graph: G })), me = R.me, next = 0, seen = -1, asleep = false; R.begin();
+    var R = CK.slopes(CK.run({ seed: seed, day: 1, heat: 0, gear: { box: 1 }, graph: G })), me = R.me, next = 0, seen = -1, asleep = false; R.begin();
     while (!R.over) {
       if (R.t >= next && me.down <= 0) {
         next = R.t + 0.25; var goal = null, least = 1e9;
-        R.orders.forEach(function (o) { if (o.on ? me.bag.length >= CK.TUNE.bag : o.by !== me) return; var p = o.on ? o.shop : o.home, d = R.far(me, p); if (d < least) { least = d; goal = p; } });
+        R.orders.forEach(function (o) { if (o.on ? me.bag.length >= R.size : o.by !== me) return; var p = o.on ? o.shop : o.home, d = R.far(me, p); if (d < least) { least = d; goal = p; } });
         var road = me.from * 100 + me.to; if (road !== seen) { seen = road; asleep = rnd() < 0.03; }
         if (goal && !asleep) {
           var via = function (n) { return Math.min(G.D[n][goal.a] + goal.at, G.D[n][goal.b] + goal.len - goal.at); };
@@ -227,10 +227,10 @@
   };
   /* the weather or the buses of the day: one of seven, by the date (20261230) and the place, the same for everyone who rides there */
   AWAY.kind = function (p, date) { return AWAY.KINDS[hash(date + "/" + p.id) % AWAY.KINDS.length]; };
-  /* a run there: two minutes, all three rivals, everybody on a plain bike, and the race as hot as this place has become. `secs`: the
+  /* a run there: two minutes, all three rivals, everybody on a plain bike (yours with a box for five, whatever hangs on it at home), and the race as hot as this place has become. `secs`: the
      testers' cheat for a short one */
   AWAY.run = function (p, o) {
-    var R = CK.slopes(CK.run({ seed: o.seed, day: 9, heat: p.heat, gear: {}, graph: CK.graph(p.map), test: { kind: AWAY.kind(p, o.date), secs: o.secs || 0 } }));
+    var R = CK.slopes(CK.run({ seed: o.seed, day: 9, heat: p.heat, gear: { box: 1 }, graph: CK.graph(p.map), test: { kind: AWAY.kind(p, o.date), secs: o.secs || 0 } }));
     return R;
   };
   /* what a run leaves behind, all of it in the place: how many orders, how much more money than the second (less, when he lost), and
