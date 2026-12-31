@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { ROOT, read, PHONE_STAGES } from "./helpers.mjs";
+import { ROOT, read, runScript, PHONE_STAGES } from "./helpers.mjs";
 import { boot } from "./app-vm.mjs";
 
 const DIR = "registry/apps/courier-king/", clone = (v) => JSON.parse(JSON.stringify(v)), settle = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
@@ -14,10 +14,10 @@ const plan = (city, name, more) => { const p = { v: 1, name, reach: 1600, credit
 /* a story in the middle of everything that could go wrong: a year's end tomorrow, a guard and a dinner bought, savings, wishes */
 const STORY = { v: 4, day: 20, cash: 340, book: 1200, house: 1, tens: 900, own: false, last: null, sum: { from: 1, orders: 410, km: 90, earned: 5000, cut: 300, crashes: 4, doctor: 100 }, wins: 7, best: 260, heat: 5, goal: 2, year: 1, gear: { guard: 2, helmet: 1, motor: 2, early: 1, food: 1, mood: 1 }, film: 0, quiet: 0, test: { secs: 20 } };
 
-function start({ w = 331, h = 473, lang = "zh", save = STORY, away = null, streets = async () => null } = {}) {
+function start({ w = 331, h = 473, lang = "zh", save = STORY, away = null, streets = async () => null, places = null } = {}) {
   const hands = {}, saves = [], sfx = [], guards = [], asked = [], loads = [], menus = [];
   const pad = { lang, on(t, f) { hands[t] = f; }, off(t) { delete hands[t]; }, isDown: () => false, guard: (x) => guards.push(x), menu: (x) => menus.push(clone(x)), sfx: (s) => sfx.push(s), music: { play() {}, stop() {} }, save: (k, v) => saves.push([k, clone(v)]), load: (k) => { loads.push(k); return Promise.resolve(clone(k === "save" ? save : away)); } };
-  if (streets) pad.streets = { pick: (o) => { asked.push(clone(o)); return streets(o); } };
+  if (streets) pad.streets = { places: places || undefined, pick: (o) => { asked.push(clone(o)); return streets(o); } };
   const app = boot(join(ROOT, DIR, "index.html"), { pad, seed: 5, now: 1.8e12, stage: { w, h } }), get = app.ctx.get, S = () => get("S");
   const run = (sec) => { for (let i = 0; i < sec * 60; i++) app.frame(); }, key = (b) => { hands.press(b); app.frame(); app.frame(); hands.release(b); app.frame(); };
   const at = (x, y, dx = 0) => { app.pointerRaw("pointerdown", x, y); app.frame(); for (let i = 1; i < 4; i++) { app.pointerRaw("pointermove", x + dx * i / 3, y); app.frame(); } app.pointerRaw("pointerup", x + dx, y); app.frame(); };
@@ -128,4 +128,47 @@ test("on the very first day back leads straight to the cover", async () => {
 
 test("the test page still finds its way into the game", () => {
   const html = read(DIR + "index.html"), out = createRequire(import.meta.url)("../experiments/street-game/play.js")(html, kept.places[0].map); assert.ok(out.includes("STREETS.gen=STREETS.away(CK.GEN)"));
+});
+
+/* ---- the map one picks from (runtime 1.22.27: the handheld says which places it knows by name) ---- */
+const NAMES = createRequire(import.meta.url)("../sdk/dev-streets.js").PLACES, PLACES = (i) => NAMES.map((p) => ({ id: p[0], name: p[i] })), all = { places: PLACES(1) };
+
+test("the handheld's list, the harness's copy of it and the dots on the map are the same places with the same names", async () => {
+  const str = (lang) => { const c = runScript("runtime/strings.js", { navigator: { language: lang } }); c.LopdaStrings.lang = lang; return (k) => c.LopdaStrings.t(k); }, tz = str("zh"), te = str("en"), src = read("runtime/apps/places.js"), ids = [...src.slice(src.indexOf("var CITIES="), src.indexOf("];", src.indexOf("var CITIES="))).matchAll(/\["([a-z]+)",/g)].map((m) => m[1]);
+  assert.deepEqual(NAMES.map((p) => p[0]), ["here", ...ids]); assert.equal(ids.length, 16);
+  for (const [id, zh, en] of NAMES) { const k = id === "here" ? "place.here" : "place.c." + id; assert.equal(tz(k), zh); assert.equal(te(k), en); }
+  const a = start(all); await settle(); assert.deepEqual(Object.keys(a.get("TRIP").spots).sort(), NAMES.map((p) => p[0]).sort());
+});
+
+test("by thumb: a tap on a city asks for that city and nothing else; a no comes back to the map; every dot can be hit, or slid to", async () => {
+  const a = start(all); await settle(); a.run(0.3); a.door(1); a.run(0.3); assert.equal(a.U.mode, "map", "with no place kept the map is the first thing"); assert.equal(a.asked.length, 0);
+  const spots = a.get("TRIP").spots, before = a.story();
+  for (const [id] of NAMES) { a.tap(...spots[id]); assert.deepEqual(a.asked.at(-1), { reach: 1600, place: id }); assert.equal(a.U.mode, "ask"); a.tap(...spots.paris); a.key("a"); a.key("b"); assert.equal(a.U.mode, "ask", "nothing else while the handheld asks"); await settle(); a.run(0.1); assert.equal(a.U.mode, "map"); assert.equal(a.U.spot, id); }
+  assert.equal(a.asked.length, 17);
+  /* from Nanjing a finger slides on to the Bund; let go off the map it asks nothing */
+  a.tap(...spots.xinjiekou, 13); assert.equal(a.asked.at(-1).place, "bund"); await settle(); a.run(0.1); a.tap(...spots.shibuya, 60); assert.equal(a.asked.length, 18); assert.equal(a.U.mode, "map");
+  a.tap(107, 204); assert.equal(a.asked.at(-1).place, "shibuya", "the key goes to the one that is lit"); await settle(); a.run(0.1);
+  a.tap(26, 204); assert.deepEqual(a.asked.at(-1), { reach: 1600 }, "coordinates: the handheld's whole page"); await settle(); a.run(0.1);
+  a.tap(80, 180); assert.equal(a.asked.length, 20, "the name is no key"); a.back(); a.run(0.2); assert.equal(a.S().phase, "title"); assert.equal(a.story(), before);
+  /* no two dots nearer than ten of the game's dots, all of them on the map */
+  const l = Object.values(spots); l.forEach((p, i) => { assert.ok(p[0] > 6 && p[0] < 154 && p[1] > 26 && p[1] < 158); l.slice(i + 1).forEach((q) => assert.ok(Math.hypot(p[0] - q[0], p[1] - q[1]) >= 10, `${p} ${q}`)); });
+});
+
+test("by keys: every place and the key for coordinates can be reached from any other, and A asks for the lit one", async () => {
+  const a = start(all); await settle(); a.run(0.3); a.key("down"); a.key("a"); assert.equal(a.U.mode, "map"); const ids = [...NAMES.map((p) => p[0]), "typed"], to = {};
+  for (const id of ids) to[id] = ["up", "down", "left", "right"].map((k) => { a.U.spot = id; a.key(k); return a.U.spot; });
+  for (const from of ids) { const seen = new Set([from]); for (const x of seen) to[x].forEach((y) => seen.add(y)); assert.equal(seen.size, ids.length, `${from}: ${ids.filter((i) => !seen.has(i))}`); }
+  a.U.spot = "xian"; a.key("a"); assert.equal(a.asked.at(-1).place, "xian"); await settle(); a.run(0.1); a.U.spot = "typed"; a.key("start"); assert.deepEqual(a.asked.at(-1), { reach: 1600 }); await settle(); a.run(0.1); a.key("b"); a.run(0.2); assert.equal(a.S().phase, "title");
+});
+
+test("with places kept the board comes first, the map one key away and B back again; too few streets asks for the same city wider", async () => {
+  const few = [{ kind: "residential", name: "A", points: [[0, 0], [300, 0]] }], a = start({ ...all, away: kept, streets: async (o) => plan("old", "巴黎西岱岛", { reach: o.reach, streets: few }) }); await settle(); a.door(1); a.run(0.1); assert.equal(a.U.mode, "list");
+  a.tap(26, 204); assert.equal(a.U.mode, "map"); assert.equal(a.asked.length, 0); a.run(0.1); a.key("b"); assert.equal(a.U.mode, "list"); assert.equal(a.S().phase, "away"); a.tap(26, 204); a.run(0.1);
+  a.tap(...a.get("TRIP").spots.paris); await settle(); a.run(0.1); assert.equal(a.U.mode, "few"); a.tap(80, 204); assert.deepEqual(a.asked.at(-1), { reach: 3200, place: "paris" }); await settle(); a.run(0.1); assert.equal(a.U.mode, "few"); a.tap(80, 204); assert.equal(a.U.mode, "map", "then another place"); assert.equal(a.asked.length, 2);
+  const b = start({ ...all, streets: async () => { throw Object.assign(new Error("x"), { code: "offline" }); } }); await settle(); b.door(1); b.run(0.1); b.tap(...b.get("TRIP").spots.london); await settle(); b.run(0.1); assert.equal(b.U.mode, "map"); assert.match(b.S().toast.text, /连不上/);
+});
+
+test("a city from the map is ridden like any other, and every name fits under the map in both languages", async () => {
+  const a = start({ ...all, streets: async () => plan("old", "东京涩谷") }), before = JSON.stringify(a.get("SAVE")); await settle(); const story = a.story(), was = a.saves.length; a.door(1); a.run(0.1); a.tap(...a.get("TRIP").spots.shibuya); await settle(); a.run(0.1); assert.equal(a.S().phase, "ready"); assert.equal(a.S().trip.name, "东京涩谷"); assert.equal(a.story(), story); assert.ok(a.saves.slice(was).every((s) => s[0] === "away")); assert.ok(before);
+  for (const lang of ["zh", "en"]) { const b = start({ lang, places: PLACES(lang === "zh" ? 1 : 2) }); await settle(); const g = b.get("game").g, T = b.get("TRIP"); for (const p of NAMES) assert.ok(T.called(g, 148, { name: p[lang === "zh" ? 1 : 2] }).length >= 6 || lang === "zh"); assert.ok(g.measure(T.word("typed")) <= 46); for (const k of ["there", "free", "page", "wait"]) assert.ok(g.measure(T.word(k)) <= 148, k); }
 });

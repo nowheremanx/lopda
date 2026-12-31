@@ -161,3 +161,57 @@ test("a pasted spot is fetched and named 贴的坐标, never by its numbers; B s
   assert.equal(await answer(), "null");
   assert.deepEqual(errors, []);
 });
+
+test("an app that names a place gets the small card: it says what goes out and names what is fetched, and nothing leaves before its yes", { skip, timeout: 90000 }, async (t) => {
+  const { p, f, asked, errors, pick, answer, geo, page } = await phone(t);
+  const yes = async () => { await p.waitForTimeout(450); await p.click("#place-pick .sk-a"); };
+  const names = await p.evaluate(() => LP.placePick.list());
+  assert.deepEqual(await f.locator("body").evaluate(() => PAD.streets.places), names);
+  assert.equal(names[0].id, "here"); assert.equal(names.length, 17);
+  assert.ok(!/\d/.test(JSON.stringify(names)), "names only, no coordinates");
+  /* what the app says of the place beside its id counts for nothing: the handheld's own name is on the card */
+  await pick({ place: "shibuya", name: "北京国贸" });
+  await page.waitFor();
+  assert.equal(await p.locator("#file-ask").count(), 0, "one question, not two");
+  assert.equal(await p.locator("#place-pick li").count(), 0, "no list");
+  const words = await page.innerText(), said = await p.evaluate(() => [LP.tr("place.out.b"), LP.tr("place.out"), LP.tr("place.app")]);
+  assert.match(words, /东京涩谷/); assert.ok(!words.includes("国贸")); for (const w of said) assert.ok(words.includes(w), w);
+  await p.click("#place-pick .sk-a"); await p.waitForTimeout(600);                  // the press that opened it cannot also say yes
+  assert.equal(asked.length, 0, "an open card sends nothing"); assert.equal(await geo(), 0);
+  await p.click("#place-pick .sk-b"); assert.equal(await answer(), "null"); assert.equal(asked.length, 0, "a no sends nothing");
+  /* the no allowed nothing: the plain pick still asks with the dialog first */
+  await pick(); await p.locator("#file-ask").waitFor(); await p.click("#file-no"); assert.equal(await answer(), "null");
+  /* yes: the squares round the named place, and no others */
+  await pick({ place: "shibuya" }); await page.waitFor(); await yes();
+  const plan = JSON.parse(await answer()); assert.equal(plan.name, "东京涩谷");
+  const tile = (lat, lon) => { const n = 2 ** 14, r = lat * Math.PI / 180; return [(lon + 180) / 360 * n, (1 - Math.asinh(Math.tan(r)) / Math.PI) / 2 * n]; }, at = tile(35.6595, 139.7005);
+  assert.ok(asked.length > 0); for (const a of asked) { const m = /\/14\/(\d+)\/(\d+)\.mvt$/.exec(a.url); assert.ok(m && Math.abs(+m[1] + 0.5 - at[0]) < 2.5 && Math.abs(+m[2] + 0.5 - at[1]) < 2.5, a.url); }
+  assert.equal(await geo(), 0, "a city never asks where the phone is");
+  /* the phone's own spot: located only after the yes, and the app hears no numbers; by keys, let go to act */
+  const n = asked.length;
+  await pick({ place: "here" }); await page.waitFor(); await p.waitForTimeout(450); assert.match(await page.innerText(), /100 米/); assert.equal(await geo(), 0); assert.equal(asked.length, n);
+  await p.keyboard.press("x");
+  const mine = await answer(); assert.equal(await geo(), 1); assert.equal(JSON.parse(mine).name, "我这里"); for (const d of ["39.9", "116.4"]) assert.ok(!mine.includes(d));
+  /* a place it does not know: the whole page, as for an app that names none, and allowed by the yes above */
+  for (const place of ["atlantis", "39.9087,116.4610", "typed"]) { const was = asked.length; await pick({ place }); await page.waitFor(); assert.equal(await p.locator("#place-pick li").count(), 18, place); assert.equal(await p.locator("#place-pick.small").count(), 0); assert.equal(asked.length, was); await p.keyboard.press("z"); assert.equal(await answer(), "null"); }
+  /* no connection: it says so and can be tried again; leaving then tells the app why */
+  await p.context().unroute((u) => u.hostname !== "127.0.0.1"); await p.context().route((u) => u.hostname !== "127.0.0.1", (r) => r.abort());
+  await pick({ place: "paris" }); await page.waitFor(); await yes(); await page.locator(".place-msg", { hasText: "连不上" }).waitFor({ timeout: 40000 });
+  assert.match(await p.locator("#place-pick .sk-a").innerText(), /再试/); await p.click("#place-pick .sk-b"); assert.equal(await answer(), "ERR offline");
+  assert.deepEqual(errors, []);
+});
+
+test("the small card fits the smallest screen with both keys in reach, in both languages", { skip, timeout: 60000 }, async (t) => {
+  for (const lang of ["zh", "en"]) for (const size of [{ width: 331, height: 480 }, { width: 390, height: 844 }]) {
+    const ctx = await browser.newContext({ viewport: size, locale: lang === "zh" ? "zh-CN" : "en-US", serviceWorkers: "block" }); t.after(() => ctx.close());
+    const p = await ctx.newPage(); await p.goto(base + "/runtime/?example=street-peek"); await p.frameLocator("#run-frame").locator("#pick:not([disabled])").waitFor();
+    for (const place of ["here", "zhujiang"]) {
+      await p.evaluate((place) => LP.placePick.open({ name: "单王", place, owner: () => true, done() {} }), place);
+      const box = await p.locator(".place-box").boundingBox(), lcd = await p.locator("#place-pick").boundingBox();
+      assert.ok(box.y >= lcd.y && box.y + box.height <= lcd.y + lcd.height && box.x >= lcd.x && box.x + box.width <= lcd.x + lcd.width, JSON.stringify([lang, size, place, box, lcd]));
+      for (const k of [".sk-a", ".sk-b"]) { const b = await p.locator("#place-pick " + k).boundingBox(); assert.ok(b.height >= 40 && b.y + b.height <= box.y + box.height, JSON.stringify(b)); }
+      if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/card-${lang}-${size.width}-${place}.png` });
+      await p.evaluate(() => LP.placePick.cancel());
+    }
+  }
+});

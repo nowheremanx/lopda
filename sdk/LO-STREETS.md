@@ -16,7 +16,7 @@ Keep an empty block before your own scripts and run `node tools/bundle-app.mjs <
 ```
 
 ```js
-const plan = await PAD.streets.pick({ reach: 1600 });
+const plan = await PAD.streets.pick({ reach: 1600 });   // { place: "shibuya" } for a city tapped on a map of your own, SPEC.md 6.14
 if (!plan) return;
 const job = LoStreets.start(plan, { dress: dress });
 function frame() {                       // some 200 to 350 steps, each up to about 0.1 s: draw in between
