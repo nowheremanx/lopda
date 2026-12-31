@@ -275,7 +275,7 @@
     /* a word book answer still pending belongs to the frame that is going away: drop it rather than post into the next one */
     if (wbAsk) { wbAsk = null; document.getElementById("wordbookbox").hidden = true; }
     dictLimit = WL.limiter();
-    var l = document.getElementById("lang").value, o = { music: !!chip, ambience: !!chip, sensors: true, notes: true, say: true, camera: true, dict: true, link: true, ai: true, streets: true };
+    var l = document.getElementById("lang").value, o = { music: !!chip, ambience: !!chip, sensors: true, notes: true, say: true, camera: true, dict: true, link: true, ai: true, streets: true, places: fakeCities.PLACES.map(function (p) { return { id: p[0], name: p[l === "en" ? 2 : 1] }; }) };
     if (l) o.lang = l;
     o.roster = window.LopdaRoster ? LopdaRoster.forApp(rosterDoc, appId) : [];
     if (rosterAt !== runToken) { rosterAt = runToken; log("PAD.roster: " + o.roster.length + " people"); }
@@ -879,7 +879,7 @@
   function fakePlan(id, reach) {
     var w = fakeCities()[id], names = { big: "假城市：大街区", grid: "假城市：方格", old: "假城市：老城" };
     var inside = function (q) { return Math.abs(q[0]) <= reach && Math.abs(q[1]) <= reach; };
-    var plan = { v: 1, name: (PAD_LANG() === "en" ? { big: "Fake city: big blocks", grid: "Fake city: grid", old: "Fake city: old town" } : names)[id], reach: reach,
+    var plan = { v: 1, name: streetsNamed ? streetsNamed[PAD_LANG() === "en" ? 2 : 1] : (PAD_LANG() === "en" ? { big: "Fake city: big blocks", grid: "Fake city: grid", old: "Fake city: old town" } : names)[id], reach: reach,
       credit: LopdaStreets.CREDIT,
       streets: (w.streets || []).filter(function (s) { return s.points.some(inside); }),
       lines: w.lines || [], water: w.water || [], green: w.green || [], lakes: w.lakes || [], marks: (w.marks || []).filter(function (m) { return inside(m.at); }), letters: {} };
@@ -891,10 +891,11 @@
     var reply = function (v, e) { frame.contentWindow.postMessage(e ? { pad: 1, op: "streetsgot", i: d.i, v: null, error: e } : { pad: 1, op: "streetsgot", i: d.i, v: v }, "*"); };
     if ((manifest.permissions || []).indexOf("streets") < 0) { log('ERROR PAD.streets.pick needs "permissions": ["streets"] in manifest.json'); reply(null); return; }
     if (streetsAsk !== null) { log("streets.pick: a page is open already -> busy"); reply(null, "busy"); return; }
+    streetsNamed = fakeCities.PLACES.filter(function (p) { return p[0] === d.place; })[0] || null;
     streetsAsk = d.i; streetsReach = d.reach === 3200 ? 3200 : 1600; streetsShow(true);
-    log("streets.pick(reach " + streetsReach + "): the handheld asks once, then opens its place page; here, the panel on the right");
+    log("streets.pick(reach " + streetsReach + (streetsNamed ? ", " + streetsNamed[0] + "): the handheld shows its small card for " + streetsNamed[2] : "): the handheld asks once, then opens its place page") + "; here, the panel on the right");
   }
-  var streetsReach = 1600;
+  var streetsReach = 1600, streetsNamed = null;
   Array.prototype.forEach.call(document.querySelectorAll("#streetsbox [data-city]"), function (b) {
     b.onclick = function () { streetsEnd(fakePlan(b.getAttribute("data-city"), streetsReach)); };
   });
