@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-12-30",
+  "generated": "2026-12-31",
   "apps": [
     {
       "spec": "lopda/1",
@@ -2343,6 +2343,46 @@
       "path": "apps/pick-one/index.html",
       "sha256": "1bcd5ae25d3ce36dbb3fd3ae435d3c6cffd0e65a6da6b8d9daf4c2b8420a4610",
       "bytes": 60368
+    },
+    {
+      "spec": "lopda/1",
+      "id": "tally-board",
+      "name": "正字计数",
+      "glyph": "正",
+      "category": "life",
+      "buttons": true,
+      "icon": [
+        "................",
+        "................",
+        ".00000000000000.",
+        ".03333333333330.",
+        ".03300000000330.",
+        ".03333330333330.",
+        ".03333330333330.",
+        ".03330330000330.",
+        ".03330330333330.",
+        ".03330330333330.",
+        ".03330330333330.",
+        ".03300000000330.",
+        ".03333333333330.",
+        ".00000000000000.",
+        "................",
+        "................"
+      ],
+      "version": "0.1.0",
+      "released": "2026-12-31",
+      "description": "每天一笔手动计数，保留连续记录与归档历史。",
+      "i18n": {
+        "en": {
+          "name": "Tally",
+          "description": "Manual daily tallies, streaks and history; archived habits retain their log."
+        }
+      },
+      "author": "Xubaiji",
+      "license": "MIT",
+      "path": "apps/tally-board/index.html",
+      "sha256": "3895572778f9413313abdd37b0722909549db7566037a3531c296a04b83aeea6",
+      "bytes": 23334
     },
     {
       "spec": "lopda/1",
