@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-12-30",
+  "generated": "2026-12-31",
   "apps": [
     {
       "spec": "lopda/1",
@@ -1993,6 +1993,49 @@
       "path": "apps/courier-king/index.html",
       "sha256": "48c39fadebaa3bd0e152befa1ebd9290566df04936029c60013a329c6a9a3937",
       "bytes": 265879
+    },
+    {
+      "spec": "lopda/1",
+      "id": "desk-fish",
+      "name": "一缸水",
+      "glyph": "鱼",
+      "category": "life",
+      "keys": true,
+      "icon": [
+        "................",
+        "................",
+        "..000000000000..",
+        "..033333333330..",
+        "..030002233330..",
+        "..033333333330..",
+        "..030000003330..",
+        "..030003003330..",
+        "..030000003330..",
+        "..033333333330..",
+        "..022222222220..",
+        "..023022022020..",
+        "..011111111110..",
+        "..000000000000..",
+        "................",
+        "................"
+      ],
+      "version": "0.1.0",
+      "released": "2026-12-30",
+      "description": "桌上一缸水，几尾慢慢长大的鱼：喂食、换水、擦缸、开灯。",
+      "i18n": {
+        "en": {
+          "name": "AQUARIUM",
+          "description": "A little tank on your desk: feed, change water, wipe the glass."
+        }
+      },
+      "author": "Haowei Wu",
+      "license": "MIT",
+      "permissions": [
+        "notes"
+      ],
+      "path": "apps/desk-fish/index.html",
+      "sha256": "dfbc0eeb2774d1598ff60551096c4f15a4014db877da236c033fe7aa17f32064",
+      "bytes": 86156
     },
     {
       "spec": "lopda/1",
