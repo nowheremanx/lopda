@@ -178,12 +178,20 @@
     sfx({ wave: "noise", from: 200, to: 70, ms: 85, attack: 2, decay: 75, vol: 0.26 });
     sfx({ wave: "triangle", from: 300, to: 130, ms: 55, attack: 1, decay: 50, vol: 0.16 });
     say(T.knock);
+    var R = DF.KNOCK_R;
     for (var i = 0; i < S.fish.length; i++) {
       var f = S.fish[i], sp = DF.species(f.kind);
       var dx = (f.x - nx) * L.ww, dy = (f.y - ny) * L.wh;
       var d = Math.sqrt(dx * dx + dy * dy);
-      if (d < 1) { dx = f.x < 0.5 ? -10 : 10; dy = -4; d = Math.sqrt(dx * dx + dy * dy); }
-      var near = DF.clamp(1 - d / 110, 0.4, 1);
+      /* the thump only reaches fish close to the knuckle; a fish across the tank never notices */
+      if (d > R) continue;
+      if (d < 1) {
+        /* the knuckle landed right on the fish: send it toward the open middle of the glass */
+        dx = f.x < 0.5 ? 10 : -10;
+        dy = f.y < 0.5 ? 7 : -7;
+        d = Math.sqrt(dx * dx + dy * dy);
+      }
+      var near = 0.4 + 0.6 * (1 - d / R);
       var push = sp.speed / 100 * 1.8 * near * (1 + sp.shy * 0.4);
       f.vx = (dx / d) * push;
       f.vy = (dy / d) * push * 0.8;
