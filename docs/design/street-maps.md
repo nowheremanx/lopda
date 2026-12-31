@@ -42,6 +42,7 @@ if (PAD.streets) {
 - 失败时抛错，`code` 是 `offline`（连不上）、`empty`（这里几乎没有路）、`busy`（一分钟最多 6 次）。
 - **app 拿不到经纬度**，只知道这块地方的名字和样子。路名本身能猜出是哪里，所以说明里要写清楚，不能说「app 不知道你在哪」。
 - 旧 runtime 上 `PAD.streets` 是 `undefined`，单王就不显示这个入口。
+- 1.22.27 起 app 可以用自己的地图：`PAD.streets.places` 是名单，`pick({place: "shibuya"})` 指名要一座，掌机只弹一张小卡片确认（decisions.md 第 167 节）。
 - `sdk/dev.html` 给三座假城市，开发时不联网。
 
 ## 3. 选地方的页面

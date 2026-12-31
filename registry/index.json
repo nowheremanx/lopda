@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-12-30",
+  "generated": "2026-12-31",
   "apps": [
     {
       "spec": "lopda/1",
@@ -1772,7 +1772,7 @@
         "03330.....03330.",
         ".000.......000.."
       ],
-      "version": "0.18.1-beta",
+      "version": "0.18.2-beta",
       "released": "2026-12-24",
       "updated": "2026-12-30",
       "description": "从 2017 骑到 2026：一根拇指，两分钟午高峰，在国贸、外滩、春熙路抢单，攒钱回老家盖房。也能选个真实的地方，在那里的街上送单。",
@@ -1994,8 +1994,8 @@
         }
       ],
       "path": "apps/courier-king/index.html",
-      "sha256": "a25440eccc16441770bf2dbbd8fd33cf83c35524cf69955fd0fed71239ae75b8",
-      "bytes": 341036
+      "sha256": "ce9fe65a53e6ddf7a2a67b2d872928acc1a00dc7d8e8825f001be76477201c4d",
+      "bytes": 345883
     },
     {
       "spec": "lopda/1",

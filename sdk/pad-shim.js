@@ -5,7 +5,7 @@
  * injects it as the first script of every app, so it must stay self-contained:
  * no closures over outer variables, no imports.
  *
- * The runtime calls it with options: lopdaPadShim({lang:"zh"|"en", music:true, ambience:true, sensors:true, notes:true, say:true, camera:true, dict:true, link:true, ai:true, streets:true, roster:[...]}).
+ * The runtime calls it with options: lopdaPadShim({lang:"zh"|"en", music:true, ambience:true, sensors:true, notes:true, say:true, camera:true, dict:true, link:true, ai:true, streets:true, places:[...], roster:[...]}).
  * Older runtimes pass none, so PAD.lang is undefined there and apps fall back to their own default; PAD.music is likewise undefined
  * unless the runtime can play it (runtime 0.11.0 and later, and sdk/dev.html), PAD.ambience (0.13.0 and later),
  * PAD.motion and PAD.mic (0.24.0 and later), PAD.notes and PAD.say (0.26.0 and later; Japanese say in 0.29.0, French in 1.11.0),
@@ -23,7 +23,7 @@
  *                           {pad:1, op:"notes", i, title, text}   (needs "notes")
  *                           {pad:1, op:"say", i, text, lang}
  *                           {pad:1, op:"snap", i, size:"small"|"large"}   (needs "camera")
- *                           {pad:1, op:"streets", i, reach:1600|3200}   (needs "streets", runtime 1.22.26 and later)
+ *                           {pad:1, op:"streets", i, reach:1600|3200, place?}   (needs "streets", runtime 1.22.26 and later; place 1.22.27)
  *                           {pad:1, op:"dict", i, kind:"words", q}  or  {pad:1, op:"dict", i, kind:"lookup", word}
  *                           {pad:1, op:"dict", i, kind:"inBook", words}  (needs "wordbook")
  *                           {pad:1, op:"dict", i, kind:"add"|"remove", word}   (needs "wordbook")
@@ -213,15 +213,22 @@ function lopdaPadShim(opts) {
      player picks a place there and only then is anything fetched. Resolves with a plan in metres from the picked point,
      {v, name, reach, credit, streets, lines, water, green, lakes, marks, letters}, and never a latitude or longitude; null when
      the player left, said no, or the manifest lacks "streets". Rejects with e.code "offline", "empty" (a try failed and the
-     player left) or "busy" (a page is open already). reach: 1600 (the default) or 3200 metres, half the side of the square */
+     player left) or "busy" (a page is open already). reach: 1600 (the default) or 3200 metres, half the side of the square.
+     places (runtime 1.22.27): [{id, name}], the places the handheld knows by name, "here" (where the player is) first. An app with
+     a map of its own passes one's id, pick({place: "shibuya"}): the handheld then only asks whether to fetch that one, on a small
+     card that names it. An id it does not know opens the whole page */
   var streetsWaiting = {};
   var STREET_CODES = ["offline", "empty", "busy"];
+  var places = !(opts && Array.isArray(opts.places)) ? undefined : Object.freeze(opts.places.map(function (p) { return Object.freeze({ id: String(p.id), name: String(p.name) }); }));
   var streets = !STREETS ? undefined : Object.freeze({
+    places: places,
     pick: function (o) {
       var reach = o && o.reach === 3200 ? 3200 : 1600;
       return new Promise(function (resolve, reject) {
         var i = ++seq; streetsWaiting[i] = { resolve: resolve, reject: reject };
-        post({ op: "streets", i: i, reach: reach });
+        var m = { op: "streets", i: i, reach: reach };
+        if (o && typeof o.place === "string" && /^[a-z0-9]{1,24}$/.test(o.place)) m.place = o.place;
+        post(m);
       });
     }
   });
@@ -770,7 +777,7 @@ var LOPDA_APP_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src '
    opts.lang ("zh" | "en") becomes PAD.lang inside the app; opts.music (true) gives it PAD.music, opts.ambience (true) PAD.ambience,
    opts.sensors (true) PAD.motion and PAD.mic, opts.notes (true) PAD.notes, opts.say (true) PAD.say,
    opts.camera (true) PAD.camera, opts.dict (true) PAD.dict, opts.link (true) PAD.link, opts.ai (true) PAD.ai, opts.streets (true) PAD.streets,
-   opts.roster (an array) PAD.roster. */
+   opts.places (an array, with streets) PAD.streets.places, opts.roster (an array) PAD.roster. */
 function lopdaWrapApp(html, opts) {
   var o = {};
   if (opts && (opts.lang === "zh" || opts.lang === "en")) o.lang = opts.lang;
@@ -784,6 +791,7 @@ function lopdaWrapApp(html, opts) {
   if (opts && opts.link === true) o.link = true;
   if (opts && opts.ai === true) o.ai = true;
   if (opts && opts.streets === true) o.streets = true;
+  if (opts && Array.isArray(opts.places)) o.places = opts.places;
   if (opts && Array.isArray(opts.roster)) o.roster = opts.roster;
   /* "<" written as \u003c, so a "</script>" in a line cannot end the script; U+2028 and U+2029 for engines older than ES2019 */
   var json = Object.keys(o).length ? JSON.stringify(o).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029") : "";

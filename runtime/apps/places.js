@@ -7,10 +7,15 @@
  * The app gets the plan in metres from the chosen point: no latitude, longitude, tile number or address, and a pasted
  * spot is named "贴的坐标", never its numbers. The dialog that asks once per app lives with the other app requests in
  * apps/store.js; the font of the street names (streets/letters8.js) is loaded the first time a map is fetched.
+ * An app with a map of its own may name one of these places by its id (decisions.md section 167): then only a small card
+ * asks, over the app, with the same words on what goes out. It names the place by the handheld's own table, which is also what
+ * is fetched, so an app cannot show one place and get another; until its 取图 is pressed nothing is sent and nobody is located.
  *
- * LP.placePick.open({name, reach, owner, done}):
+ * LP.placePick.open({name, reach, place, agreed, owner, done}):
  *   name    the app's name for the title and the notes
  *   reach   1600 or 3200: half the side of the square, in metres
+ *   place   "here" or a city's id: the small card for that place. Anything else, or nothing: the whole page
+ *   agreed() called when the card's 取图 is pressed: that yes says all the first-use dialog does, so it counts as one
  *   owner() false once the app is no longer in front: the page closes with done(null, null)
  *   done(code, plan) exactly once: (null, plan) a map; (null, null) left without one; (code, null) left after a try that
  *           failed, code "offline" | "empty" | "busy"
@@ -31,7 +36,7 @@ var CITIES=[
   ["xian",34.2610,108.9423], ["hubin",30.2590,120.1630], ["xinjiekou",32.0410,118.7840], ["central",22.2820,114.1580],
   ["shibuya",35.6595,139.7005], ["midtown",40.7549,-73.9840], ["paris",48.8560,2.3470], ["london",51.5007,-0.1246]
 ];
-var K={o:null, pick:-1, at:0, arm:"", busy:"", ctl:null, err:"", msg:"", typed:"", watch:null, focusWas:null}, sent=[], lettersP=null;
+var K={o:null, ask:null, pick:-1, at:0, arm:"", busy:"", ctl:null, err:"", msg:"", typed:"", watch:null, focusWas:null}, sent=[], lettersP=null;
 
 function el(tag,cls,text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
 function isOpen(){ return !!K.o; }
@@ -49,6 +54,8 @@ function rows(){
   out.push({k:"typed", l:tr("place.typed")});
   return out;
 }
+/* the places an app may name: {id, name}, the phone's own spot first */
+function list(){ return rows().filter(function(r){ return r.k!=="typed"; }).map(function(r){ return {id:r.id || r.k, name:r.l}; }); }
 /* the street names' font: a script of the runtime's own, in the offline cache, loaded only once a map is fetched */
 function letters(){
   if(window.LopdaStreetLetters) return Promise.resolve(window.LopdaStreetLetters);
@@ -63,7 +70,8 @@ function letters(){
 function open(o){
   if(K.o){ o.done("busy",null); return; }
   var a=document.activeElement;
-  K={o:o, pick:-1, at:Date.now(), arm:"", busy:"", ctl:null, err:"", msg:"", typed:"", watch:null, focusWas:a};
+  var i=o.place ? list().map(function(p){ return p.id; }).indexOf(o.place) : -1;
+  K={o:o, ask:i>=0 ? rows()[i] : null, pick:i, at:Date.now(), arm:"", busy:"", ctl:null, err:"", msg:"", typed:"", watch:null, focusWas:a};
   /* the app's frame keeps a keyboard's keys while it has the focus: the page takes them */
   if(a && /^(INPUT|TEXTAREA|IFRAME)$/.test(a.nodeName)) a.blur();
   K.watch=setInterval(function(){ if(K.o && !K.o.owner()) finish(null,null); },WATCH_MS);
@@ -75,7 +83,7 @@ function close(){
   clearInterval(K.watch);
   K.o=null; K.ctl=null; K.busy="";
   if(ctl) try{ ctl.abort(); }catch(e){}
-  $("place-pick").hidden=true; $("place-pick").textContent="";
+  $("place-pick").hidden=true; $("place-pick").textContent=""; $("place-pick").classList.remove("small");
 }
 function finish(code,plan){
   var o=K.o; if(!o) return;
@@ -149,7 +157,31 @@ function act(i){
 function part(box,head,text){
   var p=el("p","ai-pick-part"); p.appendChild(el("b","",head)); p.appendChild(document.createTextNode(text)); box.appendChild(p);
 }
+/* the small card for the place the app named: the page's own words on what goes out and what the app gets, and two keys */
+function yes(){
+  if(!K.o || K.busy || Date.now()-K.at<STILL) return;
+  if(K.o.agreed) K.o.agreed();
+  act(K.pick);
+}
+function card(){
+  var host=$("place-pick"), old=host.querySelector(".ai-pick-body"), top=old ? old.scrollTop : 0, r=K.ask, here=r.k==="here";
+  host.textContent=""; host.hidden=false; host.classList.add("small");
+  var box=el("div","place-box"), body=el("div","ai-pick-body"), keys=el("div");
+  box.appendChild(el("p","sheet-title",here ? tr("place.ask.you") : tr("place.ask",{place:r.l})));
+  if(K.msg) body.appendChild(el("p","ai-pick-note place-msg",K.msg));
+  body.appendChild(el("p","ai-pick-part",tr(here ? "place.ask.here" : "place.ask.intro")));
+  if(here) body.appendChild(el("p","ai-pick-part",r.s));
+  part(body,tr("place.out.b"),tr("place.out"));
+  part(body,tr("place.app.b",{name:K.o.name}),tr("place.app"));
+  body.appendChild(el("p","ai-pick-by",tr("place.credit")));
+  box.appendChild(body);
+  LP.softkeys(keys,{select:null, start:null, b:{label:tr(K.busy==="load" ? "place.stop" : "common.cancel"), fn:back},
+    a:K.busy ? null : {label:tr(K.err ? "place.again" : "place.fetch"), fn:yes}});
+  box.appendChild(keys); host.appendChild(box);
+  body.scrollTop=K.msg ? 0 : top;
+}
 function render(fresh){
+  if(K.ask){ card(); return; }
   var host=$("place-pick"), old=host.querySelector(".ai-pick-body"), top=old && !fresh ? old.scrollTop : 0;
   var had=document.activeElement && host.contains(document.activeElement) && document.activeElement.nodeName==="INPUT";
   var inpWas=host.querySelector("input");
@@ -194,6 +226,7 @@ function render(fresh){
 }
 /* ▼ ▲ step through the rows; the words above them stay in view at the start */
 function move(dir){
+  if(K.ask){ $("place-pick").querySelector(".ai-pick-body").scrollTop+=dir*60; return; }
   var n=rows().length, i=K.pick<0 ? (dir>0 ? 0 : -1) : K.pick+dir;
   if(i<0 || i>=n){ sfx("err"); return; }
   K.pick=i; render(); sfx("move");
@@ -208,7 +241,7 @@ LP.padRoute("places",function(b,down){
     if(down){ K.arm=b; return true; }
     if(K.arm!==b) return true;
     K.arm="";
-    if(b==="b") back(); else if(K.pick>=0) act(K.pick); else sfx("err");
+    if(b==="b") back(); else if(K.ask) yes(); else if(K.pick>=0) act(K.pick); else sfx("err");
     return true;
   }
   if(down && (b==="up" || b==="down")) move(b==="up" ? -1 : 1);
@@ -219,7 +252,7 @@ document.addEventListener("keydown",function(e){
   e.preventDefault(); e.stopImmediatePropagation(); back();
 },true);
 
-LP.placePick={open:open, isOpen:isOpen, cancel:function(){ finish(null,null); }, parse:parse, CITIES:CITIES, TILES:TILES};
+LP.placePick={open:open, isOpen:isOpen, list:list, cancel:function(){ finish(null,null); }, parse:parse, CITIES:CITIES, TILES:TILES};
 /* every show() tells the views it did not open to leave: the page goes with the app under it */
-LP.builtin({id:"places", view:"places", leave:function(){ finish(null,null); }, lang:function(){ if(isOpen()) render(); }, restore:function(){ finish(null,null); }});
+LP.builtin({id:"places", view:"places", leave:function(){ finish(null,null); }, lang:function(){ if(!isOpen()) return; if(K.ask) K.ask=rows()[K.pick]; render(); }, restore:function(){ finish(null,null); }});
 })();
