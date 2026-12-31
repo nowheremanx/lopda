@@ -326,7 +326,7 @@ document.addEventListener("visibilitychange",function(){
 });
 
 /* ---------- sound: tiny chip sounds through Web Audio (the named sounds themselves are in chip.js) ---------- */
-var RUNTIME_VERSION="1.22.26";   /* keep in step with VERSION in sw.js */
+var RUNTIME_VERSION="1.22.27";   /* keep in step with VERSION in sw.js */
 /* One volume, five steps, 0 is off (decisions.md section 10). It sets the master gain and nothing else does.
    Under the master: `ui` for the runtime's own clicks and the built-ins' prompts, held at a fraction so they stay as
    quiet as they always were (step 2 gives them 0.11, their level before 0.12.0), and `app` for apps, music and the
@@ -818,8 +818,10 @@ Array.prototype.forEach.call(document.querySelectorAll(".gamepad .pk"),function(
   var b=el.getAttribute("data-b");
   el.addEventListener("pointerdown",function(e){ e.preventDefault(); try{ el.setPointerCapture(e.pointerId); }catch(x){} setButton(b,true,"touch"); });
   ["pointerup","pointercancel","lostpointercapture"].forEach(function(t){ el.addEventListener(t,function(){ setButton(b,false,"touch"); }); });
-  el.addEventListener("contextmenu",function(e){ e.preventDefault(); });
 });
+/* Android browsers answer a held finger with their own menu (print, download, share), which also takes the finger away
+   from the key. Holding is how a pad is played: no menu anywhere on it, the cross and the gaps included. */
+$("gamepad").addEventListener("contextmenu",function(e){ e.preventDefault(); });
 /* iOS Safari ignores user-scalable=no and zooms on a quick double tap on anything that is not a button, which the cross
    (a div with <i> arms) and the gaps between keys are. The pad runs on pointer events and needs no clicks, so cancelling
    touchend over the whole pad stops the zoom and changes nothing else. */
