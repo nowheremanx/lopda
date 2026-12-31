@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lo-PDA 地图试验：JS 对 Rust</title>
+<style>
+body{margin:0;background:#a3ad7e;color:#1f2a14;font:15px/1.6 system-ui,sans-serif}
+main{max-width:680px;margin:0 auto;padding:12px 0 32px}
+h1{font-size:18px;margin:0 12px 8px} p{margin:8px 12px}
+#glass{position:relative;width:331px;height:359px;margin:0 auto;border:2px solid #1f2a14;overflow:hidden}
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated;touch-action:none;cursor:grab}
+#credit{position:absolute;right:0;bottom:0;background:#a3ad7e;color:#1f2a14;font-size:11px;line-height:1.5;padding:0 4px}
+#zoom{position:absolute;right:6px;top:6px;display:grid;gap:6px}
+#say{position:absolute;left:0;top:0;background:#a3ad7e;font-size:12px;padding:0 6px;max-width:260px}
+.row{display:flex;gap:8px;margin:8px 12px;justify-content:center;flex-wrap:wrap}
+.pair{display:flex} .pair button+button{border-left:0}
+button,select{font:inherit;min-height:44px;min-width:44px;border:2px solid #1f2a14;border-radius:0;background:#a3ad7e;color:#1f2a14;padding:0 12px;box-sizing:border-box}
+button[aria-pressed=true]{background:#1f2a14;color:#a3ad7e}
+button{touch-action:manipulation}
+button:disabled{color:#4a5a32;border-color:#7d8a58}
+#time{text-align:center;font-variant-numeric:tabular-nums;min-height:3.2em}
+#time b{font-size:20px}
+table{border-collapse:collapse;margin:8px auto;font-variant-numeric:tabular-nums} td,th{border-bottom:1px solid #4a5a32;padding:4px 10px;text-align:right;font-weight:normal} td:first-child,th:first-child{text-align:left}
+#result{text-align:center}
+a{color:inherit}
+@media (min-width:700px){#glass{width:662px;height:718px}}
+</style>
+</head>
+<body>
+<main>
+<h1>地图试验：同一张图，JS 画还是 Rust 画</h1>
+<div id="glass">
+  <canvas id="screen" width="331" height="359" aria-label="地图"></canvas>
+  <div id="say" role="status"></div>
+  <div id="zoom"><button id="in" aria-label="放大">+</button><button id="out" aria-label="缩小">−</button></div>
+  <a id="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap 贡献者</a>
+</div>
+<div class="row">
+  <div class="pair" role="group" aria-label="核心"><button id="core0">JS</button><button id="core1">Rust</button></div>
+  <div class="pair" role="group" aria-label="画法"><button id="table0">笨办法</button><button id="table1">边表</button></div>
+  <button id="names" aria-pressed="true">文字</button>
+</div>
+<p id="time"></p>
+<div class="row">
+  <select id="place" aria-label="地点"></select>
+  <button id="bench">四种都测一遍</button>
+</div>
+<div id="result"></div>
+<p>笨办法：每画一行，把所有边都问一遍。边表：先按起始行归好类，每行只看用得上的边。</p>
+<p>拖动时每一帧都整屏重画，没有缓存，这样才看得出差别。</p>
+</main>
+<!-- v: raise it with every change, or a phone may pair a new page with an old core for ten minutes -->
+<script src="core.js?v=3"></script>
+<script src="wasm.js?v=3"></script>
+<script src="style.js?v=3"></script>
+<script src="font.js?v=3"></script>
+<script src="demo-tile.js?v=3"></script>
+<script>
+(function () {
+"use strict";
+function $(id) { return document.getElementById(id); }
+var W = 331, H = 359, TILE = 512, MAX_TILE_ZOOM = 14, CORES = ["JS", "Rust"], WAYS = ["笨办法", "边表"];
+var PLACES = [
+  { id: "midtown", name: "曼哈顿中城", lon: -73.9840, lat: 40.7549, zoom: 14.6 },
+  { id: "guomao", name: "北京国贸", lon: 116.4610, lat: 39.9087, zoom: 14.6 },
+  { id: "bund", name: "上海外滩", lon: 121.4900, lat: 31.2380, zoom: 14.6 },
+  { id: "paris", name: "巴黎西岱岛", lon: 2.3470, lat: 48.8550, zoom: 14.6 },
+  { id: "demo", name: "假城市（不联网）", x: 0.5 + 0.5 / 16384, y: 0.5 + 0.5 / 16384, zoom: 14.6 }
+];
+var view = { x: 0.5, y: 0.5, zoom: 14 }, demo = false;    // x, y: the middle of the screen, 0-1 across the world map
+var cores = [makeJsCore(), null], core = 1, table = 1, names = true, busy = false, started = false;
+
+/* ---------- tiles: only what is on the screen is fetched; the browser's own cache keeps it as long as the server says ---------- */
+var tiles = {}, clock = 0, fetchTimer = 0, trouble = "";
+function tileZoom() { return demo ? MAX_TILE_ZOOM : Math.max(0, Math.min(MAX_TILE_ZOOM, Math.floor(view.zoom))); }
+function keyOf(z, x, y) { var n = Math.pow(2, z); return demo ? "demo" : z + "/" + ((x % n) + n) % n + "/" + y; }
+function ready(key) { return tiles[key] && tiles[key].bytes ? tiles[key] : null; }
+/* Whole pixels, so that dragging moves the picture without changing it. */
+function corner() {
+  var world = TILE * Math.pow(2, view.zoom);
+  return { x: Math.round(view.x * world - W / 2), y: Math.round(view.y * world - H / 2) };
+}
+function visible() {
+  var z = tileZoom(), size = TILE * Math.pow(2, view.zoom - z), c = corner(), n = Math.pow(2, z), list = [];
+  for (var y = Math.max(0, Math.floor(c.y / size)); y * size < c.y + H && y < n; y++)
+    for (var x = Math.floor(c.x / size); x * size < c.x + W; x++)
+      list.push({ z: z, x: x, y: y, key: keyOf(z, x, y), left: x * size - c.x, top: y * size - c.y, size: size });
+  return list;
+}
+function wantTiles() { if (started && !fetchTimer) fetchTimer = setTimeout(function () { fetchTimer = 0; visible().forEach(load); forget(); }, 120); }
+function load(t) {
+  var key = t.key, old = tiles[key];
+  if (old && (!old.failed || Date.now() - old.failed < 8000)) return;
+  var e = tiles[key] = { bytes: null, ids: [-1, -1], used: ++clock };
+  if (demo) { e.bytes = makeDemoTile(); redraw(); return; }
+  fetch("https://vector.openstreetmap.org/shortbread_v1/" + key + ".mvt").then(function (r) {
+    if (r.status === 404 || r.status === 204) return new ArrayBuffer(0);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.arrayBuffer();
+  }).then(function (b) { e.bytes = new Uint8Array(b); trouble = ""; redraw(); }, function (err) {
+    e.failed = Date.now(); trouble = "读不到 OSM 的瓦片（" + err.message + "）。可以先选「假城市」。"; redraw();
+  });
+}
+function forget() {
+  var keys = Object.keys(tiles).filter(ready).sort(function (a, b) { return tiles[a].used - tiles[b].used; });
+  while (keys.length > 48) {
+    var key = keys.shift(), e = tiles[key];
+    if (visible().some(function (t) { return t.key === key; })) continue;
+    [0, 1].forEach(function (c) { if (e.ids[c] >= 0) cores[c].freeTile(e.ids[c]); });
+    delete tiles[key];
+  }
+}
+/* The tile in this core, decoded the first time this core needs it. */
+var decoded = [null, null];
+function inCore(e, c) {
+  if (e.ids[c] < 0) {
+    var t0 = performance.now();
+    e.ids[c] = cores[c].addTile(e.bytes);
+    decoded[c] = { ms: performance.now() - t0, kb: e.bytes.length / 1024 };
+  }
+  e.used = ++clock;
+  return e.ids[c];
+}
+
+/* ---------- one frame ---------- */
+var pen = $("screen").getContext("2d"), image = pen.createImageData(W, H), rgba = new Uint32Array(image.data.buffer);
+var little = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+var TONES = [[31, 42, 20], [74, 90, 50], [125, 138, 88], [163, 173, 126]].map(function (c) {
+  return (little ? 255 << 24 | c[2] << 16 | c[1] << 8 | c[0] : c[0] << 24 | c[1] << 16 | c[2] << 8 | 255) >>> 0;
+});
+/* What to paint for this view, the same list for either core: [tile, left, top, size, x0, y0, x1, y1, not a stand-in]. */
+function plan() {
+  function px(v, max) { return Math.max(0, Math.min(max, Math.ceil(v - 0.5))); }
+  var jobs = [];
+  visible().forEach(function (t) {
+    var z = t.z, x = t.x, y = t.y, left = t.left, top = t.top, size = t.size, e = ready(t.key), own = !!e;
+    while (!e && z > 0 && !demo) {                         // not here yet: a piece of a coarser tile stands in
+      if (x & 1) left -= size;
+      if (y & 1) top -= size;
+      z--; x >>= 1; y >>= 1; size *= 2; e = ready(keyOf(z, x, y));
+    }
+    if (e) jobs.push([e, left, top, size, px(t.left, W), px(t.top, H), px(t.left + t.size, W), px(t.top + t.size, H), own]);
+  });
+  return jobs;
+}
+function draw(c, useTable, jobs, steps) {
+  var k = cores[c], o = corner();
+  k.setSteps(steps);
+  k.clear(W, H, o.x, o.y);
+  for (var i = 0; i < jobs.length; i++) {
+    var j = jobs[i];
+    k.drawTile(inCore(j[0], c), j[1], j[2], j[3], j[4], j[5], j[6], j[7], useTable);
+  }
+  if (names) write(c, jobs);
+}
+function write(c, jobs) {                                  // the names go on last, over all tiles, so that none is cut at an edge
+  cores[c].setLabels(mapLabels(view.zoom));
+  jobs.forEach(function (j) { if (j[8]) cores[c].nameTile(inCore(j[0], c), j[1], j[2], j[3]); });
+  cores[c].drawNames();
+}
+function paste(c) {
+  var from = cores[c].pixels();
+  for (var i = 0; i < from.length; i++) rgba[i] = TONES[from[i]];
+  pen.putImageData(image, 0, 0);
+}
+var asked = false, recent = [];
+function redraw() { if (!asked) { asked = true; requestAnimationFrame(frame); } }
+function frame() {
+  asked = false;
+  if (!started || !cores[core] || busy) return;
+  var jobs = plan(), steps = mapSteps(view.zoom);
+  jobs.forEach(function (j) { inCore(j[0], core); });      // decoding is timed on its own
+  var t0 = performance.now();
+  draw(core, !!table, jobs, steps);
+  var t1 = performance.now();
+  paste(core);
+  var t2 = performance.now();
+  recent.push([t1 - t0, t2 - t1]); if (recent.length > 20) recent.shift();
+  $("say").textContent = trouble || (visible().some(function (t) { return !ready(t.key); }) ? "在读瓦片…" : "");
+  tell();
+  wantTiles();
+}
+function mean(i) { return recent.reduce(function (s, r) { return s + r[i]; }, 0) / recent.length; }
+function tell() {
+  var d = decoded[core];
+  $("time").innerHTML = CORES[core] + "，" + WAYS[table] + "：画一屏 <b>" + mean(0).toFixed(1) + "</b> 毫秒，贴屏 " + mean(1).toFixed(1) +
+    "<br>" + (d ? "上一块瓦片 " + d.kb.toFixed(0) + " KB，解码 " + d.ms.toFixed(1) + " 毫秒，" : "") + "缩放 " + view.zoom.toFixed(1);
+}
+
+/* ---------- the bench: the four ways take turns on the view as it stands ---------- */
+function timed(fn) {                                       // Safari's clock ticks in whole milliseconds, so run for a while
+  var n = 0, t0 = performance.now(), t;
+  do { fn(); n++; t = performance.now() - t0; } while (t < 30);
+  return t / n;
+}
+function median(list) { return list.slice().sort(function (a, b) { return a - b; })[list.length >> 1]; }
+function bench() {
+  var jobs = plan(), steps = mapSteps(view.zoom);
+  if (!jobs.length || !cores[1]) { $("result").textContent = "瓦片还没到，等一下再测。"; return; }
+  busy = true; $("bench").disabled = true; $("result").textContent = "在测，几秒钟…";
+  var big = jobs.map(function (j) { return j[0]; }).sort(function (a, b) { return b.bytes.length - a.bytes.length; })[0];
+  var tests = [], ROUNDS = 7, round = 0;
+  [0, 1].forEach(function (c) {
+    tests.push({ c: c, name: "decode", ms: [], run: function () { cores[c].freeTile(cores[c].addTile(big.bytes)); } });
+    tests.push({ c: c, name: "names", ms: [], run: function () { write(c, jobs); } });
+    tests.push({ c: c, name: "paste", ms: [], run: function () { paste(c); } });
+    [0, 1].forEach(function (t) { tests.push({ c: c, name: t, ms: [], run: function () { draw(c, !!t, jobs, steps); } }); });
+  });
+  // Is it the same picture? Compared as bytes before any timing.
+  var first = null, different = 0;
+  tests.forEach(function (t) {
+    if (typeof t.name !== "number") return;
+    t.run();
+    var p = cores[t.c].pixels();
+    if (!first) first = new Uint8Array(p); else for (var i = 0; i < p.length; i++) if (p[i] !== first[i]) different++;
+  });
+  (function next() {
+    if (round === ROUNDS + 1) { busy = false; $("bench").disabled = false; report(tests, big, different, jobs.length); redraw(); return; }
+    tests.forEach(function (t) { var ms = timed(t.run); if (round > 0) t.ms.push(ms); });      // round 0 warms up
+    round++;
+    setTimeout(next, 0);
+  })();
+}
+function report(tests, big, different, count) {
+  function of(c, name) { return median(tests.filter(function (t) { return t.c === c && t.name === name; })[0].ms); }
+  var info = cores[0].count(inCore(big, 0)), rows = [["画一屏，笨办法", 0], ["画一屏，边表", 1], ["其中写字", "names"], ["解码最大的一块", "decode"], ["贴屏", "paste"]];
+  var html = "<table><tr><th>毫秒</th><th>JS</th><th>Rust</th><th>JS 耗时是 Rust 的</th></tr>";
+  rows.forEach(function (r) {
+    if (r[1] === "names" && !names) return;
+    var a = of(0, r[1]), b = of(1, r[1]);
+    html += "<tr><td>" + r[0] + "</td><td>" + a.toFixed(2) + "</td><td>" + b.toFixed(2) + "</td><td>" + (a / b).toFixed(1) + " 倍</td></tr>";
+  });
+  html += "</table><div>" + (different ? "四种画法的图有 " + different + " 个像素不同。" : "四种画法的图逐像素相同。") +
+    "屏上 " + count + " 块瓦片，最大的 " + (big.bytes.length / 1024).toFixed(0) + " KB、" + info.points + " 个点，缩放 " + view.zoom.toFixed(1) + "。</div>";
+  $("result").innerHTML = html;
+}
+
+/* ---------- hands ---------- */
+function zoomTo(zoom, sx, sy) {                            // keep the ground under the point (sx, sy) of the screen where it is
+  zoom = Math.max(demo ? 13.5 : 2, Math.min(18, zoom));
+  var a = 1 / (TILE * Math.pow(2, view.zoom)), b = 1 / (TILE * Math.pow(2, zoom));
+  view.x += (sx - W / 2) * (a - b); view.y += (sy - H / 2) * (a - b); view.zoom = zoom;
+  moved();
+}
+function moved() { view.x -= Math.floor(view.x); view.y = Math.max(0, Math.min(1, view.y)); redraw(); }
+var glass = $("screen"), fingers = {};
+function at(e) { var r = glass.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; }
+function hand() {                                          // the middle of the fingers and how far apart they are
+  var f = Object.keys(fingers).map(function (k) { return fingers[k]; }), a = f[0], b = f[1] || a;
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, gap: f[1] ? Math.hypot(a.x - b.x, a.y - b.y) : 0 };
+}
+glass.addEventListener("pointerdown", function (e) { glass.setPointerCapture(e.pointerId); fingers[e.pointerId] = at(e); });
+glass.addEventListener("pointermove", function (e) {
+  if (!fingers[e.pointerId]) return;
+  var was = hand(); fingers[e.pointerId] = at(e); var now = hand(), world = TILE * Math.pow(2, view.zoom);
+  view.x -= (now.x - was.x) / world; view.y -= (now.y - was.y) / world;
+  if (was.gap > 0 && now.gap > 0) zoomTo(view.zoom + Math.log2(now.gap / was.gap), now.x, now.y); else moved();
+});
+["pointerup", "pointercancel"].forEach(function (n) { glass.addEventListener(n, function (e) { delete fingers[e.pointerId]; }); });
+glass.addEventListener("wheel", function (e) {
+  e.preventDefault();
+  var p = at(e); zoomTo(view.zoom - e.deltaY * (e.deltaMode ? 0.05 : e.ctrlKey ? 0.01 : 0.002), p.x, p.y);
+}, { passive: false });
+$("in").onclick = function () { zoomTo(view.zoom + 0.5, W / 2, H / 2); };
+$("out").onclick = function () { zoomTo(view.zoom - 0.5, W / 2, H / 2); };
+$("bench").onclick = bench;
+function press() {
+  [0, 1].forEach(function (i) {
+    $("core" + i).setAttribute("aria-pressed", core === i); $("table" + i).setAttribute("aria-pressed", table === i);
+  });
+  $("names").setAttribute("aria-pressed", names);
+  recent = []; redraw();
+}
+[0, 1].forEach(function (i) {
+  $("core" + i).onclick = function () { core = i; press(); };
+  $("table" + i).onclick = function () { table = i; press(); };
+});
+function go(p) {
+  var s = Math.sin((p.lat || 0) * Math.PI / 180);
+  demo = p.id === "demo";
+  view.x = p.x || p.lon / 360 + 0.5; view.y = p.y || 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); view.zoom = p.zoom;
+  $("credit").hidden = demo; $("result").textContent = ""; recent = [];
+  redraw(); wantTiles();
+}
+PLACES.forEach(function (p) { var o = document.createElement("option"); o.value = p.id; o.textContent = p.name; $("place").appendChild(o); });
+function chosen() { return PLACES.filter(function (p) { return p.id === $("place").value; })[0]; }
+$("place").onchange = function () { trouble = ""; go(chosen()); };
+$("names").onclick = function () { names = !names; press(); };
+var asks = /[?&]place=(\w+)/.exec(location.search);
+if (asks && PLACES.some(function (p) { return p.id === asks[1]; })) $("place").value = asks[1];
+
+/* The letters first: a tile is decoded together with its names, so a core needs its font before its first tile. */
+function got(r) { if (!r.ok) throw new Error("HTTP " + r.status); return r; }
+$("core1").disabled = true;
+var font = fetch("../../sdk/fonts/lopix12.json").then(got).then(function (r) { return r.json(); }).then(packFont)
+  .catch(function () { return null; });                    // no letters, still a map
+var rust = fetch("core.wasm?v=3").then(got).then(function (r) { return r.arrayBuffer(); }).then(makeRustCore);
+rust.catch(function (err) { core = 0; trouble = "Rust 核心没装上：" + err.message; }).then(function () { return font; }).then(function (letters) {
+  if (letters) cores[0].setFont(letters);
+  return rust.then(function (k) { if (letters) k.setFont(letters); cores[1] = k; $("core1").disabled = false; }, function () {});
+}).then(function () { started = true; press(); go(chosen()); });
+press();
+})();
+</script>
+</body>
+</html>

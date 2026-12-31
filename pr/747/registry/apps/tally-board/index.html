@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>正字计数 / Tally Board</title>
+<style>
+:root{--ink:#1f2a14;--dark:#4a5a32;--mid:#7d8a58;--paper:#a3ad7e}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--paper);color:var(--ink);font:15px/1.35 monospace}
+body{display:flex;flex-direction:column}
+header{flex:none;padding:8px 10px;border-bottom:2px solid var(--ink);display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1{font:700 19px/1.2 monospace;margin:0}
+#dateLabel{font-size:13px;white-space:nowrap;color:var(--dark)}
+main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:10px}
+footer{flex:none;padding:5px 10px;border-top:2px solid var(--ink);line-height:1.3;overflow-wrap:anywhere}
+#message{font-size:14px;min-height:18px;color:var(--ink)}
+#keys{font-size:13px;color:var(--dark)}
+p,h2,h3{margin:0 0 8px;overflow-wrap:anywhere}
+h2{font-size:18px}h3{font-size:15px}
+.hint{font-size:14px;color:var(--dark)}
+.group{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:8px;margin:0 0 8px}
+button,input{font:inherit;background:var(--paper);color:var(--ink);border:2px solid var(--dark);min-height:44px;min-width:0;width:100%;padding:6px;overflow-wrap:anywhere}
+button{text-align:center;cursor:pointer;touch-action:manipulation}
+input{font-size:16px;margin:0 0 8px}
+input::placeholder{color:var(--dark)}
+button.selected,input.selected{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+input.selected::placeholder{color:var(--paper)}
+button:disabled{border-style:dashed;color:var(--dark);cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+.card{border-bottom:1px solid var(--dark);padding:7px 0;margin:0 0 7px}
+.habit{display:flex;justify-content:space-between;gap:8px;align-items:center;text-align:left}
+.habit span:first-child{min-width:0;overflow-wrap:anywhere}
+.habit strong{font-size:18px;white-space:nowrap}
+.tally{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:0 0 7px}
+.tally canvas{width:104px;height:24px;image-rendering:pixelated}
+.tally span{font-size:14px;color:var(--dark);overflow-wrap:anywhere;text-align:right}
+.day-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:8px 0}
+.day{padding:3px 1px;font-size:13px;line-height:1.2}
+.day strong{display:block;font-size:15px}
+.current-day{border:3px solid var(--ink)}
+.panel{padding:9px;border:2px solid var(--dark);margin-bottom:8px}
+label{display:block;font-size:14px;color:var(--dark);margin:0 0 4px}
+</style>
+</head>
+<body>
+<header><h1 id="heading"></h1><span id="dateLabel"></span></header>
+<main id="content"></main>
+<footer><div id="message" role="status" aria-live="polite"></div><div id="keys"></div></footer>
+<script>
+"use strict";
+const TXT = {
+  zh: {
+    title:"正字计数",today:"今天",manage:"管理",detail:"记录",add:"新增习惯",rename:"改名 / 单位",archive:"归档",restore:"恢复",history:"记录",
+    name:"习惯名称",unit:"单位（选填）",nameExample:"例如：阅读",unitExample:"例如：页",save:"保存",cancel:"取消",back:"返回",reset:"本日清零",
+    startAdd:"还没有习惯。先新增一项。",intro:"点 +1 记一笔，点名称看记录。",archived:"已归档",active:"使用中",archiveExplain:"归档后隐藏在今天，历史保留，可恢复。",
+    capActive:"最多6项使用中的习惯。",capTotal:"习惯总数已满（含归档）。",dup:"名称重复。可恢复已有的习惯。",badName:"名称须为1–24字，单位至多12字。",
+    noCount:"已经是0。",maxCount:"单日最多9999。",full:"存档近上限，未改动。可修正已有记录，不会静默删历史。",
+    changed:"已记录。",corrected:"已修正。",saved:"已保存。",archiveOk:"已归档，历史保留。",restored:"已恢复。",resetOk:"已清除所选日期，其他日期保留。",
+    resetAsk:"确定清除这一日的计数？",archiveAsk:"确定归档？历史不会删除。",confirmReset:"清零",confirmArchive:"归档",
+    streak:"连续",days:"天",streakHint:"至所选日期；当天为0时从前一日算。",recent:"30日记录",older:"前30日",newer:"后30日",todayJump:"今天",
+    oldReadOnly:"归档记录只读；恢复后可调整。",total:"笔",groups:"组",help:"说明",manual:"只记录手工计数，不提醒，也不作健康建议。",
+    loading:"正在读存档…",corrupt:"存档无法读取或格式错误。已停止写入；请在设置的应用存档中处理。",newSchema:"存档来自更新版本，未改动。请更新应用。",
+    badWrite:"存档写入失败，原记录未改动。",keysToday:"方向键 选择　A 确认　START 管理",keysDetail:"方向键 选择　A 确认　B 返回　START 管理",
+    keysOther:"方向键 选择　A 确认　B 返回",keysBack:"B 返回",selectedDay:"所选日",empty:"暂无记录",done:"已完成一组。"
+  },
+  en: {
+    title:"Tally Board",today:"TODAY",manage:"Manage",detail:"Log",add:"Add habit",rename:"Name / unit",archive:"Archive",restore:"Restore",history:"Log",
+    name:"Habit name",unit:"Unit (optional)",nameExample:"e.g. Reading",unitExample:"e.g. pages",save:"Save",cancel:"Cancel",back:"Back",reset:"Reset day",
+    startAdd:"No habits yet. Add one.",intro:"Tap +1 to tally; tap a name for its log.",archived:"ARCHIVED",active:"ACTIVE",archiveExplain:"Hidden from Today; history stays. Restore any time.",
+    capActive:"Up to 6 active habits.",capTotal:"Habit limit reached (including archived).",dup:"Name already used. Restore it instead.",badName:"Name: 1–24 chars; unit: up to 12.",
+    noCount:"Already zero.",maxCount:"Max 9999 per day.",full:"Save is near its limit. No change. Correct existing counts; history is never silently dropped.",
+    changed:"Counted.",corrected:"Corrected.",saved:"Saved.",archiveOk:"Archived; history kept.",restored:"Restored.",resetOk:"Selected day cleared. Other days kept.",
+    resetAsk:"Clear this day's count?",archiveAsk:"Archive this habit? History stays.",confirmReset:"Reset",confirmArchive:"Archive",
+    streak:"Streak",days:"days",streakHint:"Through selected day; if zero, starts yesterday.",recent:"30-day log",older:"Earlier",newer:"Later",todayJump:"Today",
+    oldReadOnly:"Archived log is read-only; restore to edit.",total:"tally",groups:"sets",help:"Help",manual:"Manual log only. No reminders or health advice.",
+    loading:"Reading save…",corrupt:"Unreadable or invalid save. Writes stopped; see Settings > App saves.",newSchema:"Save is from a newer version. Kept unchanged. Update the app.",
+    badWrite:"Save failed; old counts kept.",keysToday:"Arrows select  A OK  START Manage",keysDetail:"Arrows select  A OK  B back  START Manage",
+    keysOther:"Arrows select  A OK  B back",keysBack:"B back",selectedDay:"Selected day",empty:"No records yet",done:"Five tallies."
+  }
+}[PAD.lang === "en" ? "en" : "zh"];
+const EN=PAD.lang==="en", KEY="board", ACTIVE_LIMIT=6, HABIT_LIMIT=64, RECORD_LIMIT=6000, BYTE_LIMIT=240*1024, COUNT_LIMIT=9999;
+document.documentElement.lang=EN?"en":"zh";
+const $=id=>document.getElementById(id), own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const node=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
+function localDay(now=new Date()){return String(now.getFullYear()).padStart(4,"0")+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0")}
+function dayDate(s){
+  if(typeof s!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(s))return null;
+  const y=Number(s.slice(0,4)),m=Number(s.slice(5,7)),d=Number(s.slice(8));
+  if(y<1)return null;
+  const u=new Date(0);u.setUTCHours(0,0,0,0);u.setUTCFullYear(y,m-1,d);
+  return u.getUTCFullYear()===y&&u.getUTCMonth()===m-1&&u.getUTCDate()===d?u:null;
+}
+function shift(s,n){
+  const d=dayDate(s);if(!d)return null;
+  d.setUTCDate(d.getUTCDate()+n);const y=d.getUTCFullYear();
+  if(y<1||y>9999)return null;
+  return String(y).padStart(4,"0")+"-"+String(d.getUTCMonth()+1).padStart(2,"0")+"-"+String(d.getUTCDate()).padStart(2,"0");
+}
+function countOf(data,id,d){return data.days[id+"|"+d]||0}
+function streak(data,id,d){let k=countOf(data,id,d)>0?d:shift(d,-1),n=0;while(k&&countOf(data,id,k)>0&&n<RECORD_LIMIT){n++;k=shift(k,-1)}return n}
+function normalName(s){return s.normalize("NFKC").trim().replace(/\s+/g," ").toLowerCase()}
+function properText(s,limit,empty=false){return typeof s==="string"&&Array.from(s).length<=limit&&(empty||s.trim().length>0)&&!(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]|\p{Extended_Pictographic}|[\u{1f1e6}-\u{1f1ff}]/u.test(s))}
+function validate(data){
+  if(!data||typeof data!=="object"||Array.isArray(data)||data.v!==1||!Array.isArray(data.habits)||!data.days||typeof data.days!=="object"||Array.isArray(data.days))return false;
+  if(data.habits.length>HABIT_LIMIT||data.habits.filter(h=>h&&h.archived===false).length>ACTIVE_LIMIT)return false;
+  const ids=new Set(),names=new Set();
+  for(const h of data.habits){
+    if(!h||typeof h.id!=="string"||!/^[a-z0-9-]{1,24}$/.test(h.id)||ids.has(h.id)||!properText(h.name,24)||!properText(h.unit,12,true)||!dayDate(h.created)||typeof h.archived!=="boolean")return false;
+    const name=normalName(h.name);if(!name||names.has(name))return false;ids.add(h.id);names.add(name)
+  }
+  const keys=Object.keys(data.days);if(keys.length>RECORD_LIMIT)return false;
+  for(const k of keys){const parts=k.split("|"),v=data.days[k];if(parts.length!==2||!ids.has(parts[0])||!dayDate(parts[1])||!Number.isSafeInteger(v)||v<0||v>COUNT_LIMIT)return false}
+  return new TextEncoder().encode(JSON.stringify({board:data})).length<=BYTE_LIMIT;
+}
+function newId(data){let n=1;while(data.habits.some(h=>h.id==="h"+n))n++;return "h"+n}
+let state=null,screen="loading",today=localDay(),chosen=null,chosenDay=today,historyEnd=today;
+let nav=[],cursorKey="",rIndex=0,cIndex=0,editId=null,editName="",editUnit="",question=null,helpReturn="today",backOn=false,notice="";
+function feedback(message,sound){notice=message;$("message").textContent=message;if(sound&&typeof PAD.sfx==="function")PAD.sfx(sound)}
+function fail(message){feedback(message,"err")}
+function getHabit(id){return state&&state.habits.find(h=>h.id===id)}
+function activeHabits(){return state.habits.filter(h=>!h.archived)}
+function commit(change,message,sound="ok"){
+  if(!state)return;
+  const next=JSON.parse(JSON.stringify(state));change(next);
+  if(!validate(next)){fail(TXT.full);return false}
+  try{if(typeof PAD.setSchema==="function")PAD.setSchema(1);PAD.save(KEY,next)}
+  catch(e){fail(TXT.badWrite);return false}
+  state=next;feedback(message,sound);render();return true;
+}
+function refreshDay(redraw){
+  const next=localDay();if(next===today)return;
+  const old=today;today=next;if(historyEnd===old)historyEnd=next;
+  if(screen==="today")chosenDay=next;
+  if(redraw)render();
+}
+function changeCount(id,day,delta){
+  refreshDay(false);const h=getHabit(id);if(!h||h.archived)return;if(screen==="today"){chosen=id;chosenDay=day}
+  const n=countOf(state,id,day)+delta;
+  if(n<0){fail(TXT.noCount);return}if(n>COUNT_LIMIT){fail(TXT.maxCount);return}
+  commit(s=>{const key=id+"|"+day;if(n===0)delete s.days[key];else s.days[key]=n},n>0&&n%5===0&&delta>0?TXT.done:delta>0?TXT.changed:TXT.corrected,n>0&&n%5===0&&delta>0?"ok":"tap");
+}
+function edit(id){const h=id&&getHabit(id);if(!h&&activeHabits().length>=ACTIVE_LIMIT){fail(TXT.capActive);return}if(!h&&state.habits.length>=HABIT_LIMIT){fail(TXT.capTotal);return}editId=h?h.id:null;editName=h?h.name:"";editUnit=h?h.unit:"";go("edit")}
+function saveEdit(){
+  const name=editName.trim(),unit=editUnit.trim();
+  if(!properText(name,24)||!properText(unit,12,true)){fail(TXT.badName);return}
+  if(state.habits.some(h=>h.id!==editId&&normalName(h.name)===normalName(name))){fail(TXT.dup);return}
+  if(!editId&&activeHabits().length>=ACTIVE_LIMIT){fail(TXT.capActive);return}
+  if(!editId&&state.habits.length>=HABIT_LIMIT){fail(TXT.capTotal);return}
+  const id=editId||newId(state);refreshDay(false);
+  const oldScreen=screen;screen="manage";cursorKey="";
+  if(!commit(s=>{const h=s.habits.find(x=>x.id===id);if(h){h.name=name;h.unit=unit}else s.habits.push({id,name,unit,created:today,archived:false})},TXT.saved)){screen=oldScreen;render();fail(notice)}
+}
+function askReset(h,day){if(!h||h.archived)return;if(!countOf(state,h.id,day)){fail(TXT.noCount);return}question={kind:"reset",id:h.id,day,from:screen};go("ask")}
+function askArchive(h){question={kind:"archive",id:h.id,from:screen};go("ask")}
+function doQuestion(){
+  const q=question,h=getHabit(q.id);if(!h)return go("manage");
+  let previous=screen;screen=q.from;cursorKey="";
+  const ok=q.kind==="reset"?commit(s=>{delete s.days[q.id+"|"+q.day]},TXT.resetOk):commit(s=>{s.habits.find(x=>x.id===q.id).archived=true},TXT.archiveOk);
+  if(ok)question=null;else{screen=previous;render();fail(notice)}
+}
+function restore(h){if(activeHabits().length>=ACTIVE_LIMIT){fail(TXT.capActive);return}commit(s=>{s.habits.find(x=>x.id===h.id).archived=false},TXT.restored)}
+function openDetail(id){refreshDay(false);chosen=id;chosenDay=today;historyEnd=today;go("detail")}
+function go(to){if(to==="manage"&&screen==="today"){const h=getHabit(chosen);if(!h||h.archived)chosen=activeHabits()[0]?.id??null;chosenDay=today}screen=to;cursorKey="";notice="";$("content").scrollTop=0;render()}
+function goToday(){go("today")}
+function back(){
+  if(screen==="ask"){const from=question.from;question=null;go(from)}
+  else if(screen==="edit")go("manage");
+  else if(screen==="help")go(helpReturn);
+  else if(screen==="detail"||screen==="manage")goToday();
+}
+function syncBack(){
+  const need=!["today","loading","locked"].includes(screen);
+  if(need&&!backOn){PAD.on("back",goToday);backOn=true}
+  if(!need&&backOn){PAD.off("back",goToday);backOn=false}
+}
+function btn(label,key,action,cls="",disabled=false){
+  const e=node("button",cls,label);e.type="button";e.dataset.key=key;e.disabled=disabled;
+  e.addEventListener("click",()=>{cursorKey=key;paintCursor(false);action()});return e;
+}
+function addNav(list){const usable=list.filter(e=>!e.disabled);if(usable.length)nav.push(usable)}
+function line(parent,...buttons){const row=node("div","group");for(const b of buttons)row.append(b);parent.append(row);addNav(buttons);return row}
+function para(parent,text,cls="hint"){parent.append(node("p",cls,text))}
+function title(parent,text){parent.append(node("h2","",text))}
+function labelInput(parent,id,label,value,placeholder,limit,editChange){
+  const l=node("label","",label);l.htmlFor=id;const e=node("input");e.id=id;e.value=value;e.placeholder=placeholder;e.maxLength=limit*2;e.dataset.key=id;e.setAttribute("autocomplete","off");
+  e.addEventListener("input",()=>editChange(e.value));e.addEventListener("focus",()=>{cursorKey=id;paintCursor(false)});
+  e.addEventListener("keydown",ev=>{if(ev.key==="Enter"&&!ev.isComposing){ev.preventDefault();saveEdit()}});
+  parent.append(l,e);addNav([e]);
+}
+function drawTally(n){
+  const c=node("canvas");c.width=104;c.height=24;c.setAttribute("aria-hidden","true");
+  const x=c.getContext("2d");x.strokeStyle="#1f2a14";x.lineWidth=2;
+  const groups=Math.min(5,Math.ceil(n/5)),skip=Math.max(0,Math.ceil(n/5)-groups);
+  const zh=[[2,4,16,4],[9,4,9,19],[9,11,16,11],[3,11,3,19],[1,19,17,19]];
+  const en=[[3,3,3,19],[7,3,7,19],[11,3,11,19],[15,3,15,19],[1,19,17,3]];
+  for(let g=0;g<groups;g++){let k=Math.min(5,n-(skip+g)*5);for(let i=0;i<k;i++){const s=(EN?en:zh)[i];x.beginPath();x.moveTo(s[0]+g*20,s[1]);x.lineTo(s[2]+g*20,s[3]);x.stroke()}}
+  return c;
+}
+function tally(parent,n){const e=node("div","tally");e.append(drawTally(n),node("span","",Math.floor(n/5)+" "+TXT.groups+" + "+(n%5)+" "+TXT.total));parent.append(e)}
+function renderToday(parent){
+  para(parent,TXT.intro);line(parent,btn(TXT.manage,"manage",()=>go("manage")));
+  const hs=activeHabits();if(!hs.length)para(parent,TXT.startAdd);
+  for(const h of hs){
+    const card=node("section","card"),n=countOf(state,h.id,today),name=btn("",h.id+"-open",()=>openDetail(h.id),"habit");
+    name.append(node("span","",h.name+(h.unit?" / "+h.unit:"")),node("strong","",String(n)));
+    line(card,name);tally(card,n);
+    line(card,btn("-1",h.id+"-minus",()=>{refreshDay(false);changeCount(h.id,today,-1)}),btn("+1",h.id+"-plus",()=>{refreshDay(false);changeCount(h.id,today,1)}));
+    parent.append(card);
+  }
+}
+function renderDetail(parent){
+  const h=getHabit(chosen);if(!h){screen="today";return renderToday(parent)}
+  title(parent,h.name+(h.archived?" / "+TXT.archived:""));
+  para(parent,TXT.selectedDay+" "+chosenDay);
+  const n=countOf(state,h.id,chosenDay);title(parent,String(n)+(h.unit?" "+h.unit:" "+TXT.total));tally(parent,n);
+  para(parent,TXT.streak+" "+streak(state,h.id,chosenDay)+" "+TXT.days);para(parent,TXT.streakHint);
+  if(!h.archived){line(parent,btn("-1","detail-minus",()=>changeCount(h.id,chosenDay,-1)),btn("+1","detail-plus",()=>changeCount(h.id,chosenDay,1)));line(parent,btn(TXT.reset,"detail-reset",()=>askReset(h,chosenDay)))}else para(parent,TXT.oldReadOnly);
+  title(parent,TXT.recent);
+  line(parent,btn(TXT.older,"older",()=>{const d=shift(historyEnd,-30);if(d){historyEnd=d;render()}}),btn(TXT.newer,"newer",()=>{const d=shift(historyEnd,30);if(d){historyEnd=d>today?today:d;render()}},"",historyEnd>=today),btn(TXT.todayJump,"today-jump",()=>{refreshDay(false);historyEnd=today;chosenDay=today;render()}));
+  const grid=node("div","day-grid");let group=[];
+  for(let i=29;i>=0;i--){const d=shift(historyEnd,-i);if(!d)continue;
+    const e=btn("","day-"+d,()=>{chosenDay=d;render()},"day"+(d===chosenDay?" current-day":""));
+    e.append(node("span","",d.slice(5)),node("strong","",String(countOf(state,h.id,d))));e.setAttribute("aria-label",d+" "+countOf(state,h.id,d));
+    grid.append(e);group.push(e);if(group.length===5){addNav(group);group=[]}
+  }if(group.length)addNav(group);parent.append(grid);
+  line(parent,btn(TXT.manage,"detail-manage",()=>go("manage")),btn(TXT.back,"detail-back",goToday));
+}
+function renderManage(parent){
+  title(parent,TXT.manage);para(parent,activeHabits().length+"/"+ACTIVE_LIMIT+" "+TXT.active);
+  line(parent,btn(TXT.add,"add-habit",()=>edit(null)));
+  const h=getHabit(chosen);if(h&&!h.archived)line(parent,btn(TXT.reset+" "+chosenDay,"manage-reset",()=>askReset(h,chosenDay)));
+  for(const archived of [false,true]){
+    const hs=state.habits.filter(h=>h.archived===archived);if(!hs.length)continue;
+    title(parent,archived?TXT.archived:TXT.active);if(archived)para(parent,TXT.archiveExplain);
+    for(const h of hs){const item=node("section","card");
+      line(item,btn(h.name+(h.unit?" / "+h.unit:""),h.id+"-log",()=>openDetail(h.id),"habit"));
+      line(item,btn(TXT.rename,h.id+"-rename",()=>edit(h.id)),btn(archived?TXT.restore:TXT.archive,h.id+"-state",()=>archived?restore(h):askArchive(h)));
+      parent.append(item)
+    }
+  }
+  line(parent,btn(TXT.back,"manage-back",goToday));
+}
+function renderEdit(parent){
+  title(parent,editId?TXT.rename:TXT.add);
+  labelInput(parent,"habitName",TXT.name,editName,TXT.nameExample,24,v=>editName=v);
+  labelInput(parent,"habitUnit",TXT.unit,editUnit,TXT.unitExample,12,v=>editUnit=v);
+  line(parent,btn(TXT.cancel,"edit-cancel",()=>go("manage")),btn(TXT.save,"edit-save",saveEdit));
+}
+function renderAsk(parent){
+  const h=getHabit(question.id),panel=node("div","panel");title(panel,question.kind==="reset"?TXT.resetAsk:TXT.archiveAsk);
+  para(panel,h.name+(question.kind==="reset"?" / "+question.day+" / "+countOf(state,h.id,question.day):""));
+  line(panel,btn(TXT.cancel,"ask-cancel",back),btn(question.kind==="reset"?TXT.confirmReset:TXT.confirmArchive,"ask-yes",doQuestion));
+  parent.append(panel);
+}
+function renderHelp(parent){
+  title(parent,TXT.help);para(parent,TXT.manual);para(parent,TXT.intro);para(parent,TXT.streakHint);
+  para(parent,EN?"Keep up to 6 active habits and 64 total. History is retained until the 240 KiB / 6000-day-entry limit; new writes that exceed it are rejected, not deleted. Counts use the local calendar. Reset affects only the chosen day.":"最多6个使用中、64个总习惯。历史保留至240 KiB / 6000日记录容量；超限停止新增，不静默删旧档。按本地日历记；清零仅作用所选日期。");
+  line(parent,btn(TXT.back,"help-back",back));
+}
+function render(){
+  const main=$("content");const scroll=main.scrollTop;main.replaceChildren();nav=[];
+  $("heading").textContent=TXT.title;$("dateLabel").textContent=today;$("message").textContent=notice;
+  if(screen==="loading"||screen==="locked")para(main,notice||TXT.loading);
+  else if(screen==="today")renderToday(main);
+  else if(screen==="detail")renderDetail(main);
+  else if(screen==="manage")renderManage(main);
+  else if(screen==="edit")renderEdit(main);
+  else if(screen==="ask")renderAsk(main);
+  else if(screen==="help")renderHelp(main);
+  $("keys").textContent=screen==="today"?TXT.keysToday:screen==="detail"?TXT.keysDetail:screen==="locked"||screen==="loading"?"":TXT.keysOther;
+  syncBack();main.scrollTop=scroll;paintCursor(false)
+}
+function paintCursor(scroll){
+  if(!nav.length)return;
+  let found=false;
+  for(let r=0;r<nav.length;r++)for(let c=0;c<nav[r].length;c++)if(nav[r][c].dataset.key===cursorKey){rIndex=r;cIndex=c;found=true}
+  if(!found){rIndex=0;cIndex=0}
+  nav.forEach(row=>row.forEach(e=>e.classList.remove("selected")));
+  const e=nav[rIndex][cIndex];cursorKey=e.dataset.key;e.classList.add("selected");if(scroll)e.scrollIntoView({block:"nearest"})
+}
+function move(key){
+  if(!nav.length)return;let r=rIndex,c=cIndex;
+  if(key==="up")r=Math.max(0,r-1);if(key==="down")r=Math.min(nav.length-1,r+1);
+  if(key==="left")c=Math.max(0,c-1);if(key==="right")c=Math.min(nav[r].length-1,c+1);
+  c=Math.min(c,nav[r].length-1);cursorKey=nav[r][c].dataset.key;paintCursor(true)
+}
+PAD.on("press",b=>{
+  if(!state)return;
+  refreshDay(true);
+  if(["up","down","left","right"].includes(b))move(b);
+  else if(b==="a"&&nav.length){const e=nav[rIndex][cIndex];if(e.tagName==="INPUT")e.focus();else e.click()}
+  else if(b==="b")back();
+  else if(b==="start"&&(screen==="today"||screen==="detail"))go("manage");
+});
+PAD.on("help",()=>{if(!state)return;helpReturn=screen==="help"?"today":screen;go("help")});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshDay(true)});
+window.addEventListener("focus",()=>refreshDay(true));
+setInterval(()=>{if(!document.hidden&&state)refreshDay(true)},15000);
+(async()=>{
+  render();
+  try{
+    const info=typeof PAD.saveInfo==="function"?await PAD.saveInfo():null;
+    if(info&&Number.isInteger(info.schema)&&info.schema>1){screen="locked";notice=TXT.newSchema;render();return}
+    const value=await PAD.load(KEY);
+    if(value&&Number.isInteger(value.v)&&value.v>1){screen="locked";notice=TXT.newSchema;render();return}
+    if(value===null&&info===null)state={v:1,habits:[],days:{}};
+    else if(validate(value))state=value;
+    else{screen="locked";notice=TXT.corrupt;render();return}
+    go("today");
+  }catch(e){screen="locked";notice=e&&e.code==="newer"?TXT.newSchema:TXT.corrupt;render()}
+})();
+</script>
+</body>
+</html>

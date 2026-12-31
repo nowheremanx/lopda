@@ -1,0 +1,213 @@
+{
+  "id": "u3-2",
+  "unit": 3,
+  "title": {
+    "zh": "前台帮忙",
+    "en": "Calling the front desk"
+  },
+  "scene": "room",
+  "cast": {
+    "clerk": {
+      "zh": "前台",
+      "en": "Front desk"
+    },
+    "housekeeper": {
+      "zh": "客房服务",
+      "en": "Housekeeper"
+    }
+  },
+  "lines": [
+    {
+      "who": "clerk",
+      "en": "Front desk. How can I help?",
+      "zh": "前台，有什么可以帮您？",
+      "act": "phone"
+    },
+    {
+      "who": "you",
+      "en": "Could I get some more towels?",
+      "zh": "可以再给我几条毛巾吗？",
+      "pick": "need",
+      "value": "towels",
+      "alts": [
+        {
+          "en": "Could I get an extra pillow?",
+          "zh": "可以再给我一个枕头吗？",
+          "value": "pillow"
+        }
+      ],
+      "wrong": [
+        {
+          "en": "Could I get a bigger city?",
+          "oops": {
+            "who": "clerk",
+            "en": "I can only bring towels or a pillow.",
+            "zh": "我只能给您送毛巾或枕头。"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "en": "Sure, we'll send them up.",
+      "zh": "好的，我们给您送上去。"
+    },
+    {
+      "who": "you",
+      "en": "Also, the Wi-Fi isn't working.",
+      "zh": "还有，Wi-Fi 连不上。",
+      "gap": [
+        "working"
+      ],
+      "wrong": [
+        {
+          "en": "Also, I'm not working.",
+          "oops": {
+            "who": "clerk",
+            "en": "You're not working? This is a hotel!",
+            "zh": "您不工作了？这里是酒店呀！"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "en": "Try the password on your key card.",
+      "zh": "试试您房卡上的密码。"
+    },
+    {
+      "who": "you",
+      "en": "Oh, it works now. Thanks!",
+      "zh": "哦，现在可以了。谢谢！",
+      "wrong": [
+        {
+          "en": "Oh, I am the password.",
+          "oops": {
+            "who": "clerk",
+            "en": "You are the password? That is new.",
+            "zh": "您是密码？这倒新鲜。"
+          }
+        }
+      ]
+    },
+    {
+      "who": "housekeeper",
+      "en": "Housekeeping! Here you go.",
+      "zh": "客房服务！给您。",
+      "act": "knock"
+    },
+    {
+      "who": "scene",
+      "act": "serve",
+      "show": [
+        {
+          "item": "towels",
+          "if": {
+            "need": "towels"
+          }
+        },
+        {
+          "item": "pillow",
+          "if": {
+            "need": "pillow"
+          }
+        }
+      ]
+    },
+    {
+      "who": "you",
+      "en": "Thank you so much!",
+      "zh": "太感谢了！",
+      "wrong": [
+        {
+          "en": "Can you sleep here too?",
+          "oops": {
+            "who": "housekeeper",
+            "en": "Sleep here? I have more rooms to clean!",
+            "zh": "睡这儿？我还有好多房间要打扫呢！"
+          }
+        }
+      ]
+    }
+  ],
+  "phrases": [
+    {
+      "en": "Could I get some more towels?",
+      "zh": "可以再给我几条毛巾吗？",
+      "line": 1
+    },
+    {
+      "en": "The Wi-Fi isn't working.",
+      "zh": "Wi-Fi 连不上。",
+      "line": 3
+    },
+    {
+      "en": "It works now.",
+      "zh": "现在可以了。",
+      "line": 5
+    }
+  ],
+  "teach": [
+    {
+      "en": "towels",
+      "zh": "毛巾"
+    },
+    {
+      "en": "pillow",
+      "zh": "枕头"
+    },
+    {
+      "en": "front desk",
+      "zh": "前台"
+    },
+    {
+      "en": "Wi-Fi",
+      "zh": "无线网"
+    },
+    {
+      "en": "password",
+      "zh": "密码"
+    }
+  ],
+  "tip": {
+    "zh": "美国酒店常说 front desk，英国常说 reception，意思都是前台。",
+    "en": "US hotels say front desk; British ones often say reception. Both mean the desk where you ask for help.",
+    "src": "https://www.oxfordlearnersdictionaries.com/definition/english/front-desk"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 0
+    },
+    {
+      "type": "meaning",
+      "line": 4
+    },
+    {
+      "type": "english",
+      "line": 1
+    },
+    {
+      "type": "english",
+      "line": 5
+    },
+    {
+      "type": "fill",
+      "line": 3
+    },
+    {
+      "type": "order",
+      "line": 1
+    },
+    {
+      "type": "listen",
+      "word": "password"
+    }
+  ],
+  "extra": [
+    "wi",
+    "fi",
+    "password",
+    "housekeeping"
+  ]
+}
