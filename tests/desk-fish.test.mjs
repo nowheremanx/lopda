@@ -49,7 +49,7 @@ test("desk-fish: every hungry fish finds food by itself, without a knock on the 
       DF.feed(s, 0.2 + n * 0.2);
       for (let i = 0; i < 30 * 45; i++) { rot += DF.minds.sink(s.food, w, 1 / 30); ate += DF.minds.step(live, w, 1 / 30).ate; }
     }
-    assert.ok(ate >= (id === "betta" ? 3 : 6), `${id} ate ${ate} of 16, ${rot} rotted`);
+    assert.ok(ate >= (id === "betta" ? 4 : 6), `${id} ate ${ate} of 16, ${rot} rotted`);
   }
 });
 

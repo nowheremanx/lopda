@@ -48,10 +48,10 @@ DF.swim = (function () {
     var flat = Math.sqrt(dx * dx + dz * dz) + b.spec.len * 0.6;
     var most = want.steep || 0.6, pitch = want.pitch !== undefined ? want.pitch : clamp(Math.atan2(dy, flat), -most, most);
     b.pitch += (pitch - b.pitch) * Math.min(1, dt * 3);
-    /* thrust against quadratic drag: the speed settles where the two meet */
+    /* thrust against quadratic drag: the speed settles where the two meet; spread fins brake when it wants to go slower */
     var line = Math.max(0.25, Math.cos(wrap(goal - b.yaw)));
     b.thrust += (want.speed * line - b.thrust) * Math.min(1, dt * 3.5);
-    b.v = clamp(b.v + (b.thrust * b.thrust - b.v * b.v) / (b.spec.len * 0.45) * dt - (want.speed ? 0 : b.v * 1.6 * dt), 0, b.spec.len * 6);
+    b.v = clamp(b.v + (b.thrust * b.thrust - b.v * b.v) / (b.spec.len * 0.45) * dt - Math.max(0, b.v - want.speed) * 1.8 * dt, 0, b.spec.len * 6);
     var c = Math.cos(b.pitch);
     b.x += Math.cos(b.yaw) * c * b.v * dt;
     b.z += Math.sin(b.yaw) * c * b.v * dt;

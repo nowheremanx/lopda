@@ -25,10 +25,12 @@ DF.minds = (function () {
     return next;
   }
 
-  function wander(me, w, far) {
+  function wander(me, w) {
     var K = me.kind, b = me.body, ahead = Math.cos(b.yaw) >= 0 ? 1 : -1;
     if (b.x > w.W * 0.75) ahead = -1; else if (b.x < w.W * 0.25) ahead = 1; else if (DF.rnd() < 0.2) ahead = -ahead;
-    return { x: clamp(b.x + ahead * rnd(0.25, 0.7) * (far || w.W), w.W * 0.12, w.W * 0.88), y: depth(w, rnd(K.level[0], K.level[1])), z: me.home };
+    /* a long-finned fish turns further from the pane, so its tail stays in the picture */
+    var edge = Math.min(w.W * 0.3, Math.max(w.W * 0.12, b.spec.len));
+    return { x: clamp(b.x + ahead * rnd(0.25, 0.7) * w.W, edge, w.W - edge), y: depth(w, rnd(K.level[0], K.level[1])), z: me.home };
   }
   function near(me, p, r) { var dx = me.body.x - p.x, dy = me.body.y - p.y; return dx * dx + dy * dy < r * r; }
   /* the height at which a creature lies on the gravel */
@@ -114,16 +116,19 @@ DF.minds = (function () {
     }
   };
 
-  /* food a hungry fish can see: ahead of its eye, within reach, and where it eats */
+  /* food a hungry fish can tell: seen ahead of its eye and within reach, or just now heard landing on the water;
+     and only where it eats */
   function spot(me, w) {
-    var b = me.body, c = Math.cos(b.yaw) >= 0 ? 1 : -1, best = 150 * 150, found = null;
+    var b = me.body, c = Math.cos(b.yaw) >= 0 ? 1 : -1, best = 1e9, found = null;
     if (me.fish.fed > 0.92 || me.kind.eats === "algae") return null;
     w.food.forEach(function (p) {
       if (p.gone || p.wait > 0) return;
       var dx = p.px - b.x, dy = p.py - b.y, d = dx * dx + dy * dy;
       if (me.kind.eats === "gravel" && p.py < w.floor - 46) return;
       if (me.kind.eats === "water" && p.py > w.floor - 12) return;
-      if (dx * c < -14 || Math.abs(dy) > Math.abs(dx) * 1.6 + 30) return;
+      var heard = p.lived < 3 && me.kind.eats === "water";
+      if (d > (heard ? w.W * w.W * 0.6 : 150 * 150)) return;
+      if (!heard && (dx * c < -14 || Math.abs(dy) > Math.abs(dx) * 1.6 + 30)) return;
       if (d < best) { best = d; found = p; }
     });
     return found;
@@ -158,7 +163,7 @@ DF.minds = (function () {
         if (p) {
           var gx = p.px - b.x, gy = p.py - b.y, gd = Math.sqrt(gx * gx + gy * gy);
           want = { x: p.px, y: p.py, z: b.z, speed: clamp(gd * 1.6, 16, (K.speed * 1.4 + 34) * slow), turn: 5, steep: 1.1 };
-          if (gd < 6 + b.spec.len * 0.05) {
+          if (gd < 7 + b.spec.len * 0.08) {
             p.gone = true; me.prey = null; me.to = null; ate++;
             me.fish.fed = Math.min(1, me.fish.fed + 0.5 / Math.max(1, K.room));
           }

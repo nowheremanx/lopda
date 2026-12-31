@@ -46,7 +46,7 @@ DF.T = {
     fed: "A pinch of food", tooMuchFood: "Let them finish first", clear: "Water is still clear",
     changed: "Changed a third", wiped: "The glass shines", clean: "Glass is clean",
     knock: "Easy, that scares them", hint: "Tap the surface to feed",
-    fishTitle: "FISH", fishFull: "No room for more", fishApart: "Not w/ {name}", done: "DONE", more: "NEXT",
+    fishTitle: "FISH", fishFull: "No room for more", fishApart: "Foe: {name}", done: "DONE", more: "NEXT",
     grass: "REED", fern: "FERN", tall: "LEAF", removePlant: "PULL", finish: "DONE",
     plantPick: "{name}: tap the gravel", planted: "Planted", removed: "Pulled one out", plantFull: "Five plants at most", plantNone: "No plants left",
     howTitle: "CARE",
