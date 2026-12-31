@@ -1,12 +1,12 @@
-/* 单王: the first screen. The cover from edge to edge, the name in the sky, and one way in: a lit sign over the street that
-   shines on the wet road. It is a picture in the cover's own pixels, each a whole number of the screen's. The street
+/* 单王: the first screen. The cover from edge to edge, the name in the sky, and one big way in: a lit sign over the street that
+   shines on the wet road. Under it, small, the way to other places (39-away.js), on a handheld that has street maps. It is a picture in the cover's own pixels, each a whole number of the screen's. The street
    underneath waits; what comes after it is decided in 40-game.js (enter). */
 var titleCanvas = null, titleMenu = null;
 function titleUp() {
   if (titleMenu) return;
   var FEET = 228, n = COVER.w * COVER.h, raw = atob(COVER.data), art = new Uint8Array(n), i;
   for (i = 0; i < n; i++) art[i] = raw.charCodeAt(i >> 2) >> (i % 4) * 2 & 3;
-  var cv = titleCanvas = document.createElement("canvas"), ctx, img, W, H, back, px, ox, oy, B = null, born = Date.now(), down = false, last = -1, gone = false, note = titleNote(), ratio = 1;
+  var cv = titleCanvas = document.createElement("canvas"), ctx, img, W, H, back, px, ox, oy, B = null, E = null, pick = 0, born = Date.now(), down = 0, last = -1, gone = false, note = titleNote(), ratio = 1;
   var RGB = [[0x1f, 0x2a, 0x14], [0x4a, 0x5a, 0x32], [0x7d, 0x8a, 0x58], [0xa3, 0xad, 0x7e]];
   cv.className = "lotitle"; document.body.appendChild(cv); ctx = cv.getContext("2d");
   function put(x, y, t) { if (x >= 0 && y >= 0 && x < W && y < H) px[y * W + x] = t; }
@@ -36,7 +36,7 @@ function titleUp() {
     while (u > 1 && (dh / u < 200 || dh / u < 250 && dw / (u - 1) <= 280)) u--;
     W = Math.ceil(dw / u); H = Math.ceil(dh / u); cv.width = W; cv.height = H; cv.style.width = W * u / ratio + "px"; cv.style.height = H * u / ratio + "px";
     img = ctx.createImageData(W, H); px = back = new Uint8Array(W * H);
-    var text = lines(note), under = text.length * 13 + 6, name = dots(WORDS.title);
+    var away = TRIP.can(), text = lines(note), under = text.length * 13 + 6 + (away ? 30 : 0), name = dots(WORDS.title);
     ox = (COVER.w - W) >> 1; oy = Math.max(0, FEET + 12 - (H - 40 - under - 8));
     for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
       var ax = x + ox, ay = y + oy; if (ax < 0) ax = -1 - ax; if (ax >= COVER.w) ax = 2 * COVER.w - 1 - ax; ax = Math.max(0, Math.min(COVER.w - 1, ax));
@@ -50,11 +50,13 @@ function titleUp() {
     var feet = FEET + 8 - oy, bw = Math.min(W - 24, 172), bh = 38, by = feet + Math.max(2, Math.round((H - feet - bh - under - 4) * 0.42));
     B = { x: (W - bw) >> 1, y: by, w: bw, h: bh, label: dots(WORDS.enter) };
     B.text = text;
+    /* the other way in: a dark plate at the very bottom */
+    E = null; if (away) { var ed = dots(TRIP.word("title")), ew = ed.w + 34; E = { x: (W - ew) >> 1, y: Math.min(H - 27, B.y + bh + 13 + text.length * 14 + 5), w: ew, h: 23, label: ed }; } else pick = 0;
     last = -1;
   }
 
   function paint() {
-    var t = (Date.now() - born) / 1000, x, y, d = B.label, s = d.w * 2 > B.w - 56 ? 1 : 2, press = down ? 3 : 0;
+    var t = (Date.now() - born) / 1000, x, y, d = B.label, s = d.w * 2 > B.w - 56 ? 1 : 2, press = down === 1 ? 3 : 0;
     px = new Uint8Array(back);
     /* the wet road moves a little, and carries the light of the sign */
     var road = Math.max(0, 236 - oy);
@@ -76,20 +78,27 @@ function titleUp() {
     word(d, at + wide + 8, mid - (d.h * s >> 1), s, 0);
     for (var k = 0; k < 2; k++) for (y = -5; y <= 5; y++) for (x = 0; x < 2; x++) put(at + all - 11 + k * 6 + 5 - Math.abs(y) + x, mid + y, Math.floor(t * 3) % 3 === k ? 2 : 0);
     B.text.forEach(function (d, i) { rimmed(d, (W - d.w) >> 1, B.y + B.h + 13 + i * 14, 1, 3, 0, 1); });
+    if (E) {
+      for (y = -1; y < E.h + 1; y++) for (x = -1; x < E.w + 1; x++) if (round(x + 1, y + 1, E.w + 2, E.h + 2, 9)) put(E.x + x, E.y + y, pick ? 3 : 1);
+      for (y = 0; y < E.h; y++) for (x = 0; x < E.w; x++) if (round(x, y, E.w, E.h, 8)) put(E.x + x, E.y + y, down === 2 ? 1 : 0);
+      word(E.label, E.x + 12, E.y + ((E.h - E.label.h) >> 1), 1, 3);
+      for (y = -3; y <= 3; y++) for (x = 0; x < 2; x++) put(E.x + E.w - 14 + 3 - Math.abs(y) + x, E.y + (E.h >> 1) + y, 2);
+    }
     for (i = 0; i < W * H; i++) { var q = RGB[px[i]], o = i * 4; img.data[o] = q[0]; img.data[o + 1] = q[1]; img.data[o + 2] = q[2]; img.data[o + 3] = 255; }
     ctx.putImageData(img, 0, 0);
   }
   /* twelve pictures a second are plenty for a street at rest */
   function loop() { if (gone) return; requestAnimationFrame(loop); var now = Math.floor((Date.now() - born) / 83); if (now !== last && !document.hidden) { last = now; paint(); } }
-  function inside(e) { var r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * W / (r.width || W), y = (e.clientY - r.top) * H / (r.height || H); return x >= B.x - 4 && y >= B.y - 4 && x < B.x + B.w + 4 && y < B.y + B.h + 8; }
-  function go() { game.sfx("ok"); enter(); }
-  function onDown(e) { down = inside(e); last = -1; }
-  function onUp(e) { var was = down; down = false; last = -1; if (was && inside(e)) go(); }
-  function off() { down = false; last = -1; }
+  function inside(e) { var r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * W / (r.width || W), y = (e.clientY - r.top) * H / (r.height || H); return x >= B.x - 4 && y >= B.y - 4 && x < B.x + B.w + 4 && y < B.y + B.h + 8 ? 1 : E && x >= E.x - 8 && y >= E.y - 2 && x < E.x + E.w + 8 && y < E.y + E.h + 6 ? 2 : 0; }
+  function go(which) { game.sfx("ok"); if (which === 2) TRIP.open(); else enter(); }
+  function onDown(e) { if (gone) return; down = inside(e); last = -1; }
+  function onUp(e) { var was = down; down = 0; last = -1; if (was && inside(e) === was) go(was); }
+  function off() { down = 0; last = -1; }
   cv.addEventListener("pointerdown", onDown); cv.addEventListener("pointerup", onUp); cv.addEventListener("pointercancel", off); window.addEventListener("resize", lay);
   titleMenu = {
-    set: function (o) { note = o.note; lay(); }, press: function (b) { if (b === "a" || b === "start") go(); },
-    box: function () { var r = cv.getBoundingClientRect(), k = (r.width || W) / W; return { x: B.x * k, y: B.y * k, w: B.w * k, h: B.h * k }; },
+    set: function (o) { note = o.note; lay(); }, press: function (b) { if (b === "a" || b === "start") go(pick ? 2 : 1); else if (E) { pick = b === "up" || b === "left" ? 0 : 1; last = -1; game.sfx("move"); } },
+    /* 0: the way in, 1: the other places, or null where there is none */
+    box: function (i) { var q = i ? E : B, r = cv.getBoundingClientRect(), k = (r.width || W) / W; return q && { x: q.x * k, y: q.y * k, w: q.w * k, h: q.h * k }; },
     destroy: function () { gone = true; window.removeEventListener("resize", lay); }
   };
   lay(); paint(); loop();
