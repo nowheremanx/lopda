@@ -80,10 +80,13 @@ DF.cover = (function () {
     dith(b, tx + 2, ty + 4, tw - 4, 10, P, M, 0.55);
     dith(b, tx + 2, ty + 22, tw - 4, 24, M, D, 0.45);
     dith(b, tx + 2, ty + 40, tw - 4, 10, D, I, 0.22);
-    /* caustic shaft inside the glass */
-    for (var wy = ty + 6; wy < ty + 44; wy++) {
-      var wx = 62 + (wy - ty - 6) * 0.24, ww = 10 + (wy - ty - 6) * 0.18;
-      dith(b, Math.round(wx), wy, Math.round(ww), 1, M, P, 0.55);
+    /* caustic shaft under the lamp, slanting down-left and fading with depth, kept inside the glass */
+    for (var wy = ty + 6; wy < ty + 42; wy++) {
+      var step = wy - (ty + 6);
+      var cx = 104 - step * 0.16, half = 7 + step * 0.28;
+      var x0 = Math.max(tx + 3, Math.round(cx - half));
+      var x1 = Math.min(tx + tw - 4, Math.round(cx + half));
+      dith(b, x0, wy, x1 - x0, 1, M, P, 0.52 * (1 - step / 48));
     }
     /* waterline */
     for (var x = tx + 3; x < tx + tw - 3; x++) {
@@ -157,10 +160,11 @@ DF.cover = (function () {
         DF.art.fish(px, W, H, { kind: "minnow", x: x1, y: y1, dir: Math.cos(t * 0.55) >= 0 ? 1 : -1, phase: 0.3, age: 5 * 864e5, fed: 0.9 }, L, t, false, false);
         DF.art.fish(px, W, H, { kind: "veil", x: x2, y: y2, dir: -Math.cos(t * 0.38 + 1) >= 0 ? 1 : -1, phase: 2.1, age: 5 * 864e5, fed: 0.9 }, L, t, false, false);
       }
-      /* bubbles from the airstone */
+      /* bubbles from the airstone, always below the waterline and inside the glass */
       for (var i = 0; i < 5; i++) {
         var u = ((t * 0.38 + i * 0.21) % 1);
-        var bx = 36 + Math.round(Math.sin(u * 9 + i) * 2), by = Math.round(108 - u * 48);
+        var bx = DF.clamp(38 + Math.round(Math.sin(u * 9 + i) * 2), 34, 126);
+        var by = DF.clamp(Math.round(108 - u * 35), 73, 108);
         dot(px, bx, by, P);
         dot(px, bx - 1, by + 1, D);
       }

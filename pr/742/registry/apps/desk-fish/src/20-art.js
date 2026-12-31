@@ -426,7 +426,7 @@ DF.art = (function () {
     line(b, W, H, 147, L.deskY - 10, 158, L.deskY - 10, I);
     /* keys engraved in the desk front */
     for (var i = 0; i < L.keys.length; i++) {
-      var k = L.keys[i], down = DF.art.pressed === k.id;
+      var k = L.keys[i], down = !L.arrange && DF.art.pressed === k.id;
       rect(b, W, H, k.x, k.y, k.w, k.h, down ? P : I);
       rect(b, W, H, k.x + 1, k.y + 1, k.w - 2, k.h - 2, down ? I : P);
       var tw = textWidth(k.label, 1);
@@ -515,17 +515,19 @@ DF.art = (function () {
       dot(b, W, H, bx, by, dim ? M : P);
       dot(b, W, H, bx - 1, by + 1, D);
     }
-    /* sinking pellets and feeding ripples */
+    /* sinking pellets and feeding ripples, kept inside the glass */
     for (var pe = 0; pe < s.pellets.length; pe++) {
       var p = s.pellets[pe];
-      dot(b, W, H, wx + p.x * ww, wy + p.y * wh, I);
-      dot(b, W, H, wx + p.x * ww + 1, wy + p.y * wh, D);
+      var ppx = Math.round(wx + 3 + p.x * (ww - 6)), ppy = Math.round(wy + 2 + p.y * (wh - 5));
+      dot(b, W, H, ppx, ppy, I);
+      dot(b, W, H, ppx + 1, ppy, D);
     }
     if (s.anim && s.anim.kind === "feed") {
       var fu = DF.clamp((t - s.anim.start) / s.anim.dur, 0, 1);
-      var rx2 = wx + s.anim.x * ww, ry2 = wy + 2;
+      var rx2 = Math.round(wx + 4 + s.anim.x * (ww - 8)), ry2 = wy + 3;
       var rad = Math.round(fu * 9);
-      dot(b, W, H, rx2 - rad, ry2, P); dot(b, W, H, rx2 + rad, ry2, P);
+      if (rx2 - rad >= wx + 2) dot(b, W, H, rx2 - rad, ry2, P);
+      if (rx2 + rad <= wx + ww - 3) dot(b, W, H, rx2 + rad, ry2, P);
     }
     /* fish, back to front: deeper fish first */
     var order = s.fish.slice().sort(function (a, b) { return b.y - a.y; });
@@ -575,8 +577,9 @@ DF.art = (function () {
     dot(b, W, H, lx + 20, ly + 12, on ? P : M);
   }
 
-  /* a paper sheet over the tank for picking a fish, help or the away note */
-  function sheet(b, W, H, L, box, title, rows, sel) {
+  /* a paper sheet over the tank for counting fish, help or the away note.
+     No cursor highlight: this is a touch-first app; keyboard keys still navigate silently. */
+  function sheet(b, W, H, L, box, title, rows) {
     var x = box.x, y = box.y, w = box.w, h = box.h;
     dith(b, W, H, 0, 0, W, H, I, I, 0.5);
     rect(b, W, H, x, y, w, h, I);
@@ -586,9 +589,7 @@ DF.art = (function () {
     rect(b, W, H, x + 5, y + 21, w - 10, 1, D);
     for (var i = 0; i < rows.length; i++) {
       var ry = y + 25 + i * rows[i].h;
-      var on = rows[i].selected || (sel === i);
-      var fg = on ? P : I, bg = on ? I : P;
-      if (on) rect(b, W, H, x + 4, ry, w - 8, rows[i].h, I);
+      var fg = I, bg = P;
       if (rows[i].dots != null) {
         for (var d = 0; d < 2; d++) {
           var dx = x + 10 + d * 8, dy = ry + 8;
