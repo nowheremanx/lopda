@@ -664,7 +664,7 @@ function runApp(a){
   var start=function(h){ withRoster(function(){
     if(S.running!==a) return;
     var people=window.LopdaRoster ? window.LopdaRoster.forApp(rosterDoc,a.id) : [];
-    freshRunFrame(lopdaWrapApp(h,{lang:I18N.lang, music:true, ambience:true, sensors:true, notes:true, say:true, camera:true, dict:true, link:true, ai:true, streets:true, roster:people}));
+    freshRunFrame(lopdaWrapApp(h,{lang:I18N.lang, music:true, ambience:true, sensors:true, notes:true, say:true, camera:true, dict:true, link:true, ai:true, streets:true, places:LP.placePick ? LP.placePick.list() : [], roster:people}));
   }); };
   if(a.html){ start(a.html); return; }
   freshRunFrame('<body style="margin:0;height:100%;display:flex;align-items:center;justify-content:center;background:#a3ad7e;color:#1f2a14;font:16px monospace">'+tr("run.loading")+'</body>');
@@ -1501,7 +1501,8 @@ function snapOpen(req){
    revokes it). Every pick() then opens the handheld's place page over the app, and only a place picked there is fetched.
    The app gets {v, name, reach, credit, streets, lines, water, green, lakes, marks, letters} in metres from the point, or
    null (refused, left, not allowed), or an error code: "offline", "empty" (a try failed and the player left), "busy" (a
-   page or this dialog is open already). No latitude, longitude or tile number is ever posted to the app. */
+   page or this dialog is open already). An app that names one of the page's places (d.place, checked against the page's own
+   list) gets the page's small card instead of both: it says all the dialog does, so its yes is the dialog's too. No latitude, longitude or tile number is ever posted to the app. */
 function streetsRequest(app,win,d){
   var reply=function(v,code){
     if(S.running!==app || $("run-frame").contentWindow!==win) return;
@@ -1512,12 +1513,13 @@ function streetsRequest(app,win,d){
   if(!allowed(app,"streets") || !LP.placePick){ reply(null); return; }
   if(LP.placePick.isOpen() || (ask && ask.streets)){ reply(null,"busy"); return; }
   var reach=d.reach===3200 ? 3200 : 1600;
+  var place=LP.placePick.list().some(function(p){ return p.id===d.place; }) ? d.place : null;
   var go=function(){
     win.postMessage({pad:1,op:"release-all"},"*");
-    LP.placePick.open({name:appName(app), reach:reach, owner:function(){ return S.running===app && frontWin()===win; },
+    LP.placePick.open({name:appName(app), reach:reach, place:place, agreed:function(){ grant(app.id,"streets"); }, owner:function(){ return S.running===app && frontWin()===win; },
       done:function(code,plan){ reply(plan,code); }});
   };
-  if(granted(app.id,"streets")){ go(); return; }
+  if(place || granted(app.id,"streets")){ if(place && ask) closeAsk(true); go(); return; }
   var req={app:app, win:win, streets:true};
   req.text=tr("streets.ask",{name:appName(app)}); req.note=tr("streets.asknote",{name:appName(app)});
   req.okLabel=tr("sense.allow"); req.noLabel=tr("sense.deny");
