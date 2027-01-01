@@ -2350,7 +2350,7 @@
       "name": "正字计数",
       "glyph": "正",
       "category": "life",
-      "buttons": true,
+      "keys": true,
       "icon": [
         "................",
         "................",
@@ -2381,8 +2381,8 @@
       "author": "Xubaiji",
       "license": "MIT",
       "path": "apps/tally-board/index.html",
-      "sha256": "3895572778f9413313abdd37b0722909549db7566037a3531c296a04b83aeea6",
-      "bytes": 23334
+      "sha256": "e9db53114cdfa4636f645b7baef2d84406e5599dc6ac0d75857c016263e919e6",
+      "bytes": 37454
     },
     {
       "spec": "lopda/1",
