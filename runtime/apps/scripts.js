@@ -503,6 +503,7 @@ function dataInfo(id){
     if(!sn.exists) return M.schema[id]!=null ? {schema:M.schema[id], version:null, updated:0, bytes:0} : null;
     var d=own(sn.data())||{};
     if(d.v>1) throw {code:"newer"};
+    if(!Object.keys(d.kv||{}).length && typeof d.schema!=="number") return null;   /* an empty document is no save (store.js saveInfo) */
     return {schema:typeof d.schema==="number"?d.schema:null, version:null, updated:d.updated||0, bytes:d.bytes!=null?d.bytes:0};
   });
 }

@@ -463,6 +463,46 @@ test("removing an app keeps its save; Settings clears it; a damaged save is repo
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
+/* An app that was opened, asked for its save and was left without saving anything left {kv:{}} behind, so its next
+   PAD.saveInfo told of a save while PAD.load had none; tally-board then took it for a damaged one (decisions.md section 169). */
+test("an app that saved nothing leaves no empty save, and an old empty one counts as none", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await page(t, { locale: "zh-CN" });
+  await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
+  await p.waitForFunction(() => document.querySelectorAll("#home .app:not(.builtin)").length === 2);
+  const at = (id) => "data/users/local/appdata/items/" + id;
+  const getDoc = (path) => p.evaluate(async (path) => { const s = await window.LP.S.db.doc(path).get(); return s.exists ? s.data() : null; }, path);
+  const html = "<!doctype html><html><body><script>window.read=(async function(){var i=await PAD.saveInfo();return [i,await PAD.load('k')];})();<" + "/script></body></html>";
+  const read = async () => {
+    for (let i = 0; i < 100; i++) {
+      const f = p.frames().find((x) => x !== p.mainFrame());
+      const got = f && await f.evaluate(() => window.read).catch(() => undefined);
+      if (got) return { f, got };
+      await p.waitForTimeout(100);
+    }
+    assert.fail("timed out waiting for the app frame");
+  };
+  for (const visit of ["first", "second", "third"]) {
+    await runInRuntime(p, "probe", html);
+    assert.deepEqual((await read()).got, [null, null], `the ${visit} visit finds nothing saved`);
+    await goHome(p);
+    await p.waitForTimeout(200);
+    assert.equal(await getDoc(at("probe")), null, `the ${visit} visit leaves no document`);
+  }
+  /* what an older runtime left on the disk */
+  await p.evaluate((path) => window.LP.S.db.doc(path).set({ v: 1, kv: {}, updated: 1, bytes: 2, app: { id: "probe-old" } }), at("probe-old"));
+  await runInRuntime(p, "probe-old", html);
+  assert.deepEqual((await read()).got, [null, null], "an empty document is no save");
+  /* a save emptied by the app itself is still written, so removed keys do not come back */
+  await (await read()).f.evaluate(() => PAD.save("k", 1));
+  await p.waitForTimeout(700);
+  assert.deepEqual((await getDoc(at("probe-old"))).kv, { k: 1 });
+  await (await read()).f.evaluate(() => PAD.remove("k"));
+  await goHome(p);
+  await p.waitForTimeout(300);
+  assert.deepEqual((await getDoc(at("probe-old"))).kv, {});
+  assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
+});
+
 test("store: category filters split the catalogue, and one button updates every app", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await page(t, { locale: "zh-CN" });
   await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
@@ -5076,7 +5116,7 @@ const PET_TONES = [[31, 42, 20], [74, 90, 50], [125, 138, 88], [163, 173, 126]].
    empty (shiftX dropped every pixel). Watch the pet's part of the room for 40 s of idle variety, baby and child. */
 test("pet: the pet never disappears from the room while it idles", { skip, timeout: 120000 }, async (t) => {
   const { p, errors } = await page(t, { ...pw.devices["iPhone 13"], locale: "zh-CN", serviceWorkers: "block" });
-  await p.clock.install({ time: new Date(2026, 9, 11, 10, 0) });
+  await p.clock.install({ time: new Date(2026, 9, 11, 9, 0) });   /* 09:00: no automatic outing, which would empty the room */
   await p.goto(base + "/runtime/?debug", { waitUntil: "networkidle" });
   await p.waitForFunction(() => document.getElementById("savestate").textContent !== "启动中…");
   await p.evaluate(() => LP.builtins.find((x) => x.id === "pet").open());

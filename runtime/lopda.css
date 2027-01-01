@@ -513,6 +513,14 @@ textarea::placeholder{color:var(--ink-2)}
 .place-typed input::placeholder{color:var(--ink-2)}
 .place-typed .ck{min-height:44px;flex:none}
 .place-pick .ai-pick-list li{cursor:pointer}
+/* the small card for a place the app named: the app stays in sight round it, as round the file dialog */
+.place-pick.small{background:none;padding:12px;align-items:center;justify-content:center}
+.place-box{width:100%;max-width:320px;max-height:100%;box-sizing:border-box;background:var(--lcd-2);border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:10px 10px 4px;display:flex;flex-direction:column;gap:6px}
+.place-box .sheet-title{margin:0;flex:none}
+.place-box .ai-pick-body{flex:0 1 auto}
+.place-box .sheet-title{font-size:16px}
+.place-box .softkeys{grid-template-columns:1fr 1fr;flex:none}
+.place-box .sk:disabled{display:none}
 /* PAD.camera.snap: the runtime's viewfinder over a running app (apps/snap.js), the camera program's parts, one screen */
 .snap{position:absolute;inset:0;z-index:7;background:var(--lcd)}
 .snap:focus{outline:none}
