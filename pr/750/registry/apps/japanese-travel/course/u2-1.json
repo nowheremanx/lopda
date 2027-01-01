@@ -1,0 +1,543 @@
+{
+  "id": "u2-1",
+  "unit": 2,
+  "title": {
+    "zh": "地铁换乘",
+    "en": "The subway transfer"
+  },
+  "scene": "platform",
+  "cast": {
+    "attendant": {
+      "zh": "站员",
+      "en": "Attendant"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "ja": "すみません、新宿に行きたいです。",
+      "ro": "Sumimasen, Shinjuku ni ikitai desu.",
+      "zh": "不好意思，我想去新宿。",
+      "en": "Excuse me, I want to go to Shinjuku.",
+      "seg": [
+        [
+          "すみません",
+          "sumimasen"
+        ],
+        [
+          "新宿",
+          "shinjuku"
+        ],
+        [
+          "に",
+          "ni"
+        ],
+        [
+          "行きたい",
+          "ikitai"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ],
+      "gap": [
+        "新宿"
+      ]
+    },
+    {
+      "who": "attendant",
+      "ja": "赤坂見附で乗り換えです。",
+      "ro": "Akasaka-mitsuke de norikae desu.",
+      "zh": "在赤坂见附换乘。",
+      "en": "Change at Akasaka-mitsuke.",
+      "seg": [
+        [
+          "赤坂見附",
+          "akasaka-mitsuke"
+        ],
+        [
+          "で",
+          "de"
+        ],
+        [
+          "乗り換え",
+          "norikae"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "もう一度お願いします。",
+      "ro": "Mō ichido onegai shimasu.",
+      "zh": "请再说一遍。",
+      "en": "Once more, please.",
+      "seg": [
+        [
+          "もう",
+          "mō"
+        ],
+        [
+          "一度",
+          "ichido"
+        ],
+        [
+          "お願い",
+          "onegai"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ],
+      "gap": [
+        "もう一度"
+      ],
+      "wrong": [
+        {
+          "ja": "もう一つお願いします。",
+          "ro": "Mō hitotsu onegai shimasu.",
+          "zh": "再来一个。",
+          "en": "One more, please.",
+          "seg": [
+            [
+              "もう",
+              "mō"
+            ],
+            [
+              "一つ",
+              "hitotsu"
+            ],
+            [
+              "お願い",
+              "onegai"
+            ],
+            [
+              "します",
+              "shimasu"
+            ]
+          ],
+          "oops": {
+            "who": "attendant",
+            "ja": "もう一つ？……あ、もう一度ですね。",
+            "ro": "Mō hitotsu? ... A, mō ichido desu ne.",
+            "zh": "再来一个？……哦，是再说一遍吧。",
+            "en": "One more? ...Oh, say it again.",
+            "seg": [
+              [
+                "もう",
+                "mō"
+              ],
+              [
+                "一つ",
+                "hitotsu"
+              ],
+              [
+                "あ",
+                "a"
+              ],
+              [
+                "もう",
+                "mō"
+              ],
+              [
+                "一度",
+                "ichido"
+              ],
+              [
+                "です",
+                "desu"
+              ],
+              [
+                "ね",
+                "ne"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "who": "attendant",
+      "ja": "あかさか、みつけ、です。",
+      "ro": "Akasaka, mitsuke, desu.",
+      "zh": "赤坂——见附。",
+      "en": "Aka-saka, mi-tsuke.",
+      "seg": [
+        [
+          "あかさか",
+          "akasaka"
+        ],
+        [
+          "みつけ",
+          "mitsuke"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "新宿まで何分ですか？",
+      "ro": "Shinjuku made nanpun desu ka?",
+      "zh": "到新宿要几分钟？",
+      "en": "How many minutes to Shinjuku?",
+      "seg": [
+        [
+          "新宿",
+          "shinjuku"
+        ],
+        [
+          "まで",
+          "made"
+        ],
+        [
+          "何分",
+          "nanpun"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "gap": [
+        "何分"
+      ],
+      "wrong": [
+        {
+          "ja": "新宿まで何円ですか？",
+          "ro": "Shinjuku made nan'en desu ka?",
+          "zh": "到新宿几日元？",
+          "en": "How many yen to Shinjuku?",
+          "seg": [
+            [
+              "新宿",
+              "shinjuku"
+            ],
+            [
+              "まで",
+              "made"
+            ],
+            [
+              "何円",
+              "nan'en"
+            ],
+            [
+              "です",
+              "desu"
+            ],
+            [
+              "か",
+              "ka"
+            ]
+          ],
+          "oops": {
+            "who": "attendant",
+            "ja": "お金ですか？IC カードで大丈夫ですよ。",
+            "ro": "Okane desu ka? Aishī kādo de daijōbu desu yo.",
+            "zh": "问钱吗？刷 IC 卡就行。",
+            "en": "The fare? Your IC card covers it.",
+            "seg": [
+              [
+                "お金",
+                "okane"
+              ],
+              [
+                "です",
+                "desu"
+              ],
+              [
+                "か",
+                "ka"
+              ],
+              [
+                "IC",
+                "aishī"
+              ],
+              [
+                "カード",
+                "kādo"
+              ],
+              [
+                "で",
+                "de"
+              ],
+              [
+                "大丈夫",
+                "daijōbu"
+              ],
+              [
+                "です",
+                "desu"
+              ],
+              [
+                "よ",
+                "yo"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "who": "attendant",
+      "ja": "三十分ぐらいです。",
+      "ro": "Sanjuppun gurai desu.",
+      "zh": "三十分钟左右。",
+      "en": "About 30 minutes.",
+      "seg": [
+        [
+          "三十分",
+          "sanjuppun"
+        ],
+        [
+          "ぐらい",
+          "gurai"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "わかりました。ありがとうございます！",
+      "ro": "Wakarimashita. Arigatō gozaimasu!",
+      "zh": "明白了。谢谢！",
+      "en": "Got it. Thank you!",
+      "act": "train",
+      "seg": [
+        [
+          "わかりました",
+          "wakarimashita"
+        ],
+        [
+          "ありがとう",
+          "arigatō"
+        ],
+        [
+          "ございます",
+          "gozaimasu"
+        ]
+      ]
+    }
+  ],
+  "phrases": [
+    {
+      "ja": "すみません、新宿に行きたいです。",
+      "ro": "Sumimasen, Shinjuku ni ikitai desu.",
+      "zh": "不好意思，我想去新宿。",
+      "en": "Excuse me, I want to go to Shinjuku.",
+      "seg": [
+        [
+          "すみません",
+          "sumimasen"
+        ],
+        [
+          "新宿",
+          "shinjuku"
+        ],
+        [
+          "に",
+          "ni"
+        ],
+        [
+          "行きたい",
+          "ikitai"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ],
+      "line": 0
+    },
+    {
+      "ja": "もう一度お願いします。",
+      "ro": "Mō ichido onegai shimasu.",
+      "zh": "请再说一遍。",
+      "en": "Once more, please.",
+      "seg": [
+        [
+          "もう",
+          "mō"
+        ],
+        [
+          "一度",
+          "ichido"
+        ],
+        [
+          "お願い",
+          "onegai"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ],
+      "line": 2
+    },
+    {
+      "ja": "新宿まで何分ですか？",
+      "ro": "Shinjuku made nanpun desu ka?",
+      "zh": "到新宿要几分钟？",
+      "en": "How many minutes to Shinjuku?",
+      "seg": [
+        [
+          "新宿",
+          "shinjuku"
+        ],
+        [
+          "まで",
+          "made"
+        ],
+        [
+          "何分",
+          "nanpun"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "line": 4
+    },
+    {
+      "ja": "わかりました。ありがとうございます！",
+      "ro": "Wakarimashita. Arigatō gozaimasu!",
+      "zh": "明白了。谢谢！",
+      "en": "Got it. Thank you!",
+      "seg": [
+        [
+          "わかりました",
+          "wakarimashita"
+        ],
+        [
+          "ありがとう",
+          "arigatō"
+        ],
+        [
+          "ございます",
+          "gozaimasu"
+        ]
+      ],
+      "line": 6
+    }
+  ],
+  "teach": [
+    {
+      "ja": "乗り換え",
+      "ro": "Norikae",
+      "zh": "换乘",
+      "en": "transfer",
+      "seg": [
+        [
+          "乗り換え",
+          "norikae"
+        ]
+      ],
+      "hook": {
+        "zh": "挪里卡诶",
+        "en": "no-ree-kah-eh"
+      }
+    },
+    {
+      "ja": "もう一度",
+      "ro": "Mō ichido",
+      "zh": "再一次",
+      "en": "once more",
+      "seg": [
+        [
+          "もう",
+          "mō"
+        ],
+        [
+          "一度",
+          "ichido"
+        ]
+      ],
+      "hook": {
+        "zh": "某一七都",
+        "en": "moh ee-chee-doh"
+      }
+    },
+    {
+      "ja": "何分",
+      "ro": "Nanpun",
+      "zh": "几分钟",
+      "en": "how long",
+      "seg": [
+        [
+          "何分",
+          "nanpun"
+        ]
+      ]
+    },
+    {
+      "ja": "わかりました",
+      "ro": "Wakarimashita",
+      "zh": "明白了",
+      "en": "got it",
+      "seg": [
+        [
+          "わかりました",
+          "wakarimashita"
+        ]
+      ]
+    },
+    {
+      "ja": "新宿",
+      "ro": "Shinjuku",
+      "zh": "新宿",
+      "en": "Shinjuku",
+      "seg": [
+        [
+          "新宿",
+          "shinjuku"
+        ]
+      ]
+    }
+  ],
+  "tip": {
+    "zh": "电车里不打电话，说话小声，耳机音量放低。",
+    "en": "On trains, no phone calls; keep your voice and your headphones low.",
+    "src": "https://www.japan.travel/en/responsible-travel-guide/japanese-customs-and-etiquette/"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 4
+    },
+    {
+      "type": "english",
+      "line": 0
+    },
+    {
+      "type": "fill",
+      "line": 2
+    },
+    {
+      "type": "order",
+      "line": 4
+    },
+    {
+      "type": "listen",
+      "word": "乗り換え"
+    }
+  ]
+}

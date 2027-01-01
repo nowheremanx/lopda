@@ -1,0 +1,216 @@
+{
+  "id": "u2-4",
+  "unit": 2,
+  "title": {
+    "zh": "高铁去苏州",
+    "en": "A fast train to Suzhou"
+  },
+  "scene": "railway",
+  "cast": {
+    "clerk": {
+      "zh": "售票员",
+      "en": "Clerk"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "zh": "一张去苏州的票。",
+      "py": "Yì zhāng qù Sūzhōu de piào.",
+      "en": "One ticket to Suzhou, please.",
+      "wrong": [
+        {
+          "zh": "一张去苏州的飞机。",
+          "py": "Yì zhāng qù Sūzhōu de fēijī.",
+          "en": "One plane to Suzhou, please.",
+          "oops": {
+            "who": "clerk",
+            "zh": "飞机？这儿是火车站！",
+            "py": "Fēijī? Zhèr shì huǒchēzhàn!",
+            "en": "A plane? This is a train station!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "zh": "几点的？",
+      "py": "Jǐ diǎn de?",
+      "en": "What time?"
+    },
+    {
+      "who": "you",
+      "zh": "十点的。",
+      "py": "Shí diǎn de.",
+      "en": "The ten o'clock.",
+      "gap": [
+        "点"
+      ],
+      "pick": "time",
+      "value": "10",
+      "alts": [
+        {
+          "zh": "十一点的。",
+          "py": "Shíyī diǎn de.",
+          "en": "The eleven o'clock.",
+          "value": "11"
+        }
+      ],
+      "wrong": [
+        {
+          "zh": "十块的。",
+          "py": "Shí kuài de.",
+          "en": "The ten-yuan one.",
+          "oops": {
+            "who": "clerk",
+            "zh": "十块？我问几点，不是多少钱！",
+            "py": "Shí kuài? Wǒ wèn jǐ diǎn, bú shì duōshao qián!",
+            "en": "I asked what time, not how much!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "zh": "请给我护照。",
+      "py": "Qǐng gěi wǒ hùzhào.",
+      "en": "Your passport, please.",
+      "act": "passport"
+    },
+    {
+      "who": "you",
+      "zh": "给您。",
+      "py": "Gěi nín.",
+      "en": "Here you are."
+    },
+    {
+      "who": "clerk",
+      "zh": "二等座，可以吗？",
+      "py": "Èr děng zuò, kěyǐ ma?",
+      "en": "Second class, OK?"
+    },
+    {
+      "who": "you",
+      "zh": "可以，谢谢。",
+      "py": "Kěyǐ, xièxie.",
+      "en": "Yes, thanks."
+    },
+    {
+      "who": "clerk",
+      "zh": "拿护照进站，七号检票口。",
+      "py": "Ná hùzhào jìn zhàn, qī hào jiǎnpiàokǒu.",
+      "en": "Bring your passport in. Gate 7.",
+      "act": "ticket"
+    },
+    {
+      "who": "you",
+      "zh": "七号，谢谢！",
+      "py": "Qī hào, xièxie!",
+      "en": "Gate 7, thanks!",
+      "gap": [
+        "号"
+      ],
+      "wrong": [
+        {
+          "zh": "七楼，谢谢！",
+          "py": "Qī lóu, xièxie!",
+          "en": "Floor 7, thanks!",
+          "oops": {
+            "who": "clerk",
+            "zh": "七楼？没有七楼，是七号口！",
+            "py": "Qī lóu? Méiyǒu qī lóu, shì qī hào kǒu!",
+            "en": "Floor 7? There's none. Gate 7!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "zh": "祝你玩得开心！",
+      "py": "Zhù nǐ wán de kāixīn!",
+      "en": "Have a good trip!",
+      "act": "train"
+    }
+  ],
+  "phrases": [
+    {
+      "zh": "一张去苏州的票。",
+      "py": "Yì zhāng qù Sūzhōu de piào.",
+      "en": "One ticket to Suzhou, please.",
+      "line": 0
+    },
+    {
+      "zh": "几点的？",
+      "py": "Jǐ diǎn de?",
+      "en": "What time?",
+      "line": 1
+    },
+    {
+      "zh": "十点的。",
+      "py": "Shí diǎn de.",
+      "en": "The ten o'clock.",
+      "line": 2
+    },
+    {
+      "zh": "二等座，可以吗？",
+      "py": "Èr děng zuò, kěyǐ ma?",
+      "en": "Second class, OK?",
+      "line": 5
+    }
+  ],
+  "teach": [
+    {
+      "zh": "高铁",
+      "py": "gāotiě",
+      "en": "high-speed train",
+      "hook": "gow tyeh"
+    },
+    {
+      "zh": "点",
+      "py": "diǎn",
+      "en": "o'clock"
+    },
+    {
+      "zh": "二等座",
+      "py": "èr děng zuò",
+      "en": "second class"
+    },
+    {
+      "zh": "进站",
+      "py": "jìn zhàn",
+      "en": "enter the station"
+    },
+    {
+      "zh": "检票口",
+      "py": "jiǎnpiàokǒu",
+      "en": "ticket gate"
+    }
+  ],
+  "tip": {
+    "zh": "中国的火车票是实名的：外国人用护照买票，进站时把护照给工作人员查验。",
+    "en": "Train tickets in China carry your name: foreigners buy them with a passport and show it to staff to get into the station.",
+    "src": "https://uk.trip.com/guide/train/china-high-speed-train.html"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 3
+    },
+    {
+      "type": "english",
+      "line": 1
+    },
+    {
+      "type": "fill",
+      "line": 2
+    },
+    {
+      "type": "order",
+      "line": 5
+    },
+    {
+      "type": "listen",
+      "word": "高铁"
+    }
+  ]
+}

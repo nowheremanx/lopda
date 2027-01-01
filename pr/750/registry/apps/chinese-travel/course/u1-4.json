@@ -1,0 +1,254 @@
+{
+  "id": "u1-4",
+  "unit": 1,
+  "title": {
+    "zh": "打车去酒店",
+    "en": "A taxi to the hotel"
+  },
+  "scene": "taxi",
+  "cast": {
+    "driver": {
+      "zh": "司机",
+      "en": "Driver"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "zh": "师傅，去这个地址。",
+      "py": "Shīfu, qù zhège dìzhǐ.",
+      "en": "To this address, please.",
+      "gap": [
+        "地址"
+      ],
+      "wrong": [
+        {
+          "zh": "师傅，去这个地铁。",
+          "py": "Shīfu, qù zhège dìtiě.",
+          "en": "To this subway, please.",
+          "oops": {
+            "who": "driver",
+            "zh": "地铁？我是出租车呀！",
+            "py": "Dìtiě? Wǒ shì chūzūchē ya!",
+            "en": "The subway? I'm a taxi!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "driver",
+      "zh": "好的，我看看。",
+      "py": "Hǎo de, wǒ kànkan.",
+      "en": "OK, let me see.",
+      "act": "phone"
+    },
+    {
+      "who": "driver",
+      "zh": "行李放后面吧。",
+      "py": "Xíngli fàng hòumiàn ba.",
+      "en": "Put your bags in the back.",
+      "act": "trunk"
+    },
+    {
+      "who": "you",
+      "zh": "好，谢谢。",
+      "py": "Hǎo, xièxie.",
+      "en": "OK, thanks."
+    },
+    {
+      "who": "driver",
+      "zh": "第一次来上海？",
+      "py": "Dì-yī cì lái Shànghǎi?",
+      "en": "First time in Shanghai?"
+    },
+    {
+      "who": "you",
+      "zh": "对，第一次来。",
+      "py": "Duì, dì-yī cì lái.",
+      "en": "Yes, my first time.",
+      "pick": "visit",
+      "value": "first",
+      "alts": [
+        {
+          "zh": "不，第二次了。",
+          "py": "Bù, dì-èr cì le.",
+          "en": "No, my second.",
+          "value": "second"
+        }
+      ],
+      "wrong": [
+        {
+          "zh": "对，第一次来北京。",
+          "py": "Duì, dì-yī cì lái Běijīng.",
+          "en": "Yes, first time in Beijing.",
+          "oops": {
+            "who": "driver",
+            "zh": "北京？这儿是上海呀！",
+            "py": "Běijīng? Zhèr shì Shànghǎi ya!",
+            "en": "Beijing? This is Shanghai!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "driver",
+      "zh": "请系好安全带。",
+      "py": "Qǐng jì hǎo ānquándài.",
+      "en": "Please buckle up.",
+      "read": {
+        "系": "jì"
+      }
+    },
+    {
+      "who": "driver",
+      "zh": "到了，六十八块。",
+      "py": "Dào le, liùshíbā kuài.",
+      "en": "Here we are. 68 yuan.",
+      "act": "meter"
+    },
+    {
+      "who": "you",
+      "zh": "给您一百。",
+      "py": "Gěi nín yìbǎi.",
+      "en": "Here's a hundred.",
+      "wrong": [
+        {
+          "zh": "给您一百个。",
+          "py": "Gěi nín yìbǎi ge.",
+          "en": "Here's a hundred of them.",
+          "oops": {
+            "who": "driver",
+            "zh": "一百个什么？一百块吧！",
+            "py": "Yìbǎi ge shénme? Yìbǎi kuài ba!",
+            "en": "A hundred what? Yuan, right?"
+          }
+        }
+      ]
+    },
+    {
+      "who": "driver",
+      "zh": "找您三十二。",
+      "py": "Zhǎo nín sānshí'èr.",
+      "en": "Here's 32 back.",
+      "act": "meter"
+    },
+    {
+      "who": "you",
+      "zh": "师傅，可以给我发票吗？",
+      "py": "Shīfu, kěyǐ gěi wǒ fāpiào ma?",
+      "en": "Could I have a receipt?",
+      "gap": [
+        "发票"
+      ],
+      "wrong": [
+        {
+          "zh": "师傅，可以给我车票吗？",
+          "py": "Shīfu, kěyǐ gěi wǒ chēpiào ma?",
+          "en": "Could I have a train ticket?",
+          "oops": {
+            "who": "driver",
+            "zh": "车票？这是出租车，给你发票！",
+            "py": "Chēpiào? Zhè shì chūzūchē, gěi nǐ fāpiào!",
+            "en": "A ticket? It's a taxi. Here's a receipt!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "driver",
+      "zh": "给你。东西别忘了！",
+      "py": "Gěi nǐ. Dōngxi bié wàng le!",
+      "en": "Here. Don't forget your things!",
+      "act": "receipt"
+    },
+    {
+      "who": "you",
+      "zh": "谢谢，再见！",
+      "py": "Xièxie, zàijiàn!",
+      "en": "Thanks, bye!"
+    }
+  ],
+  "phrases": [
+    {
+      "zh": "师傅，去这个地址。",
+      "py": "Shīfu, qù zhège dìzhǐ.",
+      "en": "To this address, please.",
+      "line": 0
+    },
+    {
+      "zh": "对，第一次来。",
+      "py": "Duì, dì-yī cì lái.",
+      "en": "Yes, my first time.",
+      "line": 5
+    },
+    {
+      "zh": "给您一百。",
+      "py": "Gěi nín yìbǎi.",
+      "en": "Here's a hundred.",
+      "line": 8
+    },
+    {
+      "zh": "师傅，可以给我发票吗？",
+      "py": "Shīfu, kěyǐ gěi wǒ fāpiào ma?",
+      "en": "Could I have a receipt?",
+      "line": 10
+    }
+  ],
+  "teach": [
+    {
+      "zh": "师傅",
+      "py": "shīfu",
+      "en": "driver (polite)",
+      "hook": "shir-foo"
+    },
+    {
+      "zh": "地址",
+      "py": "dìzhǐ",
+      "en": "address",
+      "hook": "dee jir"
+    },
+    {
+      "zh": "第一次",
+      "py": "dì-yī cì",
+      "en": "first time"
+    },
+    {
+      "zh": "找",
+      "py": "zhǎo",
+      "en": "give change"
+    },
+    {
+      "zh": "发票",
+      "py": "fāpiào",
+      "en": "receipt",
+      "hook": "fah pyow"
+    }
+  ],
+  "tip": {
+    "zh": "上海打车，下车时记得要发票：上面有车牌、司机和行程，东西落在车上可以凭它找回来。",
+    "en": "Ask for the receipt when you leave a Shanghai taxi: it shows the cab, the driver and your trip, which helps if you leave something behind.",
+    "src": "https://english.shanghai.gov.cn/en-Transportation/20250919/5dd5b4725b7344cab776d3ddcbce224d.html"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 4
+    },
+    {
+      "type": "english",
+      "line": 6
+    },
+    {
+      "type": "fill",
+      "line": 10
+    },
+    {
+      "type": "order",
+      "line": 0
+    },
+    {
+      "type": "listen",
+      "word": "发票"
+    }
+  ]
+}

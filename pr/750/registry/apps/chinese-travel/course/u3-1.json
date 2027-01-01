@@ -1,0 +1,224 @@
+{
+  "id": "u3-1",
+  "unit": 3,
+  "title": {
+    "zh": "入住",
+    "en": "Checking in"
+  },
+  "scene": "lobby",
+  "cast": {
+    "clerk": {
+      "zh": "前台",
+      "en": "Front desk"
+    }
+  },
+  "lines": [
+    {
+      "who": "clerk",
+      "zh": "您好，欢迎光临！",
+      "py": "Nín hǎo, huānyíng guānglín!",
+      "en": "Hello, welcome!"
+    },
+    {
+      "who": "you",
+      "zh": "你好，我有预订。",
+      "py": "Nǐ hǎo, wǒ yǒu yùdìng.",
+      "en": "Hi, I have a reservation.",
+      "gap": [
+        "预订"
+      ],
+      "wrong": [
+        {
+          "zh": "你好，我要退房。",
+          "py": "Nǐ hǎo, wǒ yào tuìfáng.",
+          "en": "Hi, I'd like to check out.",
+          "oops": {
+            "who": "clerk",
+            "zh": "退房？您还没住呢！",
+            "py": "Tuìfáng? Nín hái méi zhù ne!",
+            "en": "Check out? You haven't checked in!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "zh": "请出示一下护照。",
+      "py": "Qǐng chūshì yíxià hùzhào.",
+      "en": "Your passport, please.",
+      "act": "passport"
+    },
+    {
+      "who": "you",
+      "zh": "给您。",
+      "py": "Gěi nín.",
+      "en": "Here you are."
+    },
+    {
+      "who": "clerk",
+      "zh": "大床房，住三晚，对吗？",
+      "py": "Dàchuángfáng, zhù sān wǎn, duì ma?",
+      "en": "A double room, three nights?"
+    },
+    {
+      "who": "you",
+      "zh": "对，三晚。",
+      "py": "Duì, sān wǎn.",
+      "en": "Yes, three nights.",
+      "gap": [
+        "晚"
+      ],
+      "wrong": [
+        {
+          "zh": "对，三点。",
+          "py": "Duì, sān diǎn.",
+          "en": "Yes, three o'clock.",
+          "oops": {
+            "who": "clerk",
+            "zh": "三点？我问的是住几晚！",
+            "py": "Sān diǎn? Wǒ wèn de shì zhù jǐ wǎn!",
+            "en": "Three? I meant nights!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "zh": "要交五百块押金。",
+      "py": "Yào jiāo wǔbǎi kuài yājīn.",
+      "en": "There's a 500-yuan deposit."
+    },
+    {
+      "who": "you",
+      "zh": "押金退房的时候退吗？",
+      "py": "Yājīn tuìfáng de shíhou tuì ma?",
+      "en": "Do I get it back at check-out?"
+    },
+    {
+      "who": "clerk",
+      "zh": "对，退房时退给您。",
+      "py": "Duì, tuìfáng shí tuì gěi nín.",
+      "en": "Yes, when you check out."
+    },
+    {
+      "who": "clerk",
+      "zh": "这是房卡，八楼，八零六。",
+      "py": "Zhè shì fángkǎ, bā lóu, bā líng liù.",
+      "en": "Here's your key card. 8th floor, room 806.",
+      "act": "card"
+    },
+    {
+      "who": "you",
+      "zh": "早饭几点？",
+      "py": "Zǎofàn jǐ diǎn?",
+      "en": "What time is breakfast?",
+      "wrong": [
+        {
+          "zh": "早饭几岁？",
+          "py": "Zǎofàn jǐ suì?",
+          "en": "How old is breakfast?",
+          "oops": {
+            "who": "clerk",
+            "zh": "几岁？早饭可不是人！",
+            "py": "Jǐ suì? Zǎofàn kě bú shì rén!",
+            "en": "How old? Breakfast isn't a person!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "zh": "早上七点到十点，在二楼。",
+      "py": "Zǎoshang qī diǎn dào shí diǎn, zài èr lóu.",
+      "en": "Seven to ten, on the second floor."
+    },
+    {
+      "who": "you",
+      "zh": "好，谢谢！",
+      "py": "Hǎo, xièxie!",
+      "en": "Great, thanks!"
+    }
+  ],
+  "phrases": [
+    {
+      "zh": "你好，我有预订。",
+      "py": "Nǐ hǎo, wǒ yǒu yùdìng.",
+      "en": "Hi, I have a reservation.",
+      "line": 1
+    },
+    {
+      "zh": "大床房，住三晚，对吗？",
+      "py": "Dàchuángfáng, zhù sān wǎn, duì ma?",
+      "en": "A double room, three nights?",
+      "line": 4
+    },
+    {
+      "zh": "押金退房的时候退吗？",
+      "py": "Yājīn tuìfáng de shíhou tuì ma?",
+      "en": "Do I get it back at check-out?",
+      "line": 7
+    },
+    {
+      "zh": "早饭几点？",
+      "py": "Zǎofàn jǐ diǎn?",
+      "en": "What time is breakfast?",
+      "line": 10
+    }
+  ],
+  "teach": [
+    {
+      "zh": "预订",
+      "py": "yùdìng",
+      "en": "reservation",
+      "hook": "yoo ding"
+    },
+    {
+      "zh": "晚",
+      "py": "wǎn",
+      "en": "night (hotel)"
+    },
+    {
+      "zh": "押金",
+      "py": "yājīn",
+      "en": "deposit",
+      "hook": "yah jin"
+    },
+    {
+      "zh": "早饭",
+      "py": "zǎofàn",
+      "en": "breakfast"
+    },
+    {
+      "zh": "楼",
+      "py": "lóu",
+      "en": "floor"
+    }
+  ],
+  "tip": {
+    "zh": "外国人在中国住酒店，入住时要出示护照，填一张住宿登记表。",
+    "en": "Foreign guests in China show their passport and fill in a registration form when they check into a hotel.",
+    "src": "https://english.shanghai.gov.cn/en-FAQs-TravelinShanghai/20231225/ae178747b46741f8857f6f93ba8c4a6c.html"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 4
+    },
+    {
+      "type": "english",
+      "line": 10
+    },
+    {
+      "type": "fill",
+      "line": 1
+    },
+    {
+      "type": "order",
+      "line": 1
+    },
+    {
+      "type": "listen",
+      "word": "押金"
+    }
+  ]
+}

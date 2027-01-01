@@ -1,0 +1,215 @@
+{
+  "id": "u3-3",
+  "unit": 3,
+  "title": {
+    "zh": "退房",
+    "en": "Checking out"
+  },
+  "scene": "lobby",
+  "cast": {
+    "clerk": {
+      "zh": "前台",
+      "en": "Front desk"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "zh": "你好，我要退房。",
+      "py": "Nǐ hǎo, wǒ yào tuìfáng.",
+      "en": "Hi, I'd like to check out.",
+      "gap": [
+        "退房"
+      ],
+      "wrong": [
+        {
+          "zh": "你好，我要退钱。",
+          "py": "Nǐ hǎo, wǒ yào tuì qián.",
+          "en": "Hi, I want a refund.",
+          "oops": {
+            "who": "clerk",
+            "zh": "退钱？……您是要退房吧？",
+            "py": "Tuì qián? ...Nín shì yào tuìfáng ba?",
+            "en": "A refund? ...You mean check out?"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "zh": "好的，请给我房卡。",
+      "py": "Hǎo de, qǐng gěi wǒ fángkǎ.",
+      "en": "Sure, your key card, please.",
+      "act": "card"
+    },
+    {
+      "who": "you",
+      "zh": "给您。",
+      "py": "Gěi nín.",
+      "en": "Here you are.",
+      "act": "card"
+    },
+    {
+      "who": "clerk",
+      "zh": "请稍等，查一下房。",
+      "py": "Qǐng shāo děng, chá yíxià fáng.",
+      "en": "One moment, we'll check the room."
+    },
+    {
+      "who": "clerk",
+      "zh": "好了。押金五百块退给您。",
+      "py": "Hǎo le. Yājīn wǔbǎi kuài tuì gěi nín.",
+      "en": "All done. Here's your 500 back.",
+      "act": "money"
+    },
+    {
+      "who": "you",
+      "zh": "可以寄存行李吗？",
+      "py": "Kěyǐ jìcún xíngli ma?",
+      "en": "Can I leave my bags here?",
+      "gap": [
+        "行李"
+      ],
+      "wrong": [
+        {
+          "zh": "可以寄存房间吗？",
+          "py": "Kěyǐ jìcún fángjiān ma?",
+          "en": "Can I leave the room here?",
+          "oops": {
+            "who": "clerk",
+            "zh": "房间？行李可以，房间不行！",
+            "py": "Fángjiān? Xíngli kěyǐ, fángjiān bù xíng!",
+            "en": "The room? Bags yes, the room no!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "zh": "可以。几点来拿？",
+      "py": "Kěyǐ. Jǐ diǎn lái ná?",
+      "en": "Sure. When will you pick them up?",
+      "act": "bags"
+    },
+    {
+      "who": "you",
+      "zh": "下午三点。",
+      "py": "Xiàwǔ sān diǎn.",
+      "en": "Three in the afternoon.",
+      "wrong": [
+        {
+          "zh": "下午三天。",
+          "py": "Xiàwǔ sān tiān.",
+          "en": "Three days in the afternoon.",
+          "oops": {
+            "who": "clerk",
+            "zh": "三天？是三点吧？",
+            "py": "Sān tiān? Shì sān diǎn ba?",
+            "en": "Three days? You mean three o'clock?"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "zh": "好，这是行李牌。",
+      "py": "Hǎo, zhè shì xínglipái.",
+      "en": "OK, here's your bag tag.",
+      "act": "tag"
+    },
+    {
+      "who": "clerk",
+      "zh": "欢迎下次再来！",
+      "py": "Huānyíng xià cì zài lái!",
+      "en": "Come again!"
+    },
+    {
+      "who": "you",
+      "zh": "谢谢，再见！",
+      "py": "Xièxie, zàijiàn!",
+      "en": "Thanks, bye!"
+    }
+  ],
+  "phrases": [
+    {
+      "zh": "你好，我要退房。",
+      "py": "Nǐ hǎo, wǒ yào tuìfáng.",
+      "en": "Hi, I'd like to check out.",
+      "line": 0
+    },
+    {
+      "zh": "好的，请给我房卡。",
+      "py": "Hǎo de, qǐng gěi wǒ fángkǎ.",
+      "en": "Sure, your key card, please.",
+      "line": 1
+    },
+    {
+      "zh": "可以寄存行李吗？",
+      "py": "Kěyǐ jìcún xíngli ma?",
+      "en": "Can I leave my bags here?",
+      "line": 5
+    },
+    {
+      "zh": "可以。几点来拿？",
+      "py": "Kěyǐ. Jǐ diǎn lái ná?",
+      "en": "Sure. When will you pick them up?",
+      "line": 6
+    }
+  ],
+  "teach": [
+    {
+      "zh": "退房",
+      "py": "tuìfáng",
+      "en": "check out",
+      "hook": "tway fahng"
+    },
+    {
+      "zh": "房卡",
+      "py": "fángkǎ",
+      "en": "key card"
+    },
+    {
+      "zh": "寄存",
+      "py": "jìcún",
+      "en": "leave (bags)"
+    },
+    {
+      "zh": "行李",
+      "py": "xíngli",
+      "en": "luggage",
+      "hook": "shing lee"
+    },
+    {
+      "zh": "下午",
+      "py": "xiàwǔ",
+      "en": "afternoon"
+    }
+  ],
+  "tip": {
+    "zh": "中国的酒店入住时常收一笔押金，退房时退还；退房后还可以请前台寄存行李。",
+    "en": "Hotels in China often take a deposit at check-in and return it when you check out; the front desk can also keep your bags after check-out.",
+    "src": "https://english.shanghai.gov.cn/en-LearnChinese/20240823/5220ec39c0824cc1b0acc154e4f64a56.html"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 3
+    },
+    {
+      "type": "english",
+      "line": 6
+    },
+    {
+      "type": "fill",
+      "line": 5
+    },
+    {
+      "type": "order",
+      "line": 0
+    },
+    {
+      "type": "listen",
+      "word": "行李"
+    }
+  ]
+}
