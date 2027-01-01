@@ -1,0 +1,231 @@
+{
+  "id": "u2-2",
+  "unit": 2,
+  "title": {
+    "zh": "网约车",
+    "en": "A ride-hailing car"
+  },
+  "scene": "pickup",
+  "cast": {
+    "driver": {
+      "zh": "司机",
+      "en": "Driver"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "zh": "你好，是去外滩的吗？",
+      "py": "Nǐ hǎo, shì qù Wàitān de ma?",
+      "en": "Hi, are you going to the Bund?",
+      "gap": [
+        "外滩"
+      ],
+      "wrong": [
+        {
+          "zh": "你好，是去外星的吗？",
+          "py": "Nǐ hǎo, shì qù wàixīng de ma?",
+          "en": "Hi, going to outer space?",
+          "oops": {
+            "who": "driver",
+            "zh": "外星？我开的是车，不是飞船！",
+            "py": "Wàixīng? Wǒ kāi de shì chē, bú shì fēichuán!",
+            "en": "Space? It's a car, not a rocket!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "driver",
+      "zh": "对。你手机尾号多少？",
+      "py": "Duì. Nǐ shǒujī wěihào duōshao?",
+      "en": "Yes. Last four digits of your phone?"
+    },
+    {
+      "who": "you",
+      "zh": "三八六二。",
+      "py": "Sān bā liù èr.",
+      "en": "3862.",
+      "wrong": [
+        {
+          "zh": "三八六二块。",
+          "py": "Sān bā liù èr kuài.",
+          "en": "3,862 yuan.",
+          "oops": {
+            "who": "driver",
+            "zh": "块？不是钱，是你的手机号！",
+            "py": "Kuài? Bú shì qián, shì nǐ de shǒujī hào!",
+            "en": "Yuan? Not money, your number!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "driver",
+      "zh": "没错，上车吧。",
+      "py": "Méi cuò, shàng chē ba.",
+      "en": "That's right. Hop in.",
+      "act": "door"
+    },
+    {
+      "who": "you",
+      "zh": "可以开空调吗？",
+      "py": "Kěyǐ kāi kōngtiáo ma?",
+      "en": "Could you turn on the AC?",
+      "read": {
+        "调": "tiáo"
+      },
+      "pick": "air",
+      "value": "ac",
+      "alts": [
+        {
+          "zh": "可以开窗吗？",
+          "py": "Kěyǐ kāi chuāng ma?",
+          "en": "May I open the window?",
+          "value": "window"
+        }
+      ],
+      "wrong": [
+        {
+          "zh": "可以开飞机吗？",
+          "py": "Kěyǐ kāi fēijī ma?",
+          "en": "Could you fly a plane?",
+          "oops": {
+            "who": "driver",
+            "zh": "飞机？我只会开车！",
+            "py": "Fēijī? Wǒ zhǐ huì kāi chē!",
+            "en": "A plane? I only drive cars!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "driver",
+      "zh": "好的，没问题。",
+      "py": "Hǎo de, méi wèntí.",
+      "en": "Sure, no problem.",
+      "act": "air"
+    },
+    {
+      "who": "driver",
+      "zh": "前面堵车，要二十分钟。",
+      "py": "Qiánmiàn dǔchē, yào èrshí fēnzhōng.",
+      "en": "Traffic ahead. Twenty minutes.",
+      "act": "jam"
+    },
+    {
+      "who": "you",
+      "zh": "没关系，不着急。",
+      "py": "Méi guānxi, bù zháojí.",
+      "en": "No problem, I'm in no hurry.",
+      "read": {
+        "着": "zháo"
+      }
+    },
+    {
+      "who": "driver",
+      "zh": "到了，就在这儿下吧。",
+      "py": "Dào le, jiù zài zhèr xià ba.",
+      "en": "We're here. Hop out.",
+      "act": "stop"
+    },
+    {
+      "who": "you",
+      "zh": "谢谢师傅！",
+      "py": "Xièxie shīfu!",
+      "en": "Thank you!"
+    }
+  ],
+  "phrases": [
+    {
+      "zh": "你好，是去外滩的吗？",
+      "py": "Nǐ hǎo, shì qù Wàitān de ma?",
+      "en": "Hi, are you going to the Bund?",
+      "line": 0
+    },
+    {
+      "zh": "可以开空调吗？",
+      "py": "Kěyǐ kāi kōngtiáo ma?",
+      "en": "Could you turn on the AC?",
+      "read": {
+        "调": "tiáo"
+      },
+      "line": 4
+    },
+    {
+      "zh": "前面堵车，要二十分钟。",
+      "py": "Qiánmiàn dǔchē, yào èrshí fēnzhōng.",
+      "en": "Traffic ahead. Twenty minutes.",
+      "line": 6
+    },
+    {
+      "zh": "没关系，不着急。",
+      "py": "Méi guānxi, bù zháojí.",
+      "en": "No problem, I'm in no hurry.",
+      "read": {
+        "着": "zháo"
+      },
+      "line": 7
+    }
+  ],
+  "teach": [
+    {
+      "zh": "尾号",
+      "py": "wěihào",
+      "en": "last digits",
+      "hook": "way how"
+    },
+    {
+      "zh": "空调",
+      "py": "kōngtiáo",
+      "en": "air conditioning",
+      "hook": "kong tyow",
+      "read": {
+        "调": "tiáo"
+      }
+    },
+    {
+      "zh": "堵车",
+      "py": "dǔchē",
+      "en": "traffic jam",
+      "hook": "doo chuh"
+    },
+    {
+      "zh": "没关系",
+      "py": "méi guānxi",
+      "en": "no problem"
+    },
+    {
+      "zh": "着急",
+      "py": "zháojí",
+      "en": "in a hurry"
+    }
+  ],
+  "tip": {
+    "zh": "网约车到了，先看车牌和软件上的一样不一样，再和司机对一下手机号的后四位，对上了再上车。",
+    "en": "When your ride arrives, check the plate against the app, then confirm the last four digits of your phone number with the driver before you get in.",
+    "src": "https://english.shanghai.gov.cn/en-UsefulApps/20240206/976515bc601f4803b9ce2f64ae9f0cd3.html"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 1
+    },
+    {
+      "type": "english",
+      "line": 6
+    },
+    {
+      "type": "fill",
+      "line": 0
+    },
+    {
+      "type": "order",
+      "line": 4
+    },
+    {
+      "type": "listen",
+      "word": "空调"
+    }
+  ]
+}

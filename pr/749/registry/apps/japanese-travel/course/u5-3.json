@@ -1,0 +1,567 @@
+{
+  "id": "u5-3",
+  "unit": 5,
+  "title": {
+    "zh": "试穿、换尺码",
+    "en": "Trying on, changing size"
+  },
+  "scene": "clothes",
+  "cast": {
+    "clerk": {
+      "zh": "店员",
+      "en": "Clerk"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "ja": "試着してもいいですか？",
+      "ro": "Shichaku shite mo ii desu ka?",
+      "zh": "可以试穿吗？",
+      "en": "Can I try it on?",
+      "seg": [
+        [
+          "試着",
+          "shichaku"
+        ],
+        [
+          "して",
+          "shite"
+        ],
+        [
+          "も",
+          "mo"
+        ],
+        [
+          "いい",
+          "ii"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "gap": [
+        "試着"
+      ],
+      "wrong": [
+        {
+          "ja": "食べてもいいですか？",
+          "ro": "Tabete mo ii desu ka?",
+          "zh": "可以吃吗？",
+          "en": "Can I eat it?",
+          "seg": [
+            [
+              "食べて",
+              "tabete"
+            ],
+            [
+              "も",
+              "mo"
+            ],
+            [
+              "いい",
+              "ii"
+            ],
+            [
+              "です",
+              "desu"
+            ],
+            [
+              "か",
+              "ka"
+            ]
+          ],
+          "oops": {
+            "who": "clerk",
+            "ja": "た、食べ物じゃないです！",
+            "ro": "Ta, tabemono ja nai desu!",
+            "zh": "这、这不是吃的！",
+            "en": "Th-that's not food!",
+            "seg": [
+              [
+                "た",
+                "ta"
+              ],
+              [
+                "食べ物",
+                "tabemono"
+              ],
+              [
+                "じゃ",
+                "ja"
+              ],
+              [
+                "ない",
+                "nai"
+              ],
+              [
+                "です",
+                "desu"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "ja": "はい、こちらへどうぞ。",
+      "ro": "Hai, kochira e dōzo.",
+      "zh": "可以，这边请。",
+      "en": "Sure, this way.",
+      "seg": [
+        [
+          "はい",
+          "hai"
+        ],
+        [
+          "こちら",
+          "kochira"
+        ],
+        [
+          "へ",
+          "e"
+        ],
+        [
+          "どうぞ",
+          "dōzo"
+        ]
+      ]
+    },
+    {
+      "who": "clerk",
+      "ja": "靴は脱いでくださいね。",
+      "ro": "Kutsu wa nuide kudasai ne.",
+      "zh": "请把鞋脱了哦。",
+      "en": "Please take off your shoes.",
+      "act": "slippers",
+      "seg": [
+        [
+          "靴",
+          "kutsu"
+        ],
+        [
+          "は",
+          "wa"
+        ],
+        [
+          "脱いで",
+          "nuide"
+        ],
+        [
+          "ください",
+          "kudasai"
+        ],
+        [
+          "ね",
+          "ne"
+        ]
+      ]
+    },
+    {
+      "who": "clerk",
+      "ja": "いかがですか？",
+      "ro": "Ikaga desu ka?",
+      "zh": "怎么样？",
+      "en": "How is it?",
+      "seg": [
+        [
+          "いかが",
+          "ikaga"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "ちょっと小さいです。",
+      "ro": "Chotto chiisai desu.",
+      "zh": "有点小。",
+      "en": "It's a bit small.",
+      "seg": [
+        [
+          "ちょっと",
+          "chotto"
+        ],
+        [
+          "小さい",
+          "chiisai"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ],
+      "gap": [
+        "小さい"
+      ],
+      "wrong": [
+        {
+          "ja": "ちょっと高いです。",
+          "ro": "Chotto takai desu.",
+          "zh": "有点贵。",
+          "en": "It's a bit pricey.",
+          "seg": [
+            [
+              "ちょっと",
+              "chotto"
+            ],
+            [
+              "高い",
+              "takai"
+            ],
+            [
+              "です",
+              "desu"
+            ]
+          ],
+          "oops": {
+            "who": "clerk",
+            "ja": "お値段ですか？サイズは？",
+            "ro": "Onedan desu ka? Saizu wa?",
+            "zh": "是说价钱吗？尺码呢？",
+            "en": "The price? And the size?",
+            "seg": [
+              [
+                "お値段",
+                "onedan"
+              ],
+              [
+                "です",
+                "desu"
+              ],
+              [
+                "か",
+                "ka"
+              ],
+              [
+                "サイズ",
+                "saizu"
+              ],
+              [
+                "は",
+                "wa"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "M サイズはありますか？",
+      "ro": "Emu saizu wa arimasu ka?",
+      "zh": "有 M 号吗？",
+      "en": "Do you have a medium?",
+      "seg": [
+        [
+          "M",
+          "emu"
+        ],
+        [
+          "サイズ",
+          "saizu"
+        ],
+        [
+          "は",
+          "wa"
+        ],
+        [
+          "あります",
+          "arimasu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "gap": [
+        "ありますか"
+      ]
+    },
+    {
+      "who": "clerk",
+      "ja": "はい、少々お待ちください。",
+      "ro": "Hai, shōshō omachi kudasai.",
+      "zh": "有，请稍等。",
+      "en": "Yes, one moment, please.",
+      "act": "shirt",
+      "seg": [
+        [
+          "はい",
+          "hai"
+        ],
+        [
+          "少々",
+          "shōshō"
+        ],
+        [
+          "お待ち",
+          "omachi"
+        ],
+        [
+          "ください",
+          "kudasai"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "ぴったりです！これにします。",
+      "ro": "Pittari desu! Kore ni shimasu.",
+      "zh": "正合适！就要这件。",
+      "en": "It fits! I'll take it.",
+      "seg": [
+        [
+          "ぴったり",
+          "pittari"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "これ",
+          "kore"
+        ],
+        [
+          "に",
+          "ni"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ],
+      "gap": [
+        "これにします"
+      ]
+    }
+  ],
+  "phrases": [
+    {
+      "ja": "試着してもいいですか？",
+      "ro": "Shichaku shite mo ii desu ka?",
+      "zh": "可以试穿吗？",
+      "en": "Can I try it on?",
+      "seg": [
+        [
+          "試着",
+          "shichaku"
+        ],
+        [
+          "して",
+          "shite"
+        ],
+        [
+          "も",
+          "mo"
+        ],
+        [
+          "いい",
+          "ii"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "line": 0
+    },
+    {
+      "ja": "ちょっと小さいです。",
+      "ro": "Chotto chiisai desu.",
+      "zh": "有点小。",
+      "en": "It's a bit small.",
+      "seg": [
+        [
+          "ちょっと",
+          "chotto"
+        ],
+        [
+          "小さい",
+          "chiisai"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ],
+      "line": 4
+    },
+    {
+      "ja": "M サイズはありますか？",
+      "ro": "Emu saizu wa arimasu ka?",
+      "zh": "有 M 号吗？",
+      "en": "Do you have a medium?",
+      "seg": [
+        [
+          "M",
+          "emu"
+        ],
+        [
+          "サイズ",
+          "saizu"
+        ],
+        [
+          "は",
+          "wa"
+        ],
+        [
+          "あります",
+          "arimasu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "line": 5
+    },
+    {
+      "ja": "ぴったりです！これにします。",
+      "ro": "Pittari desu! Kore ni shimasu.",
+      "zh": "正合适！就要这件。",
+      "en": "It fits! I'll take it.",
+      "seg": [
+        [
+          "ぴったり",
+          "pittari"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "これ",
+          "kore"
+        ],
+        [
+          "に",
+          "ni"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ],
+      "line": 7
+    }
+  ],
+  "teach": [
+    {
+      "ja": "試着",
+      "ro": "Shichaku",
+      "zh": "试穿",
+      "en": "try on",
+      "seg": [
+        [
+          "試着",
+          "shichaku"
+        ]
+      ],
+      "hook": {
+        "zh": "西掐库"
+      }
+    },
+    {
+      "ja": "小さい",
+      "ro": "Chiisai",
+      "zh": "小",
+      "en": "small",
+      "seg": [
+        [
+          "小さい",
+          "chiisai"
+        ]
+      ]
+    },
+    {
+      "ja": "サイズ",
+      "ro": "Saizu",
+      "zh": "尺码",
+      "en": "size",
+      "seg": [
+        [
+          "サイズ",
+          "saizu"
+        ]
+      ]
+    },
+    {
+      "ja": "ぴったり",
+      "ro": "Pittari",
+      "zh": "正合适",
+      "en": "just right",
+      "seg": [
+        [
+          "ぴったり",
+          "pittari"
+        ]
+      ]
+    },
+    {
+      "ja": "これにします",
+      "ro": "Kore ni shimasu",
+      "zh": "就要这个",
+      "en": "I'll take this one",
+      "seg": [
+        [
+          "これ",
+          "kore"
+        ],
+        [
+          "に",
+          "ni"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ]
+    }
+  ],
+  "tip": {
+    "zh": "有的店会请你脱鞋再进试衣间。",
+    "en": "Some shops ask you to take your shoes off before the fitting room.",
+    "src": "https://www.japan.travel/en/responsible-travel-guide/japanese-customs-and-etiquette/"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 3
+    },
+    {
+      "type": "english",
+      "line": 6
+    },
+    {
+      "type": "fill",
+      "line": 0
+    },
+    {
+      "type": "order",
+      "line": 3
+    },
+    {
+      "type": "listen",
+      "word": "試着"
+    }
+  ]
+}

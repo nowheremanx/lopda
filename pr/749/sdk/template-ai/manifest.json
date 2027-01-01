@@ -1,0 +1,18 @@
+{
+  "spec": "lopda/1",
+  "id": "my-ai-game",
+  "name": "门卫",
+  "glyph": "门",
+  "category": "game",
+  "version": "0.1.0",
+  "description": "AI 小游戏模板：六句话说动门卫，把猫接出来。用你自己的 AI 线路；没接 AI 也能玩。改成你自己的游戏。",
+  "i18n": {
+    "en": {
+      "name": "The Gate",
+      "description": "AI game template: six sentences to talk a night guard into freeing your cat."
+    }
+  },
+  "author": "your-name",
+  "license": "MIT",
+  "permissions": ["ai"]
+}
