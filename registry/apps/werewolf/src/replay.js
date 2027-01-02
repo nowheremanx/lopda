@@ -100,6 +100,9 @@ var WWR = (function () {
     if (!roles.every(function (r) { return ROLES[r]; })) return null;
     var events = [];
     g.events.slice(0, MAX_EVENTS).forEach(function (e) { var c = event(e); if (c) events.push(c); });
+    var knifeDays = {};
+    events.forEach(function (e) { if (e.k === "knife" && e.s != null) knifeDays[e.d] = true; });
+    if (events.some(function (e) { return e.k === "witch" && e.save && e.saved == null && !knifeDays[e.d]; })) return null;
     if (!events.some(function (e) { return e.k !== "role" && e.k !== "mates"; })) return null;
     var minds = [];
     if (Array.isArray(g.minds)) g.minds.slice(0, 600).forEach(function (m) {
