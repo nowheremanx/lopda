@@ -678,7 +678,8 @@ var WWAI = (function () {
       if (/我(们)?(都)?(认了|认输|认栽|投降|无话可说|多说无益)|\bi (give up|concede|admit it)\b|\byou (got|have) me\b/i.test(s) ||
         /(^|[，,、])(好吧|行吧|没错|对|是的)?[，,]?\s*我(就)?是(孤|最后一[只个匹])?狼|\bi am (a |the )?(last )?werewol/i.test(s) && !/如果|要是|若|假如|说|觉得|认为|怀疑|以为|\bif\b|\bthink|\bsay/i.test(s)) bad = bad || "that speech gives up or admits that you are a werewolf. The game goes on until the referee ends it: speak as a good player to the last.";
       G.w.roles.forEach(function (r, x) {
-        if (r === "wolf" && x !== i && /狼|\bwol(f|ves)/i.test(s) && mentions(G, x, s) && new RegExp("我(和|跟|与)\\s*(" + G.names[x] + "|" + (x + 1) + ")|(" + G.names[x] + "|" + (x + 1) + "\\s*号)\\s*(和|跟|与)我|\\b" + G.names[x] + " and (i|me)\\b", "i").test(s))
+        /* the seat's number whole: "我和10号" and "11号和我" do not name seat 1 (issue 753); "werewolves" as well as "wolves" */
+        if (r === "wolf" && x !== i && /狼|\b(were)?wol(f|ves)/i.test(s) && mentions(G, x, s) && new RegExp("我(和|跟|与)\\s*(" + G.names[x] + "|" + (x + 1) + "(?![0-9]))|(" + G.names[x] + "|(^|[^0-9])" + (x + 1) + "\\s*号)\\s*(和|跟|与)我|\\b" + G.names[x] + " and (i|me)\\b", "i").test(s))
           bad = bad || "that speech ties you to seat " + (x + 1) + " as werewolves, and nobody at the table should hear it from you.";
       });
     });
@@ -1188,11 +1189,11 @@ var WWAI = (function () {
       return f.length ? "seat " + (c.s + 1) + " said " + f.join(" and ") : "";
     }).filter(Boolean).join("; ");
     var asks = seats.map(function (i) {
-      var mine = w.roles[i], good = mine !== "wolf", won = (w.winner === "good") === good;
+      var mine = w.roles[i], good = mine !== "wolf", draw = w.winner === "draw", won = (w.winner === "good") === good;
       var outAt = null;
       w.events.forEach(function (e) { if ((e.k === "out" && e.s === i) || (e.k === "dawn" && e.dead.indexOf(i) >= 0) || (e.k === "shot" && e.t === i)) outAt = e; });
-      var q = "The game is over: the " + (w.winner === "good" ? "good side" : "werewolves") + " won. Every card is open now: " +
-        roles + ". What happened at night: " + nights + ". " + (claimed.length ? "The seer was claimed by " + some(claimed) : "Nobody ever claimed the seer") + "." + (acted ? " Said of their own card and not true: " + acted + "." : "") + " You were the " + mine + " and your side " + (won ? "won" : "lost") +
+      var q = "The game is over" + (draw ? " on day " + w.day + ": a draw, neither side won" : ": the " + (w.winner === "good" ? "good side" : "werewolves") + " won") + ". Every card is open now: " +
+        roles + ". What happened at night: " + nights + ". " + (claimed.length ? "The seer was claimed by " + some(claimed) : "Nobody ever claimed the seer") + "." + (acted ? " Said of their own card and not true: " + acted + "." : "") + " You were the " + mine + (draw ? "" : " and your side " + (won ? "won" : "lost")) +
         (outAt ? "; you were " + (outAt.k === "out" ? "voted out on day " + outAt.d : outAt.k === "shot" ? "shot by the hunter on day " + outAt.d : "killed in night " + (outAt.d - 1 || 1)) : "; you lived to the end") +
         ". Think the game over: what you read right, who fooled you, which vote or night decided it. Then say one line to the " +
         "table, in your own voice, at most " + L.say + " characters, about this game only: say nothing that did not happen, and take every role from the list above.";

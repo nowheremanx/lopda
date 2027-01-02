@@ -783,3 +783,42 @@ test("a witch who has not said who she is does not let out whom she saved; with 
   assert.equal(T("老马昨晚被刀了，他很可能是预言家。"), false);
   assert.equal(T("老马首夜被救过。"), true);
 });
+test("a werewolf who votes along with seat 10, 11 or 12 is not read as naming its teammate in seat 1 or 2", async () => {
+  /* issue 753: "我和10号" was read as "我和1号", "11号和我" as "1号和我" */
+  const ctx = loadAI(), tries = async (say, names = "甲乙丙丁戊己庚辛壬癸子丑".split("")) => {
+    const w = ctx.WW.newGame({ seed: 1, roles: ["wolf", "wolf", "wolf", "wolf", "seer", "witch", "hunter", "idiot", "villager", "villager", "villager", "villager"] });
+    const G = { w, names, mem: {}, minds: [], pend: {} }, act = (a) => { assert.equal(ctx.WW.act(w, a), null); G.pend = {}; };
+    act({ target: 8 }); act({ save: true }); act({ target: 9 });
+    while (ctx.WW.next(w).seat !== 2) act({ text: "过。" });
+    let k = 0, back = "";
+    const chat = (q) => { if (k++) back = lastMsg(q); return answer({ think: "x", say: k > 1 ? "我先听大家的。" : say, claim: null }); };
+    await ctx.WWAI.decide(G, ctx.WW.next(w), { lang: "zh", chat });
+    return { k, back };
+  };
+  for (const say of ["1号说得对，我和10号都投8号，8号是狼。", "1号说得对，我跟12号一样，都觉得8号是狼。", "1号说得对，11号和我都投8号，8号是狼。", "2号说得对，12号和我都投8号，8号是狼。"]) {
+    const r = await tries(say);
+    assert.equal(r.k, 1, say + " " + r.back.slice(-300));
+  }
+  for (const say of ["我和1号都是狼。", "1号和我是队友，8号是狼。", "我和 2 号都是狼。", "你们猜对了，2号和我是狼。", "甲和我都是狼。"]) {
+    const r = await tries(say);
+    assert.equal(r.k, 2, say); assert.match(r.back, /ties you to seat [12] as werewolves/);
+  }
+  const en = await tries("Ash and I are werewolves.", ["Ash", "Bo", "Cy", "Dee", "Eli", "Fay", "Gus", "Hal", "Ivy", "Jo", "Kit", "Lou"]);
+  assert.match(en.back, /ties you to seat 1 as werewolves/);
+});
+test("a game that reaches the last day is a draw: nobody is told that a side won", async () => {
+  /* issue 751: a draw was told to every seat as the werewolves' win, on a night that was never played */
+  const ctx = loadAI(), { WW } = ctx, w = WW.newGame({ seed: 1, roles: ["villager", "wolf", "seer", "witch", "villager", "wolf"] });
+  while (!w.winner) {
+    const d = WW.next(w);
+    assert.equal(WW.act(w, d.kind === "wolf" ? { target: null, skip: true } : d.kind === "witch" ? {} : d.kind === "seer" ? { target: d.options[0] } : d.kind === "vote" ? { votes: w.roles.map(() => null) } : { text: "过。" }), null, d.kind);
+  }
+  assert.deepEqual([w.winner, w.day, w.phase, w.events[w.events.length - 1].d], ["draw", 12, "day", 12], "the end belongs to the last day, no night 13 is begun");
+  const G = { w, names: "甲乙丙丁戊己".split(""), mem: {}, minds: [], pend: {} }, asked = [];
+  const post = await ctx.WWAI.after(G, { lang: "zh", chat: (q) => { asked.push(lastMsg(q)); return answer({ think: "平了。", say: "谁也没赢。" }); } }, [0, 1, 2, 3, 4, 5]);
+  assert.equal(post.length, 6);
+  for (const q of asked) {
+    assert.match(q, /The game is over on day 12: a draw, neither side won\./);
+    assert.doesNotMatch(q, /werewolves won|good side won|your side|[Nn]ight 13/);
+  }
+});
