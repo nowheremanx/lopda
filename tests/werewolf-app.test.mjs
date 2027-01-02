@@ -2173,3 +2173,14 @@ test("the end says what came from the cache and what it came to", async () => {
   assert.match(await end({ ...u, cost: undefined }), /20\.8 万 token，52% 命中缓存。$/, "no price known");
   assert.match(await end({ calls: 63, in: 200000, out: 8000 }), /20\.8 万 token。$/, "an older runtime");
 });
+test("a drawn game exports and plays back as a draw", async () => {
+  /* issue 751: the reader knew only a win, so the end was dropped */
+  const ev = (k, d, ph, more) => ({ k, d, ph, ...more });
+  const file = (events) => JSON.stringify({ app: "werewolf", v: 1, game: { lang: "zh", mode: "watch", names: ["甲", "乙", "丙", "丁", "戊", "己"],
+    roles: ["villager", "wolf", "seer", "witch", "villager", "wolf"], events, winner: "draw" } });
+  const open = async (data) => { const app = bootDom(FILE, { pad: pad({ file: () => data }) }); await run(app, () => false, 5); pick(app, "load"); return app; };
+  const app = await open(file([ev("nobody", 12, "day"), ev("end", 12, "day", { winner: "draw" })]));
+  await run(app, () => app.els.hint && /回放完了/.test(text(app.els.hint)), 400);
+  assert.match(text(app.els.log), /打到第 12 天，平局。/);
+  assert.equal(text(app.els.tag).trim(), "打到第 12 天，平局。");
+});

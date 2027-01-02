@@ -77,11 +77,11 @@
   }
 
   function startNight(s) {
+    if (s.day >= MAX_DAYS) return end(s, "draw"); /* on the last day itself: no night 13 is begun (issue 751) */
     s.day++;
     s.phase = "night";
     s.night = { victim: null, saved: false, poison: null, check: null };
     s.step = "wolf";
-    if (s.day > MAX_DAYS) return end(s, "draw");
   }
 
   /* who must decide now, and between what */

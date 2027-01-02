@@ -909,3 +909,10 @@ and the hunter, who had shot a werewolf on purpose and with a reason, said in it
 - **No name holds a number**: a model took 七七 for seat 7. The games that come with the app keep their names; they are shown as played.
 
 Tokens a game do not change (`tools/werewolf-cost.mjs`, 20 games: 118k / 229k / 432k, as before); a speech a little over its length no longer costs a second call. **Not tried with a real model.**
+
+## A draw, and seats with two digits (0.11.2)
+
+- **A game with no winner by the end of day 12 is a draw** (`MAX_DAYS`). The werewolves must attack every night, so ordinary play always ends sooner (day 11 at the latest in 20,000 twelve-seat games played only to
+  last, with no votes and the save used); it takes werewolves whose lines are down and who sit out several nights. The draw is now called on day 12 itself, an exported draw plays back as one, and the seats'
+  closing lines are asked for with "a draw, neither side won" (issue 751: it used to say that the werewolves had won, on a night 13).
+- **A werewolf naming its teammate** is looked for with the seat's number whole: "我和10号" and "11号和我" are not seat 1 (issue 753). In English "werewolves" counts as "wolves" always did.
