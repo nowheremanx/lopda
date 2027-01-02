@@ -671,6 +671,30 @@ test("a bad file, another app's file or a broken one says so; an older export wi
   await run(app, () => app.els.hint && /回放完了/.test(text(app.els.hint)), 4000);
   assert.match(text(app.els.hint), /回放完了/);
 });
+test("replay refuses a witch save without a target", async () => {
+  const ctx = vm.createContext({});
+  vm.runInContext(readFileSync("registry/apps/werewolf/src/replay.js", "utf8") + "\nthis.WWR = WWR;", ctx);
+  const game = {
+    lang: "zh", mode: "watch",
+    names: ["A", "B", "C", "D", "E", "F"],
+    roles: ["villager", "wolf", "seer", "witch", "villager", "wolf"],
+  };
+  const save = { k: "witch", d: 1, ph: "night", save: true, saved: null, poison: null };
+  const knife = { k: "knife", d: 1, ph: "night", s: 0 };
+  const record = (events) => JSON.stringify({ app: "werewolf", v: 1, game: { ...game, events } });
+  for (const events of [[save], [{ ...knife, d: 2 }, save], [{ ...knife, s: null }, save]]) {
+    assert.ok(ctx.WWR.read(record(events)) === null, "a witch save needs an explicit target or a same-night knife target");
+  }
+  assert.ok(ctx.WWR.read(record([knife, save])), "older exports can get the target from the knife event");
+  assert.ok(ctx.WWR.read(record([{ ...save, saved: 0 }])), "an explicit seat zero is a valid target");
+
+  const app = bootDom(FILE, { pad: pad({ file: () => record([save]) }) });
+  await run(app, () => false, 5);
+  pick(app, "load");
+  await run(app, () => false, 5);
+  assert.equal(app.els.table.hidden, true);
+  assert.equal(app.els.cover.getAttribute("data-note"), "这不是狼人杀导出的一局");
+});
 /* the file a watched game exports, as the app writes it */
 function WWR_pack(p) { return JSON.parse(p.exports.length ? p.exports[0].data : JSON.stringify(exportOf(p))); }
 function exportOf(p) {
