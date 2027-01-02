@@ -1,0 +1,48 @@
+{
+  "spec": "lopda/1",
+  "id": "ai-diary",
+  "name": "今天一句",
+  "glyph": "句",
+  "category": "life",
+  "icon": [
+    "................",
+    "..000000000000..",
+    "..033333333330..",
+    "..030000000030..",
+    "..033333333330..",
+    "..030000003330..",
+    "..033333333330..",
+    "..030000000030..",
+    "..033333333330..",
+    "..033333333330..",
+    "..000000000000..",
+    "......00........",
+    "......0.........",
+    "................",
+    "................",
+    "................"
+  ],
+  "version": "1.0.0",
+  "description": "开发示例：写一句今天的事，想听的时候才发给 AI。会发什么、走哪条线路，由你先看过再定。",
+  "i18n": {
+    "en": {
+      "name": "One Line",
+      "description": "Developer example: one line a day; AI reads it only if you ask and pick a line."
+    }
+  },
+  "author": "Haowei Wu",
+  "license": "MIT",
+  "permissions": ["ai"],
+  "aiSends": {
+    "zh": {
+      "when": "只在你点「听听 AI 怎么说」的时候发。",
+      "out": "你写的这一句，原样发出去。",
+      "not": "以前写的句子、日期、你的名字。"
+    },
+    "en": {
+      "when": "Sent only when you press \"Ask the AI\".",
+      "out": "the line you wrote, word for word.",
+      "not": "lines from before, the date, your name."
+    }
+  }
+}

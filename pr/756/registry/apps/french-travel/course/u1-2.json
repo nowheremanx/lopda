@@ -1,0 +1,185 @@
+{
+  "id": "u1-2",
+  "unit": 1,
+  "title": {
+    "zh": "买车票进城",
+    "en": "Train into town"
+  },
+  "scene": "ticketdesk",
+  "cast": {
+    "clerk": {
+      "zh": "售票员",
+      "en": "Guichetière"
+    }
+  },
+  "lines": [
+    {
+      "who": "clerk",
+      "fr": "Bonjour !",
+      "zh": "你好！",
+      "en": "Hello!"
+    },
+    {
+      "who": "you",
+      "fr": "Un billet pour Paris, s'il vous plaît.",
+      "zh": "请给我一张去巴黎的票。",
+      "en": "A ticket to Paris, please.",
+      "gap": [
+        "billet"
+      ],
+      "wrong": [
+        {
+          "fr": "Un billet pour Lyon, s'il vous plaît.",
+          "zh": "请给我一张去里昂的票。",
+          "en": "A ticket to Lyon, please.",
+          "oops": {
+            "who": "clerk",
+            "fr": "Lyon ? C'est à quatre cents kilomètres !",
+            "zh": "里昂？那在四百公里外！",
+            "en": "Lyon? That's 400 km away!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "fr": "Vous avez un passe Navigo Easy ?",
+      "zh": "您有 Navigo Easy 卡吗？",
+      "en": "Do you have a Navigo Easy card?"
+    },
+    {
+      "who": "you",
+      "fr": "Non. C'est quoi ?",
+      "zh": "没有。那是什么？",
+      "en": "No. What's that?"
+    },
+    {
+      "who": "clerk",
+      "fr": "Une carte à tickets. Deux euros.",
+      "zh": "装车票的卡。两欧。",
+      "en": "A ticket card. Two euros.",
+      "act": "card"
+    },
+    {
+      "who": "you",
+      "fr": "D'accord.",
+      "zh": "好的。",
+      "en": "OK."
+    },
+    {
+      "who": "clerk",
+      "fr": "Avec le ticket, ça fait seize euros.",
+      "zh": "加上车票，一共十六欧。",
+      "en": "With the ticket: sixteen euros."
+    },
+    {
+      "who": "you",
+      "fr": "Je peux payer par carte ?",
+      "zh": "可以刷卡吗？",
+      "en": "Can I pay by card?"
+    },
+    {
+      "who": "clerk",
+      "fr": "Oui. Prenez le RER B, quai numéro deux.",
+      "zh": "可以。坐 RER B，二号站台。",
+      "en": "Yes. Take the RER B, platform two."
+    }
+  ],
+  "phrases": [
+    {
+      "fr": "Un billet pour Paris, s'il vous plaît.",
+      "zh": "请给我一张去巴黎的票。",
+      "en": "A ticket to Paris, please.",
+      "line": 1
+    },
+    {
+      "fr": "Une carte à tickets. Deux euros.",
+      "zh": "装车票的卡。两欧。",
+      "en": "A ticket card. Two euros.",
+      "line": 4
+    },
+    {
+      "fr": "Avec le ticket, ça fait seize euros.",
+      "zh": "加上车票，一共十六欧。",
+      "en": "With the ticket: sixteen euros.",
+      "line": 6
+    },
+    {
+      "fr": "Je peux payer par carte ?",
+      "zh": "可以刷卡吗？",
+      "en": "Can I pay by card?",
+      "line": 7
+    }
+  ],
+  "teach": [
+    {
+      "fr": "un billet",
+      "zh": "一张票",
+      "en": "a ticket"
+    },
+    {
+      "fr": "le passe",
+      "zh": "交通卡",
+      "en": "travel card"
+    },
+    {
+      "fr": "le quai",
+      "zh": "站台",
+      "en": "platform",
+      "hook": {
+        "zh": "凯",
+        "en": "kay"
+      }
+    },
+    {
+      "fr": "d'accord",
+      "zh": "好的",
+      "en": "all right",
+      "hook": {
+        "zh": "达郭",
+        "en": "dah-KOR"
+      }
+    },
+    {
+      "fr": "seize",
+      "zh": "十六",
+      "en": "sixteen"
+    },
+    {
+      "fr": "le RER",
+      "zh": "区域快线",
+      "en": "the RER",
+      "hook": {
+        "zh": "艾尔-俄-艾尔",
+        "en": "air-uh-air"
+      }
+    }
+  ],
+  "tip": {
+    "zh": "机场进城要买“Paris Région-Aéroports”票（2026 年 14 €），普通地铁票在机场站不能用；纸票正在停用，票装在 Navigo Easy 卡（2 €）或手机里。",
+    "en": "To get into Paris from the airport you need the airport ticket (€14 in 2026): an ordinary metro ticket does not work at the airport station. Paper tickets are being phased out, and the ticket lives on a Navigo Easy card (€2) or in your phone.",
+    "src": "https://www.iledefrance-mobilites.fr/en/titres-et-tarifs/detail/ticket-paris-region-aeroports"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 6
+    },
+    {
+      "type": "english",
+      "line": 1
+    },
+    {
+      "type": "fill",
+      "line": 1
+    },
+    {
+      "type": "order",
+      "line": 3
+    },
+    {
+      "type": "listen",
+      "word": "billet"
+    }
+  ]
+}

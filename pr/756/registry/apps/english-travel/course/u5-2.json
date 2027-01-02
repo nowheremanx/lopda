@@ -1,0 +1,212 @@
+{
+ "id": "u5-2",
+ "unit": 5,
+ "title": {
+  "zh": "试穿",
+  "en": "Trying it on"
+ },
+ "scene": "clothes",
+ "cast": {
+  "clerk": {
+   "zh": "店员",
+   "en": "Clerk"
+  }
+ },
+ "lines": [
+  {
+   "who": "clerk",
+   "en": "Hi! Can I help you find anything?",
+   "zh": "你好！在找什么吗？"
+  },
+  {
+   "who": "you",
+   "en": "I'm just looking, thanks.",
+   "zh": "我随便看看，谢谢。",
+   "wrong": [
+    {
+     "en": "I'm just a ghost, thanks.",
+     "oops": {
+      "who": "clerk",
+      "en": "A ghost? But I can see you!",
+      "zh": "鬼？可我看得见你呀！"
+     }
+    }
+   ]
+  },
+  {
+   "who": "clerk",
+   "en": "Sure. Take your time.",
+   "zh": "好的，你慢慢看。"
+  },
+  {
+   "who": "you",
+   "en": "Can I try this on?",
+   "zh": "我可以试穿吗？",
+   "gap": [
+    "try"
+   ],
+   "wrong": [
+    {
+     "en": "Can I try this on the dog?",
+     "oops": {
+      "who": "clerk",
+      "en": "The dog? Sorry, no dogs in here!",
+      "zh": "狗？抱歉，狗不能进来！"
+     }
+    }
+   ]
+  },
+  {
+   "who": "clerk",
+   "en": "Sure. The fitting room is over there.",
+   "zh": "可以，试衣间在那边。",
+   "act": "curtain"
+  },
+  {
+   "who": "you",
+   "en": "Do you have this in a medium?",
+   "zh": "这件有中号的吗？",
+   "pick": "size",
+   "value": "medium",
+   "alts": [
+    {
+     "en": "Do you have this in a small?",
+     "zh": "这件有小号的吗？",
+     "value": "small"
+    },
+    {
+     "en": "Do you have this in a large?",
+     "zh": "这件有大号的吗？",
+     "value": "large"
+    }
+   ],
+   "wrong": [
+    {
+     "en": "Do you have this in a pizza?",
+     "oops": {
+      "who": "clerk",
+      "en": "A pizza? We sell shirts!",
+      "zh": "披萨？我们卖的是衬衫！"
+     }
+    }
+   ]
+  },
+  {
+   "who": "clerk",
+   "en": "Here you go.",
+   "zh": "给你。"
+  },
+  {
+   "who": "clerk",
+   "en": "How does it fit?",
+   "zh": "合身吗？",
+   "act": "mirror"
+  },
+  {
+   "who": "you",
+   "en": "It fits well. I'll take it.",
+   "zh": "很合身，我买了。",
+   "wrong": [
+    {
+     "en": "It fits the whole store.",
+     "oops": {
+      "who": "clerk",
+      "en": "The whole store? That's a big shirt!",
+      "zh": "整个店？那衬衫可真大！"
+     }
+    }
+   ]
+  },
+  {
+   "who": "clerk",
+   "en": "Great! It looks good on you.",
+   "zh": "太好了！很衬你。"
+  }
+ ],
+ "phrases": [
+  {
+   "en": "I'm just looking.",
+   "zh": "我随便看看。",
+   "line": 1
+  },
+  {
+   "en": "Can I try this on?",
+   "zh": "我可以试穿吗？",
+   "line": 3
+  },
+  {
+   "en": "Do you have this in a medium?",
+   "zh": "这件有中号的吗？",
+   "line": 5
+  },
+  {
+   "en": "How does it fit?",
+   "zh": "合身吗？",
+   "line": 7
+  }
+ ],
+ "teach": [
+  {
+   "en": "try on",
+   "zh": "试穿"
+  },
+  {
+   "en": "fitting room",
+   "zh": "试衣间"
+  },
+  {
+   "en": "small",
+   "zh": "小号"
+  },
+  {
+   "en": "medium",
+   "zh": "中号"
+  },
+  {
+   "en": "large",
+   "zh": "大号"
+  },
+  {
+   "en": "fit",
+   "zh": "合身"
+  }
+ ],
+ "tip": {
+  "zh": "美国人说 fitting room 或 dressing room，英国常说 changing room。",
+  "en": "Americans say fitting room or dressing room; the British often say changing room.",
+  "src": "https://www.oxfordlearnersdictionaries.com/definition/english/fitting-room"
+ },
+ "drill": [
+  {
+   "type": "meaning",
+   "line": 0
+  },
+  {
+   "type": "meaning",
+   "line": 7
+  },
+  {
+   "type": "english",
+   "line": 1
+  },
+  {
+   "type": "english",
+   "line": 3
+  },
+  {
+   "type": "fill",
+   "line": 3
+  },
+  {
+   "type": "order",
+   "line": 5
+  },
+  {
+   "type": "listen",
+   "word": "medium"
+  }
+ ],
+ "extra": [
+  "looking"
+ ]
+}

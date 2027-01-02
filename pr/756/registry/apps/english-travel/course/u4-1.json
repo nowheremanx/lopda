@@ -1,0 +1,343 @@
+{
+ "id": "u4-1",
+ "unit": 4,
+ "title": {
+  "zh": "咖啡店点单",
+  "en": "Ordering coffee"
+ },
+ "scene": "cafe",
+ "cast": {
+  "barista": {
+   "zh": "店员",
+   "en": "Barista"
+  }
+ },
+ "lines": [
+  {
+   "who": "barista",
+   "en": "Hi, what can I get you?",
+   "zh": "你好，想要点什么？"
+  },
+  {
+   "who": "you",
+   "en": "Can I get a medium latte, please?",
+   "zh": "请给我一杯中杯拿铁。",
+   "gap": [
+    "medium"
+   ],
+   "wrong": [
+    {
+     "en": "I'd like a pizza, please.",
+     "oops": {
+      "who": "barista",
+      "en": "Sorry, this is a coffee shop!",
+      "zh": "抱歉，我们这儿是咖啡店！"
+     }
+    }
+   ]
+  },
+  {
+   "who": "barista",
+   "en": "Hot or iced?",
+   "zh": "热的还是冰的？"
+  },
+  {
+   "who": "you",
+   "en": "Hot, please.",
+   "zh": "热的，谢谢。",
+   "pick": "latte-temp",
+   "value": "hot",
+   "alts": [
+    {
+     "en": "Iced, please.",
+     "zh": "冰的，谢谢。",
+     "value": "iced"
+    }
+   ],
+   "wrong": [
+    {
+     "en": "Yes, please.",
+     "oops": {
+      "who": "barista",
+      "en": "Hot, or iced?",
+      "zh": "要热的还是冰的？"
+     }
+    }
+   ]
+  },
+  {
+   "who": "barista",
+   "en": "For here or to go?",
+   "zh": "在这儿喝还是带走？"
+  },
+  {
+   "who": "you",
+   "en": "To go, please.",
+   "zh": "带走。",
+   "pick": "latte-where",
+   "value": "togo",
+   "alts": [
+    {
+     "en": "For here, please.",
+     "zh": "在这儿喝。",
+     "value": "here"
+    }
+   ],
+   "wrong": [
+    {
+     "en": "Go, please.",
+     "oops": {
+      "who": "barista",
+      "en": "Uh... you want to leave?",
+      "zh": "呃……你要走了？"
+     }
+    }
+   ]
+  },
+  {
+   "who": "barista",
+   "en": "Can I get a name for that?",
+   "zh": "请问怎么称呼？",
+   "act": "machine"
+  },
+  {
+   "who": "you",
+   "en": "It's Lin.",
+   "zh": "叫我 Lin。",
+   "wrong": [
+    {
+     "en": "I'm fine, thank you.",
+     "oops": {
+      "who": "barista",
+      "en": "Great! And your name is...?",
+      "zh": "好呀！那你叫什么？"
+     }
+    }
+   ]
+  },
+  {
+   "who": "barista",
+   "en": "That's $4.50.",
+   "zh": "一共 4.50 美元。"
+  },
+  {
+   "who": "you",
+   "en": "Can I pay by card?",
+   "zh": "可以刷卡吗？",
+   "wrong": [
+    {
+     "en": "Can I have a card?",
+     "oops": {
+      "who": "barista",
+      "en": "A card? Like a birthday card?",
+      "zh": "卡？生日贺卡吗？"
+     }
+    }
+   ]
+  },
+  {
+   "who": "barista",
+   "en": "Sure. Just tap here.",
+   "zh": "可以，在这儿碰一下。"
+  },
+  {
+   "who": "you",
+   "free": "tip",
+   "en": "Add a tip?",
+   "zh": "加小费吗？",
+   "options": [
+    {
+     "label": "$1",
+     "react": {
+      "who": "barista",
+      "en": "Thanks! Have a nice day!",
+      "zh": "谢谢！祝你愉快！"
+     }
+    },
+    {
+     "label": "$2",
+     "react": {
+      "who": "barista",
+      "en": "Oh, thank you so much!",
+      "zh": "哇，太谢谢了！"
+     }
+    },
+    {
+     "label": "$3",
+     "react": {
+      "who": "barista",
+      "en": "Oh, thank you so much!",
+      "zh": "哇，太谢谢了！"
+     }
+    },
+    {
+     "label": "Custom tip",
+     "more": [
+      {
+       "label": "$5",
+       "react": {
+        "who": "barista",
+        "en": "Wow, thanks!",
+        "zh": "哇，谢谢！"
+       }
+      },
+      {
+       "label": "$10",
+       "react": {
+        "who": "barista",
+        "en": "Oh wow! You're the best!",
+        "zh": "哇！你太好了！"
+       },
+       "act": "stars"
+      },
+      {
+       "label": "$20",
+       "react": {
+        "who": "barista",
+        "en": "Oh wow! You're the best!",
+        "zh": "哇！你太好了！"
+       },
+       "act": "stars"
+      }
+     ]
+    },
+    {
+     "label": "No tip",
+     "react": {
+      "who": "barista",
+      "en": "No problem! Have a nice day!",
+      "zh": "没关系！祝你愉快！"
+     }
+    }
+   ]
+  },
+  {
+   "who": "barista",
+   "en": "Here you go, Lin!",
+   "zh": "给你，Lin！",
+   "act": "hand"
+  },
+  {
+   "who": "scene",
+   "act": "serve",
+   "show": [
+    {
+     "item": "latte",
+     "if": {
+      "latte-temp": "hot"
+     }
+    },
+    {
+     "item": "iced latte",
+     "if": {
+      "latte-temp": "iced"
+     }
+    }
+   ]
+  },
+  {
+   "who": "you",
+   "en": "Thanks!",
+   "zh": "谢谢！",
+   "wrong": [
+    {
+     "en": "You're welcome!",
+     "oops": {
+      "who": "barista",
+      "en": "Um... thank YOU?",
+      "zh": "呃……该我谢你吧？"
+     }
+    }
+   ]
+  }
+ ],
+ "phrases": [
+  {
+   "en": "Can I get ..., please?",
+   "zh": "请给我……",
+   "line": 1
+  },
+  {
+   "en": "For here or to go?",
+   "zh": "在这儿吃还是带走？",
+   "line": 4
+  },
+  {
+   "en": "To go, please.",
+   "zh": "带走。",
+   "line": 5
+  },
+  {
+   "en": "Can I pay by card?",
+   "zh": "可以刷卡吗？",
+   "line": 9
+  }
+ ],
+ "teach": [
+  {
+   "en": "latte",
+   "zh": "拿铁"
+  },
+  {
+   "en": "medium",
+   "zh": "中杯"
+  },
+  {
+   "en": "iced",
+   "zh": "冰的"
+  },
+  {
+   "en": "to go",
+   "zh": "带走"
+  },
+  {
+   "en": "card",
+   "zh": "卡"
+  },
+  {
+   "en": "tip",
+   "zh": "小费"
+  }
+ ],
+ "tip": {
+  "zh": "美国说 to go，英国说 take away。柜台点单的小费完全自愿。",
+  "en": "Americans say to go; the British say take away. A tip at the counter is up to you.",
+  "src": "https://www.oxfordlearnersdictionaries.com/definition/english/takeaway"
+ },
+ "drill": [
+  {
+   "type": "meaning",
+   "line": 0
+  },
+  {
+   "type": "meaning",
+   "line": 4
+  },
+  {
+   "type": "english",
+   "line": 4
+  },
+  {
+   "type": "english",
+   "line": 6
+  },
+  {
+   "type": "fill",
+   "line": 1
+  },
+  {
+   "type": "order",
+   "line": 9
+  },
+  {
+   "type": "listen",
+   "word": "card"
+  }
+ ],
+ "extra": [
+  "latte",
+  "iced",
+  "lin",
+  "um"
+ ]
+}
