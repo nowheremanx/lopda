@@ -65,10 +65,6 @@
         min-height: 18px;
         color: var(--ink);
       }
-      #keys {
-        font-size: 13px;
-        color: var(--dark);
-      }
       p,
       h2,
       h3 {
@@ -255,7 +251,6 @@
     <main id="content"></main>
     <footer>
       <div id="message" role="status" aria-live="polite"></div>
-      <div id="keys"></div>
     </footer>
     <script>
       "use strict";
@@ -318,10 +313,8 @@
           corrupt: "存档无法读取或格式错误。已停止写入；请在设置的应用存档中处理。",
           newSchema: "存档来自更新版本，未改动。请更新应用。",
           badWrite: "存档写入失败，原记录未改动。",
-          keysToday: "方向键 选择　A 确认　START 管理",
-          keysDetail: "方向键 选择　A 确认　B 返回　START 管理",
-          keysOther: "方向键 选择　A 确认　B 返回",
-          keysBack: "B 返回",
+          controls: "方向键选择，A 确认，B 返回。在今天或记录页按 START 可进入管理。",
+          draftHint: "编辑时返回会保留草稿；取消会放弃当前草稿。关闭应用后草稿不保留。",
           selectedDay: "所选日",
           empty: "暂无记录",
           done: "已完成一组。",
@@ -384,10 +377,8 @@
           corrupt: "Unreadable or invalid save. Writes stopped; see Settings > App saves.",
           newSchema: "Save is from a newer version. Kept unchanged. Update the app.",
           badWrite: "Save failed; old counts kept.",
-          keysToday: "Arrows select  A OK  START Manage",
-          keysDetail: "Arrows select  A OK  B back  START Manage",
-          keysOther: "Arrows select  A OK  B back",
-          keysBack: "B back",
+          controls: "Arrows select, A confirms, B goes back. Press START on Today or Log to manage habits.",
+          draftHint: "Back keeps a draft; Cancel discards only the current draft. Drafts are cleared when you close the app.",
           selectedDay: "Selected day",
           empty: "No records yet",
           done: "Five tallies.",
@@ -534,13 +525,14 @@
         chosen = null,
         chosenDay = today,
         historyEnd = today;
+      // Drafts live only in this open app. null is Add; each rename uses its own stable habit id.
+      const drafts = new Map();
       let nav = [],
         cursorKey = "",
         rIndex = 0,
         cIndex = 0,
         editId = null,
-        editName = "",
-        editUnit = "",
+        editDraft = null,
         question = null,
         helpReturn = "today",
         backOn = false,
@@ -626,13 +618,18 @@
           return;
         }
         editId = h ? h.id : null;
-        editName = h ? h.name : "";
-        editUnit = h ? h.unit : "";
+        editDraft = drafts.get(editId) ?? { name: h?.name ?? "", unit: h?.unit ?? "" };
+        drafts.set(editId, editDraft);
         go("edit");
       }
+      function discardDraft() {
+        drafts.delete(editId);
+        editDraft = null;
+        editId = null;
+      }
       function saveEdit() {
-        const name = editName.trim(),
-          unit = editUnit.trim();
+        const name = editDraft.name.trim(),
+          unit = editDraft.unit.trim();
         if (!properText(name, 24) || !properText(unit, 12, true)) {
           fail(TXT.badName);
           return;
@@ -666,6 +663,8 @@
           screen = oldScreen;
           render();
           fail(notice);
+        } else {
+          discardDraft();
         }
       }
       function askReset(h, day) {
@@ -855,10 +854,6 @@
       }
       function renderToday(parent) {
         para(parent, TXT.intro);
-        line(
-          parent,
-          btn(TXT.manage, "manage", () => go("manage")),
-        );
         const habits = activeHabits();
         if (!habits.length) {
           para(parent, TXT.startAdd);
@@ -882,6 +877,10 @@
           parent.append(row);
           addNav([plus, log]);
         }
+        line(
+          parent,
+          btn(TXT.manage, "manage", () => go("manage")),
+        );
       }
       function renderDetail(parent) {
         const h = getHabit(chosen);
@@ -1012,23 +1011,26 @@
           parent,
           "habitName",
           TXT.name,
-          editName,
+          editDraft.name,
           TXT.nameExample,
           24,
-          (v) => (editName = v),
+          (v) => (editDraft.name = v),
         );
         labelInput(
           parent,
           "habitUnit",
           TXT.unit,
-          editUnit,
+          editDraft.unit,
           TXT.unitExample,
           12,
-          (v) => (editUnit = v),
+          (v) => (editDraft.unit = v),
         );
         line(
           parent,
-          btn(TXT.cancel, "edit-cancel", () => go("manage")),
+          btn(TXT.cancel, "edit-cancel", () => {
+            discardDraft();
+            go("manage");
+          }),
           btn(TXT.save, "edit-save", saveEdit),
         );
       }
@@ -1057,6 +1059,8 @@
       function renderHelp(parent) {
         title(parent, TXT.help);
         para(parent, TXT.manual);
+        para(parent, TXT.controls);
+        para(parent, TXT.draftHint);
         para(parent, TXT.intro);
         para(parent, TXT.markHint);
         para(parent, TXT.streakHint);
@@ -1083,14 +1087,6 @@
         else if (screen === "edit") renderEdit(main);
         else if (screen === "ask") renderAsk(main);
         else if (screen === "help") renderHelp(main);
-        $("keys").textContent =
-          screen === "today"
-            ? TXT.keysToday
-            : screen === "detail"
-              ? TXT.keysDetail
-              : screen === "locked" || screen === "loading"
-                ? ""
-                : TXT.keysOther;
         syncBack();
         main.scrollTop = scroll;
         paintCursor(false);
